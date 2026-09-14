@@ -26,6 +26,7 @@ interface PoolNiche {
   byRegion: Record<Region, number>;
   metrosPulled: number;
   metrosTotal: number;
+  remainingCostUsd: number;
 }
 interface BatchFile {
   sdr: string;
@@ -415,13 +416,17 @@ export function SdrPanel() {
                   {p ? `${p.available.toLocaleString()} available` : "…"}
                   {p && p.claimed > 0 && <span style={{ color: "var(--text-4)" }}> · {p.claimed.toLocaleString()} handed out</span>}
                 </span>
-                <span style={{ color: "var(--text-4)", minWidth: 130 }}>
+                <span style={{ color: "var(--text-4)", minWidth: 150 }}>
                   {busy
-                    ? `pulling… ${filling.pulled}/${filling.total} metros`
+                    ? `pulling… ${filling.pulled}/${filling.total} places`
                     : p
-                      ? `${p.metrosPulled}/${p.metrosTotal} metros pulled`
+                      ? `${p.metrosPulled.toLocaleString()}/${p.metrosTotal.toLocaleString()} places pulled`
                       : ""}
                 </span>
+                {/* The bill, before the click. Real money on his key. */}
+                {p && !complete && (
+                  <span style={{ color: "var(--text-3)", minWidth: 90 }}>≈ ${p.remainingCostUsd.toLocaleString()} to finish</span>
+                )}
                 <button
                   type="button"
                   onClick={() => fill(niche)}
@@ -429,8 +434,8 @@ export function SdrPanel() {
                   style={pillButton("quiet", !!filling || generating || !p)}
                   title={
                     complete
-                      ? "Every metro has been pulled. Refill only finds businesses that are new on Google since — usually few."
-                      : "Pull this niche from Google Places, every metro in the rotation. Billed Places requests — roughly $23 per niche, once."
+                      ? "Every place has been pulled. Refill only finds businesses that are new on Google since — usually few."
+                      : `Pull this niche from Google Places across the ${p?.metrosTotal.toLocaleString() ?? ""}-place rotation. Billed Places requests: about $${p?.remainingCostUsd.toLocaleString() ?? "…"} for what is left, once.`
                   }
                 >
                   {busy ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}

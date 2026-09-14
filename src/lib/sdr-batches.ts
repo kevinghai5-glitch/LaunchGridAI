@@ -43,6 +43,32 @@ export const SDR_NICHES = [
 export type SdrNiche = (typeof SDR_NICHES)[number];
 
 // ---------------------------------------------------------------------------
+// What a pull costs — quoted before the button is pressed
+// ---------------------------------------------------------------------------
+
+/** Text Search, Enterprise SKU, per request (the pool's lean field mask keeps
+ *  it off the Atmosphere tier). USD. */
+export const PLACES_PAGE_USD = 0.035;
+
+/** Billed pages per place, ALL phrasings of the niche included — measured by
+ *  the IDs-only sweep across the full 1,706-place rotation (Sep 14 2026), not
+ *  estimated. A roofing query fills its 60 in most suburbs and runs 4-5 pages;
+ *  a garage-door query in the same suburb is done in two. These are the
+ *  numbers the panel multiplies out, so they must be re-measured if the
+ *  rotation or the phrasings change. */
+export const PAGES_PER_PLACE: Record<SdrNiche, number> = {
+  "Roofing": 4.52, //                 7,711 pages / 1,706 places, one phrasing
+  "Garage Door Repair": 4.99, //      8,515 — two phrasings (4,856 + 3,659)
+  "Pest Control": 2.65, //            4,526 — one phrasing; most suburbs are done in two pages
+  "Water Damage Restoration": 5.94, // 10,137 — two phrasings (6,243 + 3,894)
+};
+
+/** Dollars to pull `places` more places for a niche. */
+export function pullCostUsd(niche: SdrNiche, places: number): number {
+  return places * PAGES_PER_PLACE[niche] * PLACES_PAGE_USD;
+}
+
+// ---------------------------------------------------------------------------
 // The roster
 // ---------------------------------------------------------------------------
 
@@ -72,13 +98,28 @@ export type SdrAssignment = z.infer<typeof sdrAssignmentSchema>;
 
 const ALL_REGIONS: Region[] = [...REGIONS];
 
-/** The split as specified: roofing gets two people because it is the biggest
- *  pool. Names are placeholders — the operator types the real ones in. */
+/** The split, sized from the Sep 14 2026 sweep of the full rotation:
+ *
+ *    Roofing                  55,219   half of it East
+ *    Garage Door Repair       14,357
+ *    Pest Control             22,614
+ *    Water Damage Restoration 25,381
+ *
+ *  Roofing gets three setters — it is half the whole pool. SDR 1 and 2 keep
+ *  the East / West split so each works one side of the clock; SDR 3 takes all
+ *  regions, which in roster order means the leftovers, east first, so nobody
+ *  idles when one side runs dry. Garage door and pest control are one setter
+ *  (SDR 4, two lines, two files) sized so both pools last about as long:
+ *  14k at 300 a week and 23k at 450 a week are both ~48 weeks. Water at 750 is
+ *  ~34 weeks. 3,750 a week across five people; 115k combined is ~31 weeks.
+ *
+ *  Names are placeholders — the operator types the real ones in. */
 export const DEFAULT_SDR_ASSIGNMENTS: SdrAssignment[] = [
   { sdr: "SDR 1", niche: "Roofing", regions: ["east"], size: DEFAULT_SDR_BATCH_SIZE },
   { sdr: "SDR 2", niche: "Roofing", regions: ["central", "mountain", "pacific"], size: DEFAULT_SDR_BATCH_SIZE },
-  { sdr: "SDR 3", niche: "Garage Door Repair", regions: ALL_REGIONS, size: DEFAULT_SDR_BATCH_SIZE },
-  { sdr: "SDR 4", niche: "Pest Control", regions: ALL_REGIONS, size: DEFAULT_SDR_BATCH_SIZE },
+  { sdr: "SDR 3", niche: "Roofing", regions: ALL_REGIONS, size: DEFAULT_SDR_BATCH_SIZE },
+  { sdr: "SDR 4", niche: "Garage Door Repair", regions: ALL_REGIONS, size: 300 },
+  { sdr: "SDR 4", niche: "Pest Control", regions: ALL_REGIONS, size: 450 },
   { sdr: "SDR 5", niche: "Water Damage Restoration", regions: ALL_REGIONS, size: DEFAULT_SDR_BATCH_SIZE },
 ];
 

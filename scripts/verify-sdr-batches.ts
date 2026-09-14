@@ -32,6 +32,7 @@ import {
   batchZipName,
   parseAssignments,
   pickForAssignment,
+  pullCostUsd,
   sdrAssignmentsSchema,
   sdrFilename,
   slug,
@@ -95,16 +96,26 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
 {
   const d = parseAssignments(DEFAULT_SDR_ASSIGNMENTS);
   check("B1 the default roster parses", d !== null);
-  eq("B1b five lines", d?.length, 5);
-  eq("B1c every default is 750 a week", d?.every((l) => l.size === DEFAULT_SDR_BATCH_SIZE), true);
+  eq("B1b six lines for five setters", d?.length, 6);
+  eq("B1c five distinct setters", new Set((d ?? []).map((l) => l.sdr)).size, 5);
+  eq("B1d 3,750 a week across the roster", (d ?? []).reduce((n, l) => n + l.size, 0), 5 * DEFAULT_SDR_BATCH_SIZE);
   const roofing = (d ?? []).filter((l) => l.niche === "Roofing");
-  eq("B2 roofing has two setters", roofing.length, 2);
+  eq("B2 roofing has three setters — it is half the pool", roofing.length, 3);
   eq("B2b one takes east", roofing[0]?.regions, ["east"]);
-  eq("B2c the other takes central+mountain+pacific", roofing[1]?.regions, ["central", "mountain", "pacific"]);
+  eq("B2c one takes central+mountain+pacific", roofing[1]?.regions, ["central", "mountain", "pacific"]);
+  eq("B2c' the third takes the leftovers, all regions", roofing[2]?.regions, [...REGIONS]);
+  check("B2c'' the three roofing setters are three different people", new Set(roofing.map((l) => l.sdr)).size === 3);
   for (const niche of ["Garage Door Repair", "Pest Control", "Water Damage Restoration"]) {
     const l = (d ?? []).find((x) => x.niche === niche);
     eq(`B2d ${niche} takes all regions`, l?.regions, [...REGIONS]);
   }
+  // Garage door merges with pest control under one setter: same name, two
+  // lines, two files, and the two sizes add up to one setter's week.
+  const garage = (d ?? []).find((l) => l.niche === "Garage Door Repair");
+  const pest = (d ?? []).find((l) => l.niche === "Pest Control");
+  eq("B2f garage door and pest control share a setter", garage?.sdr, pest?.sdr);
+  eq("B2g and their sizes add up to one week", (garage?.size ?? 0) + (pest?.size ?? 0), DEFAULT_SDR_BATCH_SIZE);
+  check("B2h water damage has its own setter", (d ?? []).find((l) => l.niche === "Water Damage Restoration")?.sdr !== garage?.sdr);
   eq("B2e the four niches, in the order he listed them", [...SDR_NICHES], ["Roofing", "Garage Door Repair", "Pest Control", "Water Damage Restoration"]);
 
   const ok = (v: unknown) => sdrAssignmentsSchema.safeParse(v).success;
@@ -127,6 +138,14 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
   eq("B5b undefined → null", parseAssignments(undefined), null);
   eq("B5c garbage → null, never a half-loaded roster", parseAssignments({ nope: 1 }), null);
   eq("B5d a bad line poisons the whole list", parseAssignments([...line({}), ...line({ niche: "HVAC" })]), null);
+
+  // The quoted cost is the sweep's measurement, not an estimate: 30,889 billed
+  // pages across the 1,706-place rotation at the Enterprise rate. Pinned so
+  // the price or the per-place figures cannot drift without someone noticing.
+  const whole = SDR_NICHES.reduce((n, niche) => n + pullCostUsd(niche, NA_METROS.length), 0);
+  check("B7 pulling the whole rotation quotes what the sweep measured (≈ $1,081)",
+    Math.abs(whole - 1081) < 15, `quoted $${whole.toFixed(0)}`);
+  eq("B7b a niche with nothing left to pull costs nothing", pullCostUsd("Roofing", 0), 0);
 
   eq("B6 label, one region", assignmentLabel({ niche: "Roofing", regions: ["east"] }), "Roofing · East");
   eq("B6b label, all regions", assignmentLabel({ niche: "Pest Control", regions: [...REGIONS] }), "Pest Control · All regions");

@@ -31,7 +31,7 @@ import { searchBusinesses, type PlaceResult } from "@/lib/google-places";
 import { queriesForNiche } from "@/lib/niche-variants";
 import { normalizePhone } from "@/lib/call-queue-csv";
 import { metrosInRegions, regionOfMetro, REGIONS, type Region } from "@/lib/call-timing";
-import { SDR_NICHES, type SdrNiche } from "@/lib/sdr-batches";
+import { SDR_NICHES, pullCostUsd, type SdrNiche } from "@/lib/sdr-batches";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -67,6 +67,8 @@ export async function GET() {
     byRegion: Object.fromEntries(REGIONS.map((r) => [r, 0])) as Record<Region, number>,
     metrosPulled: 0,
     metrosTotal: ALL_METROS.length,
+    /** What pulling the rest of the rotation would bill, in USD. */
+    remainingCostUsd: 0,
   });
   const out: Record<string, ReturnType<typeof empty>> = Object.fromEntries(
     SDR_NICHES.map((n) => [n, empty()])
@@ -85,7 +87,10 @@ export async function GET() {
     if (!pulled.has(r.niche)) pulled.set(r.niche, new Set());
     pulled.get(r.niche)!.add(r.metro);
   }
-  for (const n of SDR_NICHES) out[n].metrosPulled = pulled.get(n)?.size ?? 0;
+  for (const n of SDR_NICHES) {
+    out[n].metrosPulled = pulled.get(n)?.size ?? 0;
+    out[n].remainingCostUsd = Math.round(pullCostUsd(n, ALL_METROS.length - out[n].metrosPulled));
+  }
 
   return NextResponse.json({ pool: out });
 }
