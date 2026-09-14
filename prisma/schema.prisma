@@ -30,6 +30,12 @@ model User {
   // no notifications table, no fabricated feed: events are derived live from the
   // rows that already record them, and this timestamp is the only state.
   notificationsSeenAt    DateTime?
+  // The setter roster: who dials which niche in which regions, and how many a
+  // week. One JSON list, replaced wholesale on save, validated against
+  // sdrAssignmentsSchema (src/lib/sdr-batches.ts) on every read AND write so a
+  // hand-edited or stale shape can never reach the batch builder. NULL = the
+  // roster has never been saved and the UI offers the default five.
+  sdrAssignments         Json?
 
   accounts          Account[]
   sessions          Session[]
@@ -41,6 +47,7 @@ model User {
   dialStatusEvents  DialStatusEvent[]
   storedScreenshots StoredScreenshot[]
   leakAssessments   LeakAssessment[]
+  sdrProspects      SdrProspect[]
 }
 
 model Account {
@@ -146,6 +153,16 @@ model Business {
   dialStatus    String    @default("fresh")
   dialStatusAt  DateTime?                      // when dialStatus last changed
   dialStatusEvents DialStatusEvent[]           // append-only history, never overwritten
+
+  // --- SDR ownership — see src/lib/sdr-batches.ts ---
+  // Which setter's weekly CSV this business was written into, set at the moment
+  // of export and never changed. This is the guard against two setters dialling
+  // the same owner: a business with assignedTo set is excluded from every future
+  // batch and from the daily generator, no matter what happens to its dial
+  // status afterwards — dialed, dead, revived, anything. NULL = never handed to
+  // a setter (Kevin's own leads stay NULL).
+  assignedTo    String?
+  assignedAt    DateTime?
 
   // --- CRM / daily-prospecting ---
   source         String    @default("MANUAL") // "MANUAL" (hand-saved) | "DAILY" (auto-sourced)
@@ -528,4 +545,49 @@ model DialStatusEvent {
 
   @@index([businessId])
   @@index([userId])
+}
+
+// The SDR supply pool — every business Google Places can serve for one of the
+// setter niches, pulled ONCE per (niche, metro) to the 60-result cap and split
+// into weekly per-setter CSVs from here. See src/lib/sdr-batches.ts.
+//
+// ITS OWN TABLE, NOT BUSINESS ROWS, on purpose. Twenty thousand pooled rows in
+// Business would surface in every list that reads that table — the call queue,
+// the CRM, search, the dashboard counts, the calendar — each of which would need
+// its own exclusion added and kept. Here they are invisible to all of it by
+// construction. A pool row becomes a Business row at exactly one moment: when it
+// is written into a setter's batch. That Business row is what carries the dial
+// status and the assignedTo stamp, so the existing dial-status marking and the
+// generator's exclude-set work on it unchanged.
+//
+// No soft-delete column because nothing removes a pool row: it is either
+// unclaimed (assignedTo NULL, offered to the next batch that wants its niche and
+// region) or claimed (assignedTo set once, atomically, never offered again).
+model SdrProspect {
+  id            String   @id @default(cuid())
+  userId        String
+  niche         String   // one of SDR_NICHES — also the Business.industry it becomes
+  metro         String   // the FULL rotation key, "Chicago, IL" — region is derived from it
+  googlePlaceId String
+  name          String
+  address       String?
+  phone         String   // pooled only with a dialable number — a row here is dialable
+  website       String?
+  rating        Float?
+  reviewCount   Int?
+  mapsUrl       String?
+  category      String?
+  pulledAt      DateTime @default(now())
+  // The claim. Set once when the row is written into a setter's CSV; the claim
+  // UPDATE carries `assignedTo IS NULL` in its WHERE so two batches racing for
+  // the same row cannot both win it.
+  assignedTo    String?
+  assignedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One pool row per place per operator — a place already pooled is skipped on
+  // re-pull, which is what makes a refill cheap and idempotent.
+  @@unique([userId, googlePlaceId])
+  @@index([userId, niche, assignedTo])
 }

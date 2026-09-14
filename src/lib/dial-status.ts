@@ -65,6 +65,10 @@ export interface ResurfaceInput {
   status: string | null | undefined;
   declinedAt: Date | null | undefined;
   deletedAt: Date | null | undefined;
+  // Which setter's CSV this business went into, if any. Optional on the input
+  // so older callers and probes that predate the SDR split still type-check;
+  // absent reads as "never assigned", which is what every row was before it.
+  assignedTo?: string | null | undefined;
 }
 
 export function resurfacesIntoFreshBatch(
@@ -73,6 +77,11 @@ export function resurfacesIntoFreshBatch(
 ): boolean {
   return (
     isGeneratable(b.dialStatus) &&
+    // Handed to a setter = never generated again, for anyone. A business in a
+    // setter's file is also dialed and cleared, so this clause is redundant
+    // today — and that is the point. The other two can change (a revived,
+    // fresh-marked row is one manual edit away); the assignment cannot.
+    !b.assignedTo &&
     !b.deletedAt &&
     b.status === "DECLINED" &&
     !!b.declinedAt &&

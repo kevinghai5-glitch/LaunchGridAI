@@ -65,10 +65,20 @@ export async function POST(req: Request) {
   // revive a do_not_call. This is the compliance guarantee: once someone is
   // do_not_call, no generation can hand them back.
   const cooldownCutoff = new Date(Date.now() - DECLINE_COOLDOWN_DAYS * 86_400_000);
-  const known = await prisma.business.findMany({
-    where: { userId: session.user.id },
-    select: { googlePlaceId: true, status: true, dialStatus: true, declinedAt: true, deletedAt: true },
-  });
+  const [known, pooled] = await Promise.all([
+    prisma.business.findMany({
+      where: { userId: session.user.id },
+      select: { googlePlaceId: true, status: true, dialStatus: true, declinedAt: true, deletedAt: true, assignedTo: true },
+    }),
+    // The SDR pool (sdr-batches.ts): every place pulled for a setter niche,
+    // claimed or not. A pooled business belongs to whichever setter's file it
+    // ends up in; serving it here too would have Kevin and a setter dialling
+    // the same owner in the same week.
+    prisma.sdrProspect.findMany({
+      where: { userId: session.user.id },
+      select: { googlePlaceId: true },
+    }),
+  ]);
   const exclude = new Set<string>();
   for (const b of known) {
     if (!b.googlePlaceId) continue;
@@ -77,6 +87,7 @@ export async function POST(req: Request) {
     // proven excluded in the script is excluded here by the same code.
     if (!resurfacesIntoFreshBatch(b, cooldownCutoff)) exclude.add(b.googlePlaceId);
   }
+  for (const p of pooled) exclude.add(p.googlePlaceId);
 
   // Rotate the metro start by day-of-year so each day surfaces fresh cities.
   const dayOfYear = Math.floor(

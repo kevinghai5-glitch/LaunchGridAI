@@ -343,10 +343,16 @@ eq("G4 unknown city → blank, never a guess", timezoneForCity("Zzyzx Prime"), "
 eq("G4b …and an empty city is blank too", timezoneForCity(""), "");
 eq("G5 null → blank", timezoneForCity(null), "");
 eq("G6 empty → blank", timezoneForCity(""), "");
+// On the FULL key — "Vancouver, WA" — which is what gatherProspects stores since
+// the locality expansion. The short name is the legacy shape and is blank when
+// two places share it (Vancouver BC / WA), because a guessed zone is a guessed
+// LAW: G7b pins that.
 check(
-  "G7 every rotation metro resolves (a blank here means a silently untimed lead)",
-  Object.keys(METRO_TIMEZONES).every((m) => timezoneForCity(m.split(",")[0]) !== "")
+  "G7 every rotation place resolves on its full key (a blank here means a silently untimed lead)",
+  Object.keys(METRO_TIMEZONES).every((m) => timezoneForCity(m) === METRO_TIMEZONES[m])
 );
+eq("G7b an ambiguous legacy short name is blank, not the first match", timezoneForCity("Vancouver"), "");
+eq("G7c an unambiguous legacy short name still resolves", timezoneForCity("Toronto"), "America/Toronto");
 
 // ── H · Filename carries the date ────────────────────────────────────────────
 
@@ -400,25 +406,23 @@ check(
 
 // ── K · The calling-window gate still holds at any batch size ────────────────
 
-// 6pm ET on a DST date: Eastern (18) is shut, Central (17) and Mountain (16) are
-// both peak, Pacific (15) is open. Batch size must not enter into this.
+// 6pm ET on a DST date: Eastern (18) and Central (17) are shut, Mountain (16) is
+// peak and Pacific (15) is open. Batch size must not enter into this.
 //
-// K2 asserted Central was SHUT at 17:00 until 2026-09-07. The SOP day ended at
-// 17:00 then; it now runs to 18:00 because 16:30-17:30 is the second half of the
-// late gatekeeper-free window — support staff have left and the decision-maker
-// has not.
+// The late window is 4:00-5:00 for a trade owner — they come back off the job to
+// do paperwork, they are not there at 5:30 — so 16 is the last callable hour and
+// 17:00 is past the day.
 const sixPmEt = new Date("2026-08-05T22:00:00Z");
 eq("K1 Eastern shut at 6pm ET", metroCallTier("New York, NY", sixPmEt), 0);
-eq("K2 Central at peak at 5pm local", metroCallTier("Chicago, IL", sixPmEt), 2);
+eq("K2 Central shut at 5pm local", metroCallTier("Chicago, IL", sixPmEt), 0);
 eq("K3 Mountain at peak", metroCallTier("Denver, CO", sixPmEt), 2);
 eq("K4 Pacific open", metroCallTier("Los Angeles, CA", sixPmEt), 1);
 // 10:30am ET: Pacific is 7:30am — before the 8am floor.
 const tenThirtyEt = new Date("2026-08-05T14:30:00Z");
 eq("K5 Pacific shut at 10:30am ET", metroCallTier("Los Angeles, CA", tenThirtyEt), 0);
-// K6 asserted Eastern was at PEAK here until 2026-09-07. 10:00 was a peak hour
-// under the old SOP; it is now an ordinary callable one. Mid-morning is when the
-// front desk is at its post, which is the whole reason the windows moved.
-eq("K6 Eastern is an ordinary callable hour at 10:30am ET", metroCallTier("New York, NY", tenThirtyEt), 1);
+// 10:00 is the mid-morning lull — a peak window for a home-services owner, once
+// the first wave of job-site fires has settled and before the afternoon run.
+eq("K6 Eastern at peak at 10:30am ET", metroCallTier("New York, NY", tenThirtyEt), 2);
 
 // ── L · Source guarantees the type system can't express ──────────────────────
 

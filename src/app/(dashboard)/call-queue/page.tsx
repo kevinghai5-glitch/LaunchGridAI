@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { TopBar } from "@/components/dashboard/TopBar";
 import { DateNav, isSameDay, startOfDay } from "@/components/dashboard/DateNav";
+import { SdrPanel } from "./sdr-panel";
 import {
   QUICK_DISPOSITIONS,
   SECONDARY_DISPOSITIONS,
@@ -430,6 +431,9 @@ export default function CallQueuePage() {
     () => leads.filter((l) => l.urgency === "overdue" || l.urgency === "due").length,
     [leads]
   );
+  // The setters' weekly split lives on this page but is a once-a-week action,
+  // so it opens on demand rather than sitting above the day's list.
+  const [sdrOpen, setSdrOpen] = useState(false);
 
   return (
     <>
@@ -464,6 +468,29 @@ export default function CallQueuePage() {
             {/* Available on every view, not just today: re-pulling a past day's
                 no-answers is a normal second pass through the dialer. */}
             <ExportCsvButton date={dateKey} count={leads.length} disabled={loading} />
+            <button
+              type="button"
+              onClick={() => setSdrOpen((o) => !o)}
+              aria-expanded={sdrOpen}
+              title="Weekly per-setter CSVs"
+              className="flex items-center"
+              style={{
+                gap: 7,
+                padding: "7px 13px",
+                fontSize: 12,
+                fontWeight: 600,
+                borderRadius: 999,
+                letterSpacing: "-0.01em",
+                color: sdrOpen ? "var(--text)" : "var(--text-2)",
+                background: "var(--surface)",
+                border: `1px solid ${sdrOpen ? "var(--line-strong)" : "var(--line)"}`,
+                cursor: "pointer",
+                fontFamily: "inherit",
+              }}
+            >
+              {sdrOpen ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
+              SDR batches
+            </button>
             {/* Denominator is the REAL day: calls already logged plus what's
                 still queued. It used to be QUEUE_LIMIT, which only matched
                 reality back when every batch was exactly that size — after the
@@ -472,6 +499,8 @@ export default function CallQueuePage() {
             {isToday && <ProgressRing done={calledToday} total={calledToday + leads.length} />}
           </div>
         </div>
+
+        {sdrOpen && <SdrPanel />}
 
         {/* legend */}
         {!loading && leads.length > 0 && (

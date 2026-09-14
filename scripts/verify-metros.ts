@@ -22,7 +22,14 @@ import {
   legalCallHours,
   isCanadianZone,
   callWindowForCity,
+  METRO_SIZE,
+  orderMetrosByCallTime,
 } from "../src/lib/call-timing";
+import {
+  LOCALITY_PARENT,
+  LOCALITY_ZONE_OVERRIDES,
+  LOCALITY_BAND_OVERRIDES,
+} from "../src/lib/localities";
 import { NA_METROS } from "../src/lib/crm";
 
 let pass = 0;
@@ -38,7 +45,9 @@ function offsetHours(tz: string, iso: string): number {
   const d = new Date(iso);
   const utc = new Date(d.toLocaleString("en-US", { timeZone: "UTC" }));
   const local = new Date(d.toLocaleString("en-US", { timeZone: tz }));
-  return Math.round((local.getTime() - utc.getTime()) / 3_600_000);
+  // Half-hour precision: Newfoundland is UTC-3:30, and rounding it to a whole
+  // hour would let a wrong zone pass as Atlantic.
+  return Math.round(((local.getTime() - utc.getTime()) / 3_600_000) * 2) / 2;
 }
 
 const JAN = "2026-01-15T18:00:00Z"; // northern winter — standard time everywhere
@@ -52,6 +61,7 @@ const RULES: Record<string, [number, number]> = {
   arizona: [-7, -7], // no DST
   pacific: [-8, -7],
   atlantic: [-4, -3], // Halifax
+  newfoundland: [-3.5, -2.5], // St. John's — the only half-hour zone in the rotation
   saskatchewan: [-6, -6], // no DST
 };
 
@@ -69,6 +79,7 @@ const ZONE_RULE: Record<string, keyof typeof RULES> = {
   "America/Los_Angeles": "pacific",
   "America/Vancouver": "pacific",
   "America/Halifax": "atlantic",
+  "America/St_Johns": "newfoundland",
   "America/Regina": "saskatchewan",
 };
 
@@ -125,17 +136,44 @@ const metros = Object.keys(METRO_TIMEZONES);
   check("B10 Halifax is Atlantic", METRO_TIMEZONES["Halifax, NS"] === "America/Halifax");
 }
 
-// ── C · short names are unique, because that is what gets stored ─────────────
-// gatherProspects strips the state before persisting, so the row carries
-// "Portland". Two Portlands and every lead in one of them gets the other's zone.
+// ── C · the row carries the FULL key, and the lookup honours it ──────────────
+// Rows used to carry the short name ("Portland") and this section required
+// short names to be unique. With the locality expansion they cannot be — two
+// Vancouvers, four Springfields — so gatherProspects now stores "Portland, OR"
+// and timezoneForCity resolves the full key exactly. A bare short name is the
+// legacy shape; it resolves only while it is unambiguous, and blank otherwise,
+// because a Vancouver lead guessed into the wrong country gets the wrong LAW.
 {
-  const shorts = metros.map((m) => m.split(",")[0].trim().toLowerCase());
-  const dupes = Array.from(new Set(shorts.filter((s, i) => shorts.indexOf(s) !== i)));
-  check("C1 no two metros share a short name", dupes.length === 0, dupes.join(", "));
+  const core = Object.keys(METRO_SIZE);
+  const collide = Object.keys(LOCALITY_PARENT).filter((l) => core.includes(l));
+  check("C1 no locality re-declares a core metro (the spread would silently merge them)",
+    collide.length === 0, collide.join(", "));
+  check("C1b the rotation is exactly core + localities",
+    metros.length === core.length + Object.keys(LOCALITY_PARENT).length,
+    `${metros.length} vs ${core.length} + ${Object.keys(LOCALITY_PARENT).length}`);
+  const badKey = metros.filter((m) => !/^[^,]+, [A-Z]{2}$/.test(m));
+  check("C1c every key is \"City, ST\"", badKey.length === 0, badKey.slice(0, 5).join(" | "));
 
-  // And every metro round-trips through the lookup the exporter actually calls.
-  const broken = metros.filter((m) => timezoneForCity(m.split(",")[0]) !== METRO_TIMEZONES[m]);
-  check("C2 every metro resolves through timezoneForCity", broken.length === 0, broken.join(", "));
+  // Every place round-trips through the lookup the queue actually calls, on the
+  // key the row now stores.
+  const broken = metros.filter((m) => timezoneForCity(m) !== METRO_TIMEZONES[m]);
+  check("C2 every place resolves through timezoneForCity on its full key", broken.length === 0, broken.slice(0, 5).join(", "));
+  check("C2b …case-insensitively", timezoneForCity("chicago, il") === "America/Chicago");
+
+  // Legacy short names: unambiguous resolves, ambiguous is blank.
+  check("C2c an unambiguous legacy short name still resolves", timezoneForCity("Chicago") === "America/Chicago");
+  const shorts = new Map<string, Set<string>>();
+  for (const m of metros) {
+    const k = m.split(",")[0].trim().toLowerCase();
+    if (!shorts.has(k)) shorts.set(k, new Set());
+    shorts.get(k)!.add(METRO_TIMEZONES[m]);
+  }
+  const ambiguous = Array.from(shorts).filter(([, z]) => z.size > 1).map(([k]) => k);
+  check("C2d the rotation really does contain ambiguous short names (else C2e proves nothing)",
+    ambiguous.includes("vancouver") && ambiguous.includes("springfield"), ambiguous.slice(0, 6).join(", "));
+  const guessed = ambiguous.filter((k) => timezoneForCity(k) !== "");
+  check("C2e an ambiguous short name resolves to blank, never to whichever came first",
+    guessed.length === 0, guessed.slice(0, 5).join(", "));
 
   // An unknown city must return "" — a GUESSED zone in a dialer CSV is worse
   // than a blank one.
@@ -172,10 +210,14 @@ const metros = Object.keys(METRO_TIMEZONES);
   // Asserted precisely rather than as a count: a loosened check is how the gate
   // stops being checked at all.
   const out11 = metros.filter((m) => metroCallTier(m, at11) === 0);
-  const expectOut11 = ["Vancouver, BC", "Victoria, BC", "Kelowna, BC"];
-  check("E4 at 11:00 ET exactly the three BC metros are held back, by the CRTC floor",
-    out11.length === expectOut11.length && expectOut11.every((m) => out11.includes(m)),
-    `held back: ${out11.join(", ") || "(none)"}`);
+  // Every BC place and ONLY the BC places: the set is derived from the province
+  // suffix, not the zone, so a BC town filed under a Pacific-US zone would show
+  // up here as "callable at 08:00" and fail.
+  const expectOut11 = metros.filter((m) => m.endsWith(", BC"));
+  check("E4 at 11:00 ET exactly the BC places are held back, by the CRTC floor",
+    expectOut11.length >= 3 &&
+      out11.length === expectOut11.length && expectOut11.every((m) => out11.includes(m)),
+    `held back ${out11.length}, expected the ${expectOut11.length} BC places; extra: ${out11.filter((m) => !expectOut11.includes(m)).slice(0, 5).join(", ") || "none"}; missing: ${expectOut11.filter((m) => !out11.includes(m)).slice(0, 5).join(", ") || "none"}`);
   check("E4b …and Halifax, at local noon, is callable but NOT ranked peak",
     localHourInMetro("Halifax, NS", at11) === 12 && metroCallTier("Halifax, NS", at11) === 1);
   check("E4c …and Vancouver because it is 08:00, legal in the US but not in Canada",
@@ -294,7 +336,7 @@ const metros = Object.keys(METRO_TIMEZONES);
     metroCallTier("Calgary, AB", mon11et) > 0 &&
       metroCallTier("Edmonton, AB", mon11et) > 0 &&
       metroCallTier("Vancouver, BC", mon11et) === 0 &&
-      callWindowForCity("Vancouver", mon11et).window === "barred",
+      callWindowForCity("Vancouver, BC", mon11et).window === "barred",
     "this is the morning-block case the gate exists for");
 
   // The afternoon block has no legal exposure in either country — asserted so a
@@ -310,16 +352,144 @@ const metros = Object.keys(METRO_TIMEZONES);
   // the operator sees one word for two different kinds of no and eventually
   // overrides the legal one.
   const states = {
-    barred: callWindowForCity("Vancouver", mon11et).window, // 08:00 local, CRTC floor
-    closed: callWindowForCity("Toronto", mon19et).window, // 19:00 local, past the SOP day
-    peak: callWindowForCity("Toronto", mon16et).window, // 16:00 local — the late window
-    open: callWindowForCity("Winnipeg", mon11et).window, // 10:00 local
+    barred: callWindowForCity("Vancouver, BC", mon11et).window, // 08:00 local, CRTC floor
+    closed: callWindowForCity("Toronto, ON", mon19et).window, // 19:00 local, past the SOP day
+    peak: callWindowForCity("Toronto, ON", mon16et).window, // 16:00 local — the late window
+    open: callWindowForCity("Toronto, ON", mon11et).window, // 11:00 local — callable, unranked
     unknown: callWindowForCity("Atlantis", mon11et).window, // not in the rotation
   };
   const wrong = Object.entries(states).filter(([want, got]) => want !== got);
   check("L10 all five window states are reachable and distinct",
     wrong.length === 0,
     wrong.map(([want, got]) => `expected ${want}, got ${got}`).join("; "));
+}
+
+// ── L11-L12  SIZE BANDS ──────────────────────────────────────────────────────
+// Bigger markets go first inside a calling window: more businesses per query,
+// more of them with a real phone line, and a niche that exists at all. The band
+// table is hand-kept, so the thing that can rot is COVERAGE — a metro added to
+// METRO_TIMEZONES and forgotten here falls to the ?? 3 default and quietly sorts
+// last forever. Nothing on screen looks wrong; the city just stops coming up.
+{
+  // Core metros carry their own band; a locality inherits its parent's unless
+  // overridden. Either way every place must resolve to a band WITHOUT touching
+  // the ?? 3 backstop.
+  const bandOf = (m: string): number | undefined =>
+    METRO_SIZE[m] ?? LOCALITY_BAND_OVERRIDES[m] ?? METRO_SIZE[LOCALITY_PARENT[m] ?? ""];
+  const missing = metros.filter((m) => bandOf(m) === undefined);
+  check("L11a every place in the rotation resolves to an explicit size band",
+    missing.length === 0,
+    missing.length ? `unbanded (would default to 3, sorted last): ${missing.slice(0, 8).join(", ")}` : "");
+
+  // The mirror: a band for a metro that no longer exists is a typo that will
+  // never fire. Catching it here is how a renamed city gets noticed.
+  const orphans = Object.keys(METRO_SIZE).filter((m) => METRO_TIMEZONES[m] === undefined);
+  check("L11b no size band names a metro outside the rotation",
+    orphans.length === 0,
+    orphans.length ? `banded but not in METRO_TIMEZONES: ${orphans.join(", ")}` : "");
+  const orphanOverrides = Object.keys(LOCALITY_BAND_OVERRIDES).filter((m) => LOCALITY_PARENT[m] === undefined);
+  check("L11c no band override names a locality outside the list", orphanOverrides.length === 0, orphanOverrides.join(", "));
+  const orphanZones = Object.keys(LOCALITY_ZONE_OVERRIDES).filter((m) => LOCALITY_PARENT[m] === undefined);
+  check("L11d no zone override names a locality outside the list", orphanZones.length === 0, orphanZones.join(", "));
+  const badParents = Object.entries(LOCALITY_PARENT).filter(([, p]) => METRO_SIZE[p] === undefined).map(([l, p]) => `${l} → ${p}`);
+  check("L11e every locality's parent is a core metro", badParents.length === 0, badParents.slice(0, 5).join(", "));
+
+  // L12 — the ORDER, not the table. Stated as the rule, not read from the code:
+  // within one call tier the bands never go backwards. Across tiers they may and
+  // must — a band-3 city inside its window outranks band-1 New York outside of
+  // one, because the hour decides whether anyone answers.
+  const probes: [string, Date][] = [
+    ["11:00 ET (Central peak + Pacific peak)", new Date(Date.UTC(2026, 8, 8, 15))],
+    ["16:00 ET (Eastern peak)", new Date(Date.UTC(2026, 8, 8, 20))],
+    ["13:00 ET (mixed, no 8/10/16 anywhere but Pacific)", new Date(Date.UTC(2026, 8, 8, 17))],
+  ];
+  for (const [label, now] of probes) {
+    const { metros: ordered, anyCallable } = orderMetrosByCallTime(metros, now, 0);
+    if (!anyCallable) { check(`L12 ${label} — probe reaches the callable path`, false, "nothing callable"); continue; }
+    let broke = "";
+    let prevTier = Infinity, prevBand = 0;
+    for (const m of ordered) {
+      const tier = metroCallTier(m, now);
+      if (tier === 0) break; // uncallable tail is unordered by design
+      const band = METRO_SIZE[m] ?? LOCALITY_BAND_OVERRIDES[m] ?? METRO_SIZE[LOCALITY_PARENT[m] ?? ""] ?? 3;
+      if (tier === prevTier && band < prevBand) { broke = `${m} (band ${band}) after a band ${prevBand} metro in tier ${tier}`; break; }
+      if (tier !== prevTier) prevBand = 0;
+      prevTier = tier; prevBand = band;
+    }
+    check(`L12 ${label} — size bands never go backwards inside a call tier`, broke === "", broke);
+  }
+
+  // And the guard on the guard: the tier must still outrank size. If sorting by
+  // size ever escaped its tier, a band-1 metro would lead the list at an hour it
+  // cannot legally be dialled in.
+  // 11:00 ET: Eastern is 11:00 (tier 1) while Central is 10:00 and Pacific 08:00
+  // (both peak). New York — band 1 — is therefore callable but NOT at peak, so a
+  // sort that let size escape its tier would lead with it. It must not.
+  const at11 = new Date(Date.UTC(2026, 8, 8, 15));
+  const bait = metros.find((m) => (METRO_SIZE[m] ?? 3) === 1 && metroCallTier(m, at11) === 1);
+  // If no band-1 metro is off-peak at this instant the probe proves nothing —
+  // that is a broken probe, not a pass.
+  check("L12c probe is discriminating — a band-1 metro is callable but off-peak at 11:00 ET",
+    bait !== undefined, "no band-1 tier-1 metro at this instant; pick another hour");
+  const lead = orderMetrosByCallTime(metros, at11, 0).metros[0];
+  check("L12c the window still outranks size — leads with a peak metro, not the biggest callable one",
+    metroCallTier(lead, at11) === 2, `leads with ${lead} (tier ${metroCallTier(lead, at11)}), bait was ${bait}`);
+}
+
+// ── L13 · EVERY PLACE'S ZONE MATCHES ITS STATE OR PROVINCE ───────────────────
+// Sections A-B prove each ZONE keeps the right offsets. They do not prove a
+// PLACE is in the right zone: "Bullhead City, AZ": "America/Los_Angeles" would
+// pass them. With 1,700 hand-entered places, that is the mistake that will
+// actually happen, so every key is checked against its own state here. Split
+// states carry the towns that sit on the other side of the line, by name —
+// stated from the map, never read from the code.
+{
+  const NY = "America/New_York", CHI = "America/Chicago", DEN = "America/Denver", LA = "America/Los_Angeles";
+  const STATE_ZONE: Record<string, string> = {
+    // Eastern
+    CT: NY, DC: NY, DE: NY, GA: NY, MA: NY, MD: NY, ME: NY, NC: NY, NH: NY, NJ: NY, NY: NY, OH: NY, PA: NY,
+    RI: NY, SC: NY, VA: NY, VT: NY, WV: NY, MI: NY, FL: NY, KY: NY,
+    IN: "America/Indiana/Indianapolis",
+    ON: "America/Toronto", QC: "America/Toronto",
+    NS: "America/Halifax", NB: "America/Halifax", PE: "America/Halifax", NL: "America/St_Johns",
+    // Central
+    AL: CHI, AR: CHI, IA: CHI, IL: CHI, KS: CHI, LA: CHI, MN: CHI, MO: CHI, MS: CHI, ND: CHI, NE: CHI, OK: CHI,
+    SD: CHI, TX: CHI, WI: CHI, TN: CHI,
+    MB: "America/Winnipeg", SK: "America/Regina",
+    // Mountain
+    CO: DEN, ID: DEN, MT: DEN, NM: DEN, UT: DEN, WY: DEN, AZ: "America/Phoenix", AB: "America/Edmonton",
+    // Pacific
+    CA: LA, NV: LA, OR: LA, WA: LA, BC: "America/Vancouver",
+  };
+  // The towns on the far side of a split state's line.
+  const ACROSS_THE_LINE: Record<string, string> = {
+    // Tennessee is Central by default here; East Tennessee is Eastern.
+    "Knoxville, TN": NY, "Chattanooga, TN": NY, "Cleveland, TN": NY, "Hixson, TN": NY, "Ooltewah, TN": NY,
+    "Maryville, TN": NY, "Oak Ridge, TN": NY, "Johnson City, TN": NY, "Kingsport, TN": NY, "Bristol, TN": NY,
+    "Morristown, TN": NY, "Sevierville, TN": NY, "Farragut, TN": NY, "Alcoa, TN": NY,
+    // Western Kentucky is Central.
+    "Bowling Green, KY": CHI, "Owensboro, KY": CHI, "Paducah, KY": CHI, "Hopkinsville, KY": CHI,
+    // The Florida panhandle west of the Apalachicola is Central.
+    "Pensacola, FL": CHI, "Fort Walton Beach, FL": CHI, "Destin, FL": CHI, "Panama City, FL": CHI,
+    "Crestview, FL": CHI, "Navarre, FL": CHI, "Gulf Breeze, FL": CHI, "Milton, FL": CHI, "Niceville, FL": CHI,
+    "Panama City Beach, FL": CHI,
+    // Indiana's two Central corners.
+    "Gary, IN": CHI, "Hammond, IN": CHI, "Merrillville, IN": CHI, "Valparaiso, IN": CHI, "Evansville, IN": CHI,
+    // Far-west Texas.
+    "El Paso, TX": DEN, "Socorro, TX": DEN,
+    // The Idaho panhandle is Pacific.
+    "Coeur d'Alene, ID": LA, "Post Falls, ID": LA, "Moscow, ID": LA, "Lewiston, ID": LA,
+  };
+  const unknownState = metros.filter((m) => STATE_ZONE[m.split(", ")[1]] === undefined);
+  check("L13a every state/province in the rotation has a documented zone",
+    unknownState.length === 0, Array.from(new Set(unknownState.map((m) => m.split(", ")[1]))).join(", "));
+  const wrong = metros
+    .map((m) => ({ m, want: ACROSS_THE_LINE[m] ?? STATE_ZONE[m.split(", ")[1]], got: METRO_TIMEZONES[m] }))
+    .filter((x) => x.want !== undefined && x.want !== x.got);
+  check("L13b every place's zone matches its state or province (or its named exception)",
+    wrong.length === 0, wrong.slice(0, 8).map((x) => `${x.m}: ${x.got} (want ${x.want})`).join("; "));
+  const deadExceptions = Object.keys(ACROSS_THE_LINE).filter((m) => METRO_TIMEZONES[m] === undefined);
+  check("L13c every named exception is a real place in the rotation", deadExceptions.length === 0, deadExceptions.join(", "));
 }
 
 // ── Report ───────────────────────────────────────────────────────────────────

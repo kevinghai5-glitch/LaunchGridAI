@@ -99,31 +99,54 @@ async function resolvePhotoUrl(
 // prospector discards ~75% of what it searches during scoring — so paying for a
 // photo before the row survives selection is money spent on rows nobody sees.
 // Callers that render results immediately (the Studio search) leave it true.
+//
+// lean=true drops editorialSummary and photos from the field mask. The SKU a
+// Text Search page bills at is set by its PRICIEST field, and editorialSummary
+// is the one "Enterprise + Atmosphere" field in the mask ($40/1000 against
+// $35/1000 without it). The SDR pool pulls ~20,000 pages and never shows a
+// blurb or a photo to anyone, so it takes the lean mask; every other caller
+// keeps the full one.
+const FULL_FIELD_MASK =
+  "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.location,places.googleMapsUri,places.primaryTypeDisplayName,places.editorialSummary,places.photos,nextPageToken";
+const LEAN_FIELD_MASK =
+  "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.location,places.googleMapsUri,places.primaryTypeDisplayName,nextPageToken";
+
 async function runTextSearch(
   query: string,
   apiKey: string,
   maxResults: number,
-  resolvePhotos = true
+  resolvePhotos = true,
+  lean = false
 ): Promise<PlaceResult[]> {
   const collected: PlacesApiPlace[] = [];
   let pageToken: string | undefined;
 
   do {
-    const response = await fetch(`${PLACES_BASE}/places:searchText`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": apiKey,
-        // nextPageToken must be in the field mask or it won't be returned.
-        "X-Goog-FieldMask":
-          "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.location,places.googleMapsUri,places.primaryTypeDisplayName,places.editorialSummary,places.photos,nextPageToken",
-      },
-      body: JSON.stringify({
-        textQuery: query,
-        pageSize: 20,
-        ...(pageToken ? { pageToken } : {}),
-      }),
-    });
+    // One page, with a retry on 429 / 5xx. Without it a rate-limited page 2
+    // ends the walk early and the metro comes back with 20 results that LOOK
+    // complete — measured while pulling the SDR pool: four metros in flight at
+    // ~11 requests/s drew 429s on most pages. The backoff is short because the
+    // limit is per-minute; three tries cover a burst without stalling a wave.
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch(`${PLACES_BASE}/places:searchText`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          // nextPageToken must be in the field mask or it won't be returned.
+          "X-Goog-FieldMask": lean ? LEAN_FIELD_MASK : FULL_FIELD_MASK,
+        },
+        body: JSON.stringify({
+          textQuery: query,
+          pageSize: 20,
+          ...(pageToken ? { pageToken } : {}),
+        }),
+      });
+      if (response.status !== 429 && response.status < 500) break;
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+    if (!response) break;
 
     if (!response.ok) {
       // Fail hard only on the first page; otherwise return what we have so far.
@@ -140,6 +163,10 @@ async function runTextSearch(
       await response.json();
     collected.push(...(data.places ?? []));
     pageToken = data.nextPageToken;
+    // Google keeps issuing a nextPageToken after the results run out. An empty
+    // page means the well is dry; following the token further is a billed
+    // request for nothing.
+    if ((data.places ?? []).length === 0) break;
   } while (pageToken && collected.length < maxResults);
 
   const places = collected.slice(0, maxResults);
@@ -178,7 +205,7 @@ export async function searchBusinesses(
   industry: string,
   city: string,
   maxResults = 60,
-  opts?: { resolvePhotos?: boolean }
+  opts?: { resolvePhotos?: boolean; lean?: boolean }
 ): Promise<PlaceResult[]> {
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) {
@@ -188,7 +215,8 @@ export async function searchBusinesses(
     `${industry} in ${city}`,
     apiKey,
     maxResults,
-    opts?.resolvePhotos ?? true
+    opts?.resolvePhotos ?? true,
+    opts?.lean ?? false
   );
 }
 

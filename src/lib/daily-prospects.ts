@@ -183,7 +183,11 @@ export async function gatherProspects(
       const finding = selectFinding(signals, metroPools.get(metro) ?? []);
       return {
         ...place,
-        metro: metro.split(",")[0].trim(),
+        // The FULL key, "Chicago, IL", not "Chicago". It used to be the short
+        // name, which was fine while every short name in the rotation was
+        // unique; with localities it is not, and the zone lookup on the row
+        // (timezoneForCity) needs the state to be exact.
+        metro,
         score: opportunityScore(place.rating, place.userRatingsTotal, Boolean(place.website)),
         finding,
       };

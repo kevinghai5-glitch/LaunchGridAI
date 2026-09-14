@@ -4,22 +4,25 @@
 // Rule under test, in two layers:
 //   THE LAW — Canada (CRTC) weekdays 09:00-21:30, weekends 10:00-18:00; the US
 //     (federal TCPA/TSR) 08:00-21:00 daily. Recipient's local time, both.
-//   THE SOP — callable = local 8am-6pm; peak = 8/16/17, the hours a gatekeeper
-//     is least likely to answer (tier 2); other callable hours are tier 1, else
-//     tier 0. Noon is deliberately NEITHER peak nor excluded: one source reads
-//     lunch as the gatekeeper being away, another as the owner being away, and
-//     nobody has measured it.
+//   THE SOP — callable = local 8am-5pm; peak = 8/10/16 (tier 2), the three
+//     windows a trade owner actually answers in: before the front desk arrives,
+//     the mid-morning lull, and 4-5 once the office empties and they come back
+//     off the job. Other callable hours are tier 1, else tier 0. Noon is
+//     deliberately NEITHER peak nor excluded: one source reads lunch as the
+//     gatekeeper being away, another as the owner being away, and nobody has
+//     measured it.
 // The law is checked first: an hour it forbids is tier 0 however good the SOP
 // thinks it is. 08:00 is therefore PEAK in Los Angeles and BARRED in Vancouver.
 
 import { orderMetrosByCallTime, metroCallTier, localHourInMetro, METRO_TIMEZONES } from "../src/lib/call-timing";
 import { NA_METROS } from "../src/lib/crm";
 
-// Revised 2026-09-07 with the SOP: peak is the gatekeeper-free hours. Noon is
-// NOT among them — the sources disagree on it, so it is callable and unranked.
-// Reimplemented here from the stated rule, never imported.
-const PEAK = new Set([8, 16, 17]);
-const GOOD = new Set([9, 10, 11, 12, 13, 14, 15]);
+// The three windows a home-services owner answers in: before 9, the mid-morning
+// lull, and 4-5 once the office empties. Noon is NOT among them — the sources
+// disagree on it, so it is callable and unranked. Reimplemented here from the
+// stated rule, never imported.
+const PEAK = new Set([8, 10, 16]);
+const GOOD = new Set([9, 11, 12, 13, 14, 15]);
 
 // Country and legal window are REIMPLEMENTED here from the published rules
 // rather than imported from call-timing. A sweep that asks the code under test
@@ -68,16 +71,37 @@ if (unmapped.length) fail(`${unmapped.length} metro(s) have no time zone: ${unma
 
 // 1) INVARIANT SWEEP — the real "works for ALL times" proof. Every 30 minutes
 //    across a full SUMMER week and a full WINTER week (covers all 24 local hours
-//    in both DST states), for EVERY metro: the tier must equal the rule computed
-//    straight from that metro's own local hour. Zero mismatches = correct always.
+//    in both DST states): the tier must equal the rule computed straight from
+//    the local hour. Zero mismatches = correct always.
+//
+//    Swept per ZONE, not per place. The tier is a pure function of (zone, instant,
+//    country) and every zone in the map sits in exactly one country, so one
+//    representative per zone IS the exhaustive proof — at 1,700 places the
+//    per-place version took two minutes and proved nothing extra. What is
+//    checked per place instead: that it maps to a swept zone, and that at eight
+//    instants across both seasons it answers exactly as its zone's
+//    representative does. A place that somehow differed from its own zone would
+//    fail there.
 function invariantSweep() {
+  const repOf = new Map<string, string>();
+  for (const m of NA_METROS) {
+    const tz = METRO_TIMEZONES[m];
+    if (tz && !repOf.has(tz)) repOf.set(tz, m);
+  }
+  // One country per zone — the premise the per-zone sweep rests on.
+  for (const [tz] of Array.from(repOf)) {
+    const countries = new Set(NA_METROS.filter((m) => METRO_TIMEZONES[m] === tz).map((m) => (CA_SUFFIX.test(m) ? "CA" : "US")));
+    if (countries.size !== 1) fail(`zone ${tz} spans both countries — the per-zone sweep cannot stand in for per-place`);
+  }
+
   let checks = 0, fails = 0;
   const mismatches: string[] = [];
+  const reps = Array.from(repOf.values());
   for (const base of ["2026-07-01T00:00:00Z", "2026-01-01T00:00:00Z"]) {
     const start = new Date(base).getTime();
     for (let min = 0; min < 7 * 24 * 60; min += 30) {
       const now = new Date(start + min * 60000);
-      for (const m of NA_METROS) {
+      for (const m of reps) {
         const h = localHourInMetro(m, now);
         checks++;
         if (h == null) { fails++; mismatches.push(`NULL ${m}`); continue; }
@@ -88,12 +112,34 @@ function invariantSweep() {
       }
     }
   }
-  console.log(`\nINVARIANT SWEEP — ${checks.toLocaleString()} checks (summer+winter, every 30 min, all ${NA_METROS.length} metros): ${fails} failures ${fails === 0 ? "✓ CORRECT AT ALL TIMES" : "✗"}`);
+  console.log(`\nINVARIANT SWEEP — ${checks.toLocaleString()} checks (summer+winter, every 30 min, ${reps.length} zones standing for ${NA_METROS.length} places): ${fails} failures ${fails === 0 ? "✓ CORRECT AT ALL TIMES" : "✗"}`);
   mismatches.forEach((s) => console.log("   " + s));
   if (fails) fail(`invariant sweep: ${fails}/${checks} tier mismatches (first ${mismatches.length} shown above)`);
   // A sweep that checked nothing is also a broken sweep — it would "pass" an
   // empty metro list forever.
   if (checks === 0) fail("invariant sweep ran ZERO checks — the metro list or the date range is empty");
+
+  // Every place answers as its zone's representative does, at eight instants
+  // that land on both seasons, a weekday and a weekend, a barred hour and a
+  // peak one.
+  const instants = [
+    "2026-07-13T12:00:00Z", "2026-07-13T15:00:00Z", "2026-07-13T20:00:00Z", "2026-07-11T14:00:00Z",
+    "2026-01-12T13:00:00Z", "2026-01-12T16:00:00Z", "2026-01-12T21:00:00Z", "2026-01-10T15:00:00Z",
+  ].map((s) => new Date(s));
+  let placeChecks = 0;
+  const off: string[] = [];
+  for (const m of NA_METROS) {
+    const rep = repOf.get(METRO_TIMEZONES[m]);
+    if (!rep) { off.push(`${m}: zone not swept`); continue; }
+    for (const now of instants) {
+      placeChecks++;
+      if (metroCallTier(m, now) !== metroCallTier(rep, now) && off.length < 8) off.push(`${m} ≠ ${rep} @${now.toISOString()}`);
+    }
+  }
+  console.log(`PER-PLACE — ${placeChecks.toLocaleString()} checks (${NA_METROS.length} places × ${instants.length} instants against their zone): ${off.length === 0 ? "✓" : "✗"}`);
+  off.forEach((s) => console.log("   " + s));
+  if (off.length) fail(`per-place: ${off.length} place(s) disagree with their zone's representative`);
+  if (placeChecks === 0) fail("per-place sweep ran ZERO checks");
 }
 
 // 2) 24-hour visual table per season (one sample metro per US zone).
@@ -120,8 +166,8 @@ function hourlyTable(label: string, dayIso: string) {
 //    Toronto are both Eastern: same zone, same local clock, different floor. If
 //    those two ever agree at 08:00, the legal gate has stopped applying.
 function boundaries() {
-  console.log("\nBOUNDARY CHECK (Eastern, summer) — expect: 7 no, 8 PEAK, 11 good, 12 good, 13 good, 16 PEAK, 17 PEAK, 18 no:");
-  for (const h of [7, 8, 11, 12, 13, 16, 17, 18]) {
+  console.log("\nBOUNDARY CHECK (Eastern, summer) — expect: 7 no, 8 PEAK, 10 PEAK, 11 good, 12 good, 13 good, 16 PEAK, 17 no:");
+  for (const h of [7, 8, 10, 11, 12, 13, 16, 17]) {
     // 2026-07-15 is a WEDNESDAY. h:00 EDT = (h+4):00 UTC
     const now = new Date(Date.UTC(2026, 6, 15, h + 4, 0, 0));
     const got = metroCallTier("New York, NY", now);

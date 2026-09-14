@@ -4,8 +4,8 @@
 // those metros by the CURRENT local time in each metro's OWN time zone, so a
 // list generated at 9am ET surfaces Eastern/Central businesses (California is
 // 6am — asleep), and a list generated at 6pm ET flips to Western businesses
-// (still ~3-4pm out there — prime afternoon). Broad window: 8am-6pm local; the
-// gatekeeper-free hours (8, 12, 16, 17) are ordered first.
+// (still ~3-4pm out there — prime afternoon). Broad window: 8am-5pm local; the
+// three windows a trade owner actually answers in (8, 10, 16) are ordered first.
 
 // Metro → IANA time zone. THE source of the metro rotation: NA_METROS in crm.ts
 // is derived from these keys, so a metro cannot exist without a verified zone.
@@ -35,7 +35,9 @@
 // comma, because gatherProspects strips the state before persisting. That is why
 // there is no Portland, ME beside Portland, OR and no Charleston, WV beside
 // Charleston, SC — the verifier fails on any collision.
-export const METRO_TIMEZONES: Record<string, string> = {
+import { LOCALITY_PARENT, LOCALITY_ZONE_OVERRIDES, LOCALITY_BAND_OVERRIDES } from "@/lib/localities";
+
+const CORE_METRO_TIMEZONES: Record<string, string> = {
   // ── Eastern ────────────────────────────────────────────────────────────────
   "New York, NY": "America/New_York",
   "Philadelphia, PA": "America/New_York",
@@ -177,6 +179,23 @@ export const METRO_TIMEZONES: Record<string, string> = {
   "Kelowna, BC": "America/Vancouver",
 };
 
+// ── THE ROTATION: core metros + the locality expansion ──────────────────────
+// One flat map, because everything downstream — the daily generator, the SDR
+// pool, the legal-hours gate, the verifier — keys on "City, ST" and must see
+// every place the same way. A locality's zone is its parent's unless
+// localities.ts overrides it (Windsor under Detroit is Canadian law on a US
+// clock); every entry is still checked against its state or province by
+// verify-metros L13, so inheritance can never hide a wrong zone.
+export const METRO_TIMEZONES: Record<string, string> = {
+  ...CORE_METRO_TIMEZONES,
+  ...Object.fromEntries(
+    Object.entries(LOCALITY_PARENT).map(([locality, parent]) => [
+      locality,
+      LOCALITY_ZONE_OVERRIDES[locality] ?? CORE_METRO_TIMEZONES[parent] ?? "",
+    ])
+  ),
+};
+
 // IANA zone for a stored city value. Leads carry the SHORT city ("Toronto"),
 // because gatherProspects strips the state off the metro before persisting,
 // while the map above is keyed by the full metro ("Toronto, ON") — so match on
@@ -187,46 +206,193 @@ export const METRO_TIMEZONES: Record<string, string> = {
 // through Studio can carry any city string). A GUESSED time zone in a
 // power-dialer export is worse than a blank one: it would schedule a call into
 // the wrong window and look authoritative doing it.
+//
+// Rows carry the FULL rotation key — "Chicago, IL" — and that resolves exactly.
+// A bare short name ("Chicago") is what rows saved before the locality expansion
+// carry, and it resolves only while it is unambiguous: with a thousand places in
+// the rotation there are two Vancouvers, four Springfields and three Lakewoods,
+// and "Vancouver" alone could mean Canadian calling hours or Pacific US ones.
+// Ambiguous means blank, for the same reason unknown does.
 export function timezoneForCity(city: string | null | undefined): string {
-  const key = (city ?? "").split(",")[0].trim().toLowerCase();
-  if (!key) return "";
+  const raw = (city ?? "").trim();
+  if (!raw) return "";
+  const full = raw.toLowerCase();
+  const exact = Object.entries(METRO_TIMEZONES).find(([m]) => m.toLowerCase() === full);
+  if (exact) return exact[1];
+  const short = raw.split(",")[0].trim().toLowerCase();
+  const zones = new Set<string>();
   for (const [metro, tz] of Object.entries(METRO_TIMEZONES)) {
-    if (metro.split(",")[0].trim().toLowerCase() === key) return tz;
+    if (metro.split(",")[0].trim().toLowerCase() === short) zones.add(tz);
   }
-  return "";
+  return zones.size === 1 ? Array.from(zones)[0] : "";
+}
+
+// ── METRO SIZE ───────────────────────────────────────────────────────────────
+// Bigger markets first, within whatever the calling window allows.
+//
+// A bigger metro is a better hour of dialling for two reasons that compound: it
+// holds more businesses of the niche, so a batch fills without reaching for the
+// long tail, and the businesses in it are larger, so the leak the calculator
+// prices is larger too. Fargo and Chicago cost the same minute to call.
+//
+// BANDS, NOT POPULATIONS. Three groups, not 128 figures, because the ordering
+// only needs to know which of two cities is bigger — and a table of remembered
+// populations would be 128 chances to be quietly wrong about a number nobody
+// would ever check. The bands are metro-area size, so a city inside a larger
+// metro (Mesa, Anaheim, Mississauga) is ranked on its own weight as a search
+// target rather than its parent's.
+//
+// THE WINDOW STILL WINS. Size is a tiebreak INSIDE a call tier, never across
+// one: a peak-hour small city outranks a big city nobody will answer in, because
+// the hour is the thing that decides whether anyone picks up.
+export type MetroSize = 1 | 2 | 3;
+
+export const METRO_SIZE: Record<string, MetroSize> = {
+  // 1 · major markets
+  "New York, NY": 1, "Los Angeles, CA": 1, "Chicago, IL": 1, "Dallas, TX": 1,
+  "Houston, TX": 1, "Washington, DC": 1, "Philadelphia, PA": 1, "Atlanta, GA": 1,
+  "Miami, FL": 1, "Phoenix, AZ": 1, "Boston, MA": 1, "San Francisco, CA": 1,
+  "Detroit, MI": 1, "Seattle, WA": 1, "Minneapolis, MN": 1, "San Diego, CA": 1,
+  "Tampa, FL": 1, "Denver, CO": 1, "Baltimore, MD": 1, "St. Louis, MO": 1,
+  "Charlotte, NC": 1, "Orlando, FL": 1, "San Antonio, TX": 1, "Portland, OR": 1,
+  "Sacramento, CA": 1, "Pittsburgh, PA": 1, "Las Vegas, NV": 1, "Austin, TX": 1,
+  "Cincinnati, OH": 1, "Kansas City, MO": 1, "Columbus, OH": 1, "Cleveland, OH": 1,
+  "Indianapolis, IN": 1, "San Jose, CA": 1, "Nashville, TN": 1,
+  "Toronto, ON": 1, "Montreal, QC": 1, "Vancouver, BC": 1, "Calgary, AB": 1,
+
+  // 2 · large
+  "Milwaukee, WI": 2, "Jacksonville, FL": 2, "Oklahoma City, OK": 2, "Raleigh, NC": 2,
+  "Memphis, TN": 2, "Richmond, VA": 2, "New Orleans, LA": 2, "Louisville, KY": 2,
+  "Salt Lake City, UT": 2, "Hartford, CT": 2, "Buffalo, NY": 2, "Birmingham, AL": 2,
+  "Rochester, NY": 2, "Grand Rapids, MI": 2, "Tucson, AZ": 2, "Tulsa, OK": 2,
+  "Fresno, CA": 2, "Omaha, NE": 2, "Albuquerque, NM": 2, "Providence, RI": 2,
+  "Knoxville, TN": 2, "Bakersfield, CA": 2, "Albany, NY": 2, "Fort Worth, TX": 2,
+  "Riverside, CA": 2, "Oakland, CA": 2, "Long Beach, CA": 2, "Mesa, AZ": 2,
+  "Colorado Springs, CO": 2, "Boise, ID": 2, "Greensboro, NC": 2, "Columbia, SC": 2,
+  "Charleston, SC": 2, "Greenville, SC": 2, "Dayton, OH": 2, "Akron, OH": 2,
+  "Toledo, OH": 2, "Syracuse, NY": 2, "Allentown, PA": 2, "Wichita, KS": 2,
+  "Chattanooga, TN": 2, "Lexington, KY": 2, "Des Moines, IA": 2, "Little Rock, AR": 2,
+  "Spokane, WA": 2, "Stockton, CA": 2, "Anaheim, CA": 2, "Santa Ana, CA": 2,
+  "Tacoma, WA": 2, "Baton Rouge, LA": 2, "McAllen, TX": 2, "El Paso, TX": 2,
+  "Norfolk, VA": 2, "Sarasota, FL": 2,
+  "Ottawa, ON": 2, "Edmonton, AB": 2, "Winnipeg, MB": 2, "Quebec City, QC": 2,
+  "Hamilton, ON": 2, "Mississauga, ON": 2,
+
+  // 3 · mid and small
+  "Naples, FL": 3, "Manchester, NH": 3, "Wilmington, DE": 3, "Corpus Christi, TX": 3,
+  "Lubbock, TX": 3, "Shreveport, LA": 3, "Springfield, MO": 3, "Madison, WI": 3,
+  "Green Bay, WI": 3, "Huntsville, AL": 3, "Mobile, AL": 3, "Jackson, MS": 3,
+  "Fargo, ND": 3, "Sioux Falls, SD": 3, "Pensacola, FL": 3, "Fort Collins, CO": 3,
+  "Billings, MT": 3, "Scottsdale, AZ": 3, "Modesto, CA": 3, "Irvine, CA": 3,
+  "Eugene, OR": 3, "Salem, OR": 3, "Reno, NV": 3,
+  "London, ON": 3, "Regina, SK": 3, "Saskatoon, SK": 3, "Halifax, NS": 3,
+  "Victoria, BC": 3, "Kelowna, BC": 3,
+};
+
+/** Size band for a metro. Unlisted sorts LAST rather than first — a metro added
+ *  without a band should not silently jump ahead of New York. verify-metros
+ *  fails on any metro missing an entry, so this default is a backstop, not a
+ *  policy. */
+function metroSize(metro: string): MetroSize {
+  return (
+    METRO_SIZE[metro] ??
+    LOCALITY_BAND_OVERRIDES[metro] ??
+    METRO_SIZE[LOCALITY_PARENT[metro] ?? ""] ??
+    3
+  );
+}
+
+// ── Regions — the coarse east/west split the SDR roster is written in ────────
+// "Roofing, Eastern metros" has to mean something exact, and the exact thing is
+// the zone: a metro's region is a function of its IANA zone, nothing else, so
+// the roster can never disagree with the legal-hours gate about where a city is.
+// Halifax (Atlantic) is east; Phoenix (no DST) is mountain; Regina (no DST) is
+// central — DST does not move a city between regions, its base offset does.
+// A readonly tuple so the roster's zod schema can enumerate it directly.
+export const REGIONS = ["east", "central", "mountain", "pacific"] as const;
+export type Region = (typeof REGIONS)[number];
+export const REGION_LABEL: Record<Region, string> = {
+  east: "East",
+  central: "Central",
+  mountain: "Mountain",
+  pacific: "Pacific",
+};
+
+const REGION_OF_ZONE: Record<string, Region> = {
+  "America/New_York": "east",
+  "America/Toronto": "east",
+  "America/Detroit": "east",
+  "America/Indiana/Indianapolis": "east",
+  "America/Halifax": "east",
+  "America/St_Johns": "east",
+  "America/Iqaluit": "east",
+  "America/Chicago": "central",
+  "America/Winnipeg": "central",
+  "America/Regina": "central",
+  "America/Denver": "mountain",
+  "America/Phoenix": "mountain",
+  "America/Edmonton": "mountain",
+  "America/Yellowknife": "mountain",
+  "America/Los_Angeles": "pacific",
+  "America/Vancouver": "pacific",
+  "America/Whitehorse": "pacific",
+};
+
+/** A metro's region, or null for a city not in the rotation. verify-metros
+ *  fails if any rotation metro comes back null, so null here means "not ours",
+ *  never "forgot to map it". */
+export function regionOfMetro(metro: string): Region | null {
+  const tz = METRO_TIMEZONES[metro];
+  return tz ? (REGION_OF_ZONE[tz] ?? null) : null;
+}
+
+// crm.ts derives NA_METROS from this file, so this file cannot import it back.
+const NA_METRO_KEYS = Object.keys(METRO_TIMEZONES);
+
+/** Every rotation metro in the given regions, biggest markets first — the same
+ *  size order the daily generator sources in, so a setter's weekly list opens on
+ *  Chicago rather than Fargo. */
+export function metrosInRegions(regions: readonly Region[]): string[] {
+  const want = new Set(regions);
+  return NA_METRO_KEYS.filter((m) => {
+    const r = regionOfMetro(m);
+    return r !== null && want.has(r);
+  }).sort((a, b) => metroSize(a) - metroSize(b));
 }
 
 // Peak cold-call windows (local hour). Revised 2026-09-07 around ONE variable —
 // whether a gatekeeper picks up — after a morning of Eastern dials at 11:00 came
 // back almost entirely receptionists.
 //
-//   08  before the front desk arrives. Owners open up and answer their own phone.
-//   16  support staff start leaving; the decision-maker is still there.
-//   17  the same window, an hour deeper, and emptier.
+//   08  before 9:00. Owners are on site or at their desk early, ahead of the
+//       first field emergency, and ahead of whoever answers their phone all day.
+//   10  the mid-morning administrative lull, once operations have settled.
+//   16  office staff and gatekeepers leave, and owners come back off the job to
+//       do paperwork.
 //
-// NOON IS DELIBERATELY NOT HERE, and it is the one hour the sources disagree on.
-// One reads lunch as "the gatekeeper is away and the owner picks up their own
-// phone"; the other reads it as the lunch lull — the desk is still covered by a
-// shift and the decision-maker is the one who left. Both are plausible and
-// neither is measured, so noon is CALLABLE but not ranked. It was briefly peak
-// here on the strength of the first reading alone; ranking an unproven hour top
-// sends the whole day's batch at it.
+// These are the windows for HOME SERVICES AND CONTRACTORS specifically, which is
+// what this list actually dials. Generic B2B advice was what produced the two
+// earlier revisions of this set in a single day, and it does not describe a trade
+// business: an office worker is at a desk from 9 to 5, an owner is on a roof.
 //
-// It is not excluded either. The old rule blocked 12-13 outright on the same
-// unproven reasoning pointed the other way — an hour nobody has measured should
-// be neither promoted nor banned.
+// NOON IS NEITHER PEAK NOR EXCLUDED, and that is deliberate. One source reads
+// lunch as the gatekeeper being away; another reads it as the owner being the one
+// who left. Neither is measured. It was briefly ranked peak here on the first
+// reading alone, which sends a whole day's batch at an unproven hour — and it was
+// excluded outright before that, on the same unproven reasoning pointed the other
+// way. An hour nobody has measured should be neither promoted nor banned.
 //
-// 09-15 stay callable and stay tier 1. They are gatekeeper hours, not dead
-// hours, and a 77-a-day quota cannot be filled out of three hours a metro.
+// 09, 11-15 stay callable at tier 1. They are gatekeeper hours, not dead hours,
+// and a 77-a-day quota cannot be filled out of three hours a metro.
 //
 // THE SOP'S EARLY WINDOW IS 07:30, AND IT IS NOT REACHABLE. The legal floor is
 // 08:00 in the US and 09:00 in Canada, so hour 7 is barred everywhere and the
 // early window is 08:00-09:00 in the US only — Canada has no pre-gatekeeper hour
 // at all. The law is not negotiable against a better answer rate.
-const PEAK_HOURS = new Set([8, 16, 17]);
+const PEAK_HOURS = new Set([8, 10, 16]);
 const DAY_START = 8; // 8am
-const DAY_END = 18; // 6pm (exclusive) — 17:00 is the second half of the late window
-const CALLABLE_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const DAY_END = 17; // 5pm (exclusive) — the late window is 4:00-5:00, so 16 is the last hour
+const CALLABLE_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
 
 // ── THE LEGAL WINDOW ─────────────────────────────────────────────────────────
 // The SOP window above is a PREFERENCE. This is the LAW, and it is checked
@@ -391,11 +557,22 @@ export function orderMetrosByCallTime(
     const k = ((offset % arr.length) + arr.length) % arr.length;
     return arr.slice(k).concat(arr.slice(0, k));
   };
+  // Biggest markets first, then the day's rotation WITHIN each size band. The
+  // two do different jobs and both matter: size decides that Chicago is worth
+  // more of the hour than Fargo, and the rotation keeps a band from opening on
+  // the same city every morning. Rotating the whole tier — which is what this
+  // did — buried the majors behind whatever the day-of-year happened to pick.
+  const bySize = (arr: string[]): string[] =>
+    ([1, 2, 3] as const).flatMap((band) => rot(arr.filter((m) => metroSize(m) === band)));
+
   const tiered = metros.map((m) => ({ m, tier: metroCallTier(m, now) }));
   const callable = tiered.filter((x) => x.tier > 0);
   if (callable.length > 0) {
-    const peak = rot(callable.filter((x) => x.tier === 2).map((x) => x.m));
-    const good = rot(callable.filter((x) => x.tier === 1).map((x) => x.m));
+    // Tier first, size second. A small city inside its calling window still
+    // outranks New York outside of one — the hour decides whether anybody picks
+    // up, and size only decides who is worth calling once they might.
+    const peak = bySize(callable.filter((x) => x.tier === 2).map((x) => x.m));
+    const good = bySize(callable.filter((x) => x.tier === 1).map((x) => x.m));
     return { metros: [...peak, ...good], anyCallable: true };
   }
   const byDistance = [...metros].sort(

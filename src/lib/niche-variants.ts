@@ -41,6 +41,19 @@ export const NICHE_VARIANTS: Record<string, string[]> = {
   "Med Spa & Aesthetics": ["medical spa", "aesthetics clinic", "botox clinic"],
   "Dermatology": ["dermatologist", "skin clinic"],
   "Hair Restoration": ["hair transplant clinic"],
+  // The two SDR niches where a second phrasing MEASURABLY widens the pool.
+  // Census across all 128 metros (Sep 14 2026, IDs only, same query shape):
+  //   "Garage door repair"       3,823 unique   + "Garage Door Services"  → 4,420 (+16%)
+  //   "Water damage restoration" 5,958 unique   + "Water restoration"     → 6,822 (+15%)
+  // 85-86% overlap, which by the HVAC rule above is noise — for a DAILY batch.
+  // These are pulled ONCE into a finite pool that five setters exhaust in
+  // weeks, so +600 and +860 real, on-ICP businesses (sample names: all garage
+  // door / water damage outfits, no drift) are worth one extra query per metro.
+  // "Roofing" and "Pest control" have no variant: 118/128 and 38/128 metros
+  // already hit the 60-result cap on the one phrasing, so the cap, not the
+  // wording, is what limits them.
+  "Garage Door Repair": ["Garage Door Services"],
+  "Water Damage Restoration": ["Water restoration"],
 };
 
 /** Every phrasing to search for a niche: the niche itself, then its variants.
