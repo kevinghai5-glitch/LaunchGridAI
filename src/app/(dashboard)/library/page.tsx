@@ -102,6 +102,8 @@ interface LibraryItem {
     pastCustomerContact?: string | null;
     takesDeposits?: string | null;
     reviewReplyOwner?: string | null;
+    /** The client's own agreement link — the pre-send check below is per client. */
+    agreementUrl: string | null;
   };
   // The four pre-dial values (mobile speed, reviews vs local median, booking
   // link, click-to-call), computed SERVER-SIDE by /api/assets/library from the
@@ -292,7 +294,7 @@ function EmptyRow({ text }: { text: string }) {
 // right here and is dead in a client's inbox, so when no public host is
 // configured the button does not copy a broken URL quietly — it refuses and
 // names the variable to set (see src/lib/share-link.ts).
-function OfferLinkRow({ publicId, businessId }: { publicId: string; businessId: string }) {
+function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string; businessId: string; agreementUrl: string | null }) {
   const shareUrl = offerShareUrl(publicId);
   const copy = () => {
     if (!shareUrl) {
@@ -330,7 +332,7 @@ function OfferLinkRow({ publicId, businessId }: { publicId: string; businessId: 
           payment link simply has no button — so this is where the gap shows,
           before the link is copied. The share-URL line above already covers
           that one. */}
-      {preSendProblems()
+      {preSendProblems(agreementUrl)
         .filter((p) => p !== SHARE_URL_UNSET)
         .map((p) => (
           <div key={p} style={{ fontSize: 10.5, color: "var(--danger, #f87171)", marginTop: 4, lineHeight: 1.45 }}>
@@ -1019,7 +1021,11 @@ function BusinessPanel({
           />
           <div style={COLUMN_BODY}>
             {item.offerPublicId ? (
-              <OfferLinkRow publicId={item.offerPublicId} businessId={item.businessId} />
+              <OfferLinkRow
+                publicId={item.offerPublicId}
+                businessId={item.businessId}
+                agreementUrl={item.business.agreementUrl}
+              />
             ) : (
               <div>
                 <EmptyRow text="No calculator saved yet." />
@@ -1348,6 +1354,7 @@ export default function LibraryPage() {
                     pastCustomerContact: b.pastCustomerContact ?? null,
                     takesDeposits: b.takesDeposits ?? null,
                     reviewReplyOwner: b.reviewReplyOwner ?? null,
+                    agreementUrl: b.agreementUrl ?? null,
                   },
                   // The endpoint computed these from the stored snapshots; a row
                   // it didn't send degrades to the honest all-unknown shape,

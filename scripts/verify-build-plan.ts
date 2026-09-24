@@ -70,7 +70,7 @@ const goldenPack = existsSync(join(ROOT, GOLDEN))
   ? (JSON.parse(read(GOLDEN)) as AssetPack)
   : null;
 
-const BUSINESS = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth" };
+const BUSINESS = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth", agreementUrl: null };
 
 /** A real assessment, computed by the shipped model from synthetic answers. */
 function assessment(worst: boolean) {

@@ -248,7 +248,7 @@ console.log("\nPHASE 4 VERIFICATION — the money law and the owner's document, 
  * ────────────────────────────────────────────────────────────────────── */
 section("H · THE MONEY LAW — 'CAD $6,500', never a bare '$6,500', on the page a prospect decides on");
 
-const PROSPECT = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth" };
+const PROSPECT = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth", agreementUrl: null };
 
 /* WHAT CHANGED HERE, AND WHY TWO CHECKS DIED (Phase 2, 2026-08-06).
  *

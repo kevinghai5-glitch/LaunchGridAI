@@ -289,6 +289,13 @@ model Business {
   //   never adds/removes/reweights a leak, score, or dollar figure.
   buildPriorities         String?
 
+  // --- The client's own agreement (null = use NEXT_PUBLIC_AGREEMENT_URL) ---
+  // The "Sign the agreement" button on this client's offer page. Set on the
+  // intake screen; the route stores a trimmed https:// URL or NULL, never "".
+  // Read through resolveAgreementUrl (src/lib/share-link.ts), which falls back to
+  // the env default and ignores anything that is not https.
+  agreementUrl            String?
+
   // --- PageSpeed snapshot (Part H3) ---
   // Measured once per business, then reused verbatim across every artifact (cold
   // audit + all deliverables) so PSI numbers never diverge between runs.

@@ -1,6 +1,6 @@
 "use client";
 
-// Intake — one screen, three groups, thirteen inputs, one button.
+// Intake — one screen, four groups, fourteen inputs, one button.
 //
 // This replaces a three-tab drawer with roughly thirty controls and two thousand
 // words of explanation. What it deliberately does NOT contain:
@@ -35,6 +35,7 @@ interface Loaded {
   answers: Record<string, number | null>;
   hasAssessment: boolean;
   decisions: BuildDecisions;
+  agreementUrl: string | null;
 }
 
 function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -103,6 +104,7 @@ export default function IntakePage() {
           avgJobValue: data.avgJobValue,
           answers: data.answers,
           decisions: data.decisions,
+          agreementUrl: data.agreementUrl,
         }),
       });
       if (!res.ok) {
@@ -268,6 +270,18 @@ export default function IntakePage() {
               );
             })}
           </div>
+        </Group>
+
+        {/* ── 4 · the agreement — 1 input ──────────────────────────────────── */}
+        <Group title="The agreement" hint="Leave blank to use the default agreement.">
+          <label>
+            <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>Agreement link for this client</span>
+            <input
+              type="url" placeholder="https://" style={inputStyle}
+              value={data.agreementUrl ?? ""}
+              onChange={(e) => set({ agreementUrl: e.target.value })}
+            />
+          </label>
         </Group>
 
         {/* ── the one button ───────────────────────────────────────────────── */}

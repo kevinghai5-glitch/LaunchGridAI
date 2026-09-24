@@ -2,11 +2,12 @@
  *
  *  ONE SCREEN, ONE SAVE. This replaces three endpoints and three panels
  *  (/api/leak-gaps + IntakeGaps, /api/workflow-toggles + WorkflowPanel, and
- *  IntakeForm's PATCH). Thirteen inputs go out, thirteen come back.
+ *  IntakeForm's PATCH). Fourteen inputs go out, fourteen come back.
  *
  *  The save writes to two places, because there are two facts of different kinds:
  *    · the two numbers and the six answers  → LeakAssessment (recomputed)
  *    · the five build decisions             → Business.workflowToggles
+ *    · the client's own agreement link      → Business.agreementUrl
  *
  *  It recomputes the assessment on every save because a corrected answer at
  *  kickoff is a correction to the money. The calculator and this screen are two
@@ -25,6 +26,7 @@ import {
 import { QUESTIONS } from "@/lib/workflow-catalogue";
 import { displayCity } from "@/lib/utils";
 import { DECIDABLE_WORKFLOWS, readDecisions, type BuildDecisions } from "@/lib/build-decisions";
+import { AGREEMENT_URL_INVALID, parseAgreementUrl } from "@/lib/share-link";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +39,7 @@ export async function GET(
 
   const business = await prisma.business.findFirst({
     where: { id: params.businessId, userId: session.user.id, deletedAt: null },
-    select: { id: true, name: true, city: true, address: true, industry: true, workflowToggles: true },
+    select: { id: true, name: true, city: true, address: true, industry: true, workflowToggles: true, agreementUrl: true },
   });
   if (!business) return NextResponse.json({ error: "Business not found" }, { status: 404 });
 
@@ -65,6 +67,7 @@ export async function GET(
     answers: inputs.answers,
     hasAssessment: Boolean(row),
     decisions: readDecisions(business.workflowToggles),
+    agreementUrl: business.agreementUrl,
   });
 }
 
@@ -86,7 +89,17 @@ export async function PUT(
     avgJobValue?: number | null;
     answers?: Record<string, number | null>;
     decisions?: Partial<BuildDecisions>;
+    agreementUrl?: string | null;
   } | null;
+
+  // ── The agreement link — validated before anything is written ─────────────
+  // https:// only, trimmed; blank → NULL. A bad link is refused with a 400 the
+  // form shows, rather than stored and later handed to a client as an href. An
+  // absent key leaves the stored link alone.
+  const agreement = body?.agreementUrl !== undefined ? parseAgreementUrl(body.agreementUrl) : null;
+  if (agreement && !agreement.ok) {
+    return NextResponse.json({ error: AGREEMENT_URL_INVALID }, { status: 400 });
+  }
 
   // ── The two numbers + six answers → the assessment ────────────────────────
   const existing = await prisma.leakAssessment.findUnique({
@@ -164,6 +177,7 @@ export async function PUT(
       where: { id: business.id },
       data: {
         workflowToggles: decisions as unknown as object,
+        ...(agreement ? { agreementUrl: agreement.url } : {}),
         // NO MIRROR. This used to also write Business.monthlyLeadVolume and
         // avgClientValueCad so the generation path — which read those columns —
         // kept working mid-rebuild. /api/generate/assets now reads the assessment

@@ -52,6 +52,7 @@ export default async function ZoomRunnerPage({
           industry: business.industry,
           city: business.city,
           address: business.address,
+          agreementUrl: business.agreementUrl,
         },
         computed: business.leakAssessment.computed,
         workflowToggles: business.workflowToggles,
@@ -68,6 +69,7 @@ export default async function ZoomRunnerPage({
         phone: business.phone,
         website: business.website,
         status: business.status,
+        agreementUrl: business.agreementUrl,
       }}
       observedFacts={observedFacts}
       offer={offer}

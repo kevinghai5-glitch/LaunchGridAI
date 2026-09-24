@@ -18,7 +18,8 @@
 
 import { WORKFLOWS, type WorkflowDemo } from "./workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, OFF_WHEN, readDecisions } from "./build-decisions";
-import { AGREEMENT_URL, MONTHLY_RETAINER_CAD, PAYMENT_URL, SETUP_FEE_CAD } from "./constants";
+import { MONTHLY_RETAINER_CAD, PAYMENT_URL, SETUP_FEE_CAD } from "./constants";
+import { resolveAgreementUrl } from "./share-link";
 // markCurrency, repairDerivation and shownLedger are the ONLY values imported from
 // the calculator, and deliberately so: none of them re-prices anything.
 // computeAssessment is absent on purpose (see the header) and
@@ -107,7 +108,14 @@ export function readComputed(stored: unknown): ComputedAssessment | null {
 }
 
 export interface OfferSource {
-  business: { name: string; industry: string | null; city: string | null; address?: string | null };
+  business: {
+    name: string;
+    industry: string | null;
+    city: string | null;
+    address?: string | null;
+    /** Business.agreementUrl — this client's own agreement, over the env default. */
+    agreementUrl: string | null;
+  };
   /** LeakAssessment.computed — the frozen ComputedAssessment. */
   computed: unknown;
   /** Business.workflowToggles — the operator's five decisions. */
@@ -160,6 +168,10 @@ export function buildClientOffer(src: OfferSource): ClientOffer | null {
     }
   }
 
+  // This client's own agreement, else the env default, else no button (fail
+  // closed). The same call feeds the operator's pre-send check.
+  const agreementHref = resolveAgreementUrl(src.business.agreementUrl);
+
   return {
     business: {
       name: src.business.name,
@@ -186,7 +198,7 @@ export function buildClientOffer(src: OfferSource): ClientOffer | null {
     installedCount: installed.length,
     setupFeeCad: SETUP_FEE_CAD,
     monthlyRetainerCad: MONTHLY_RETAINER_CAD,
-    ...(AGREEMENT_URL ? { agreement: { label: "Sign the agreement", href: AGREEMENT_URL } } : {}),
+    ...(agreementHref ? { agreement: { label: "Sign the agreement", href: agreementHref } } : {}),
     ...(PAYMENT_URL ? { payment: { label: "Pay now", href: PAYMENT_URL } } : {}),
   };
 }

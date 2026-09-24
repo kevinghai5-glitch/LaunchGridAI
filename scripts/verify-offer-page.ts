@@ -17,11 +17,14 @@
 //      is missing instead.
 //   F. A localhost URL can never be handed to a client as a share link.
 //   G. The nine always-installed workflows can never appear as omitted.
+//   N. The agreement link is PER CLIENT — his own https link, else the env
+//      default, else no button — and the pre-send check agrees, env set or not.
 //
 // The money law on this page lives in verify-phase4 sections H and J — it is a
 // law about every prospect-facing surface, not about this one page, so it stays
 // where the other surfaces are checked rather than being copied here.
 
+import { spawnSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { createElement } from "react";
@@ -32,7 +35,14 @@ import { ClientOffer } from "../src/components/client/ClientOffer";
 import { computeAssessment, emptyInputs } from "../src/lib/leak-calculator";
 import { QUESTIONS as LEAKS, WORKFLOWS } from "../src/lib/workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, ALWAYS_INSTALLED_COUNT } from "../src/lib/build-decisions";
-import { offerPath, offerShareUrl, preSendProblems, SHARE_URL_UNSET } from "../src/lib/share-link";
+import {
+  AGREEMENT_UNSET,
+  offerPath,
+  offerShareUrl,
+  preSendProblems,
+  resolveAgreementUrl,
+  SHARE_URL_UNSET,
+} from "../src/lib/share-link";
 import {
   AGREEMENT_URL,
   AGREEMENT_URL_ENV_VAR,
@@ -61,7 +71,7 @@ const gone = (p: string): boolean => !existsSync(join(ROOT, p));
 const strip = (s: string): string =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 
-const PROSPECT = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth" };
+const PROSPECT = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth", agreementUrl: null };
 
 /** A worst-answers assessment, computed by the shipped model. */
 function assessment(worst: boolean) {
@@ -76,6 +86,29 @@ function offerFor(worst: boolean, toggles: unknown = {}) {
 }
 const render = (o: NonNullable<ReturnType<typeof buildClientOffer>>): string =>
   renderToStaticMarkup(createElement(ClientOffer, { offer: o }));
+
+// Section N runs THIS file again in a child process with the agreement env var
+// set, then unset, so both branches are proven whatever this machine's env is.
+// In that mode it prints what one client would get for each stored value, and
+// stops before the sections below.
+const OWN_AGREEMENT = "https://sign.example/harbourline-air";
+const STORED = [OWN_AGREEMENT, "", "   ", null, "http://sign.example/harbourline-air"];
+if (process.argv.includes("--agreement-probe")) {
+  const rows = STORED.map((agreementUrl) => {
+    const o = buildClientOffer({ business: { ...PROSPECT, agreementUrl }, computed: assessment(true), workflowToggles: {} })!;
+    const html = render(o);
+    return {
+      stored: agreementUrl,
+      href: o.agreement?.href ?? null,
+      hrefs: Array.from(html.matchAll(/<a[^>]+href="([^"]*)"/g)).map((m) => m[1]),
+      signs: /Sign the agreement/.test(html),
+      placeholder: /LINK NOT SET|not set/i.test(html.replace(/<[^>]+>/g, " ")) || /NEXT_PUBLIC_/.test(html),
+      problems: preSendProblems(agreementUrl),
+    };
+  });
+  console.log(JSON.stringify({ env: AGREEMENT_URL ?? null, rows }));
+  process.exit(0);
+}
 
 // ── A · The generator is deleted, not disabled ──────────────────────────────
 for (const p of [
@@ -198,19 +231,27 @@ for (const p of [
   const bareVisible = bare.replace(/<[^>]+>/g, " ");
   check("E3 with neither link set there is no closing section at all", !/Ready to start/.test(bareVisible));
   check("E3b …and no env var name or placeholder reaches the client",
-    !/LINK NOT SET|NEXT_PUBLIC_|not set/i.test(bareVisible + visible));
+    !/LINK NOT SET|not set/i.test(bareVisible + visible) && !/NEXT_PUBLIC_/.test(bare + html));
   const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay now", href: "https://pay.example/x" } });
-  check("E3c one link set renders that button alone", /href="https:\/\/pay\.example\/x"/.test(onlyPay) && !/Sign the agreement/.test(onlyPay));
+  check("E3c one link set renders that button alone",
+    /href="https:\/\/pay\.example\/x"/.test(onlyPay) && !/Sign the agreement/.test(onlyPay) &&
+      !/LINK NOT SET|not set/i.test(onlyPay.replace(/<[^>]+>/g, " ")) && !/NEXT_PUBLIC_/.test(onlyPay));
   const comp = strip(read("src/components/client/ClientOffer.tsx"));
   check("E4 the component has no placeholder branch left to render", !/LINK NOT SET|missingEnvVar/.test(comp));
   // …and the operator is told instead, naming the variable to set.
-  const problems = preSendProblems();
+  const problems = preSendProblems(null);
   check("E5 the pre-send check names every unset closing link",
     (Boolean(AGREEMENT_URL) || problems.some((p) => p.includes(AGREEMENT_URL_ENV_VAR))) &&
       (Boolean(PAYMENT_URL) || problems.some((p) => p.includes(PAYMENT_URL_ENV_VAR))),
     problems.join(" | "));
-  for (const rel of ["src/app/(dashboard)/library/page.tsx", "src/components/call/ZoomRunner.tsx"]) {
-    check(`E5b ${rel} shows the pre-send check`, /preSendProblems\(\)/.test(strip(read(rel))));
+  // …for THIS client: each screen passes the business's own agreement link in.
+  for (const [rel, threaded] of [
+    ["src/app/(dashboard)/library/page.tsx", /agreementUrl=\{item\.business\.agreementUrl\}/],
+    ["src/components/call/ZoomRunner.tsx", /agreementUrl=\{business\.agreementUrl\}/],
+  ] as const) {
+    const src = strip(read(rel));
+    check(`E5b ${rel} shows the pre-send check for this client`,
+      /preSendProblems\(agreementUrl\)/.test(src) && threaded.test(src));
   }
 
   // The stylesheet must be injected raw, not as a JSX child. As a child React
@@ -390,7 +431,7 @@ for (const p of [
 // ── L · The header names the trade and a real city ─────────────────────────
 {
   const manual = buildClientOffer({
-    business: { name: "Crangle Roofing", industry: "Roofing", city: "ON M5V 1K4", address: "12 King St W, Toronto, ON M5V 1K4, Canada" },
+    business: { name: "Crangle Roofing", industry: "Roofing", city: "ON M5V 1K4", address: "12 King St W, Toronto, ON M5V 1K4, Canada", agreementUrl: null },
     computed: assessment(true),
     workflowToggles: {},
   })!;
@@ -398,7 +439,7 @@ for (const p of [
   eq("L2 the trade is the lead record's", manual.business.trade, "Roofing");
   check("L3 the subtitle reads trade · city", render(manual).includes("Roofing · Toronto"));
   const noAddress = buildClientOffer({
-    business: { name: "X", industry: "Roofing", city: "TX 75201", address: null },
+    business: { name: "X", industry: "Roofing", city: "TX 75201", address: null, agreementUrl: null },
     computed: assessment(true),
     workflowToggles: {},
   })!;
@@ -443,6 +484,85 @@ for (const p of [
   const one = withClean(1);
   check("M5 one covered area is spoken of as one", /This area came back covered/.test(one) && !/These areas/.test(one));
   check("M6 several are spoken of as several", /These areas came back covered/.test(withClean(2)));
+}
+
+// ── N · The agreement link is per client, and fails closed ─────────────────
+// His own https link wins; blank falls back to the env default; with neither
+// there is no button and the operator is told. Proven in-process for what does
+// not depend on the env, then in a child process with the env var SET and then
+// UNSET — a fresh clone has no .env, and that branch must be the safe one.
+{
+  eq("N1 the client's own link wins", resolveAgreementUrl(OWN_AGREEMENT), OWN_AGREEMENT);
+  eq("N1b …trimmed", resolveAgreementUrl(`  ${OWN_AGREEMENT}  `), OWN_AGREEMENT);
+  for (const blank of ["", "   ", null, undefined]) {
+    eq(`N2 blank (${JSON.stringify(blank)}) falls back to the env default`, resolveAgreementUrl(blank), AGREEMENT_URL);
+  }
+  // A stored value that is not https — written by hand, or before the intake
+  // route checked — must never become the href a client clicks.
+  for (const bad of ["http://sign.example/x", "javascript:alert(1)", "mailto:kevin@example.com", "/agreement", "sign.example/x", "not a url", "https://"]) {
+    const o = buildClientOffer({ business: { ...PROSPECT, agreementUrl: bad }, computed: assessment(true), workflowToggles: {} })!;
+    const hrefs = Array.from(render(o).matchAll(/<a[^>]+href="([^"]*)"/g)).map((m) => m[1]);
+    check(`N3 a stored ${JSON.stringify(bad)} is not used as an href`,
+      resolveAgreementUrl(bad) === AGREEMENT_URL && o.agreement?.href === AGREEMENT_URL && !hrefs.includes(bad),
+      `agreement=${o.agreement?.href} hrefs=${hrefs.join(" ")}`);
+  }
+
+  const ENV = "https://env.example/blank-template";
+  const PAY = "https://pay.example/x";
+  const probe = (value: string | undefined) => {
+    // The payment link is pinned so (c) renders the payment-only close the
+    // client really sees, not an empty section that proves nothing.
+    const env: NodeJS.ProcessEnv = { ...process.env, [PAYMENT_URL_ENV_VAR]: PAY };
+    if (value === undefined) delete env[AGREEMENT_URL_ENV_VAR];
+    else env[AGREEMENT_URL_ENV_VAR] = value;
+    const r = spawnSync(process.execPath, [...process.execArgv, __filename, "--agreement-probe"], { env, encoding: "utf8" });
+    const last = (r.stdout ?? "").trim().split("\n").pop() ?? "";
+    try {
+      return JSON.parse(last) as { env: string | null; rows: { stored: string | null; href: string | null; hrefs: string[]; signs: boolean; placeholder: boolean; problems: string[] }[] };
+    } catch {
+      failures.push(`N0 the ${value ? "env-set" : "env-unset"} probe did not run — ${r.stderr || r.error}`);
+      return null;
+    }
+  };
+  const on = probe(ENV);
+  const off = probe(undefined);
+  if (on && off) {
+    eq("N4 the env-set probe really had the env default", on.env, ENV);
+    eq("N4b the env-unset probe really had none", off.env, null);
+    const row = (p: typeof on, stored: string | null) => p.rows.find((r) => r.stored === stored)!;
+    const agreementLines = (r: { problems: string[] }) => r.problems.filter((p) => /agreement/i.test(p));
+
+    // (a) His own link wins over the env, and over its absence.
+    for (const [label, p] of [["env set", on], ["env unset", off]] as const) {
+      const r = row(p, OWN_AGREEMENT);
+      eq(`N5 (a) ${label}: the client's own link is the button`, r.href, OWN_AGREEMENT);
+      check(`N5b (a) ${label}: …rendered as the href`, r.hrefs.includes(OWN_AGREEMENT) && r.signs, r.hrefs.join(" "));
+      eq(`N5c (a) ${label}: the pre-send check says nothing about the agreement`, agreementLines(r).length, 0);
+    }
+    // (b) Blank falls back to the env default.
+    for (const stored of ["", "   ", null]) {
+      const r = row(on, stored);
+      eq(`N6 (b) blank ${JSON.stringify(stored)} + env set: the env default is the button`, r.href, ENV);
+      eq(`N6b (b) blank ${JSON.stringify(stored)} + env set: nothing to warn about`, agreementLines(r).length, 0);
+    }
+    // (c) Neither: no button, nothing for the client to read, and we are told.
+    for (const stored of ["", "   ", null]) {
+      const r = row(off, stored);
+      eq(`N7 (c) blank ${JSON.stringify(stored)} + env unset: no agreement on the offer`, r.href, null);
+      check(`N7b (c) blank ${JSON.stringify(stored)} + env unset: no "Sign the agreement" on the page`, !r.signs);
+      check(`N7c (c) blank ${JSON.stringify(stored)} + env unset: the payment-only close, with no placeholder or env var name`,
+        r.hrefs.includes(PAY) && !r.placeholder, r.hrefs.join(" "));
+      check(`N7d (c) blank ${JSON.stringify(stored)} + env unset: the pre-send check names the gap`,
+        r.problems.includes(AGREEMENT_UNSET) && AGREEMENT_UNSET.includes(AGREEMENT_URL_ENV_VAR) && /this client/.test(AGREEMENT_UNSET),
+        r.problems.join(" | "));
+    }
+    // A bad stored value behaves as blank on both sides — never as the href.
+    const badOn = row(on, "http://sign.example/harbourline-air");
+    const badOff = row(off, "http://sign.example/harbourline-air");
+    check("N8 an http:// stored link is ignored with the env set", badOn.href === ENV && !badOn.hrefs.includes(badOn.stored!));
+    check("N8b …and with it unset: no button, and the gap is named",
+      badOff.href === null && !badOff.signs && badOff.problems.includes(AGREEMENT_UNSET));
+  }
 }
 
 // ── Report ──────────────────────────────────────────────────────────────────

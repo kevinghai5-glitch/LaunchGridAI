@@ -1,9 +1,9 @@
-// Verifies the intake screen — one screen, three groups, thirteen inputs, one
+// Verifies the intake screen — one screen, four groups, fourteen inputs, one
 // button — and that the machinery it replaced is actually gone.
 // Run: node_modules/.bin/tsx scripts/verify-intake-screen.ts
 //
-// The control count is asserted, not described. A screen that grows a fourteenth
-// switch is the failure this file exists to catch.
+// The control count is asserted, not described. A screen that grows another
+// control past the fifteen-control ceiling is the failure this file exists to catch.
 
 import { QUESTIONS, SIZING, WORKFLOWS } from "../src/lib/workflow-catalogue";
 import {
@@ -13,6 +13,7 @@ import {
   readDecisions,
   suggestedDecisions,
 } from "../src/lib/build-decisions";
+import { AGREEMENT_URL_INVALID, parseAgreementUrl } from "../src/lib/share-link";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 
@@ -53,12 +54,14 @@ check(
 );
 
 // ── B · THE CONTROL COUNT ───────────────────────────────────────────────────
-// 2 numbers + 6 answers + 5 switches = 13 inputs, plus 1 button.
-const INPUTS = SIZING.length + QUESTIONS.length + DECIDABLE_WORKFLOWS.length;
-eq("B1 thirteen inputs", INPUTS, 13);
+// 2 numbers + 6 answers + 5 switches + 1 agreement link = 14 inputs, plus 1 button.
+// The agreement link is the one input not derived from the catalogue (E8 pins it).
+const AGREEMENT_INPUTS = 1;
+const INPUTS = SIZING.length + QUESTIONS.length + DECIDABLE_WORKFLOWS.length + AGREEMENT_INPUTS;
+eq("B1 fourteen inputs", INPUTS, 14);
 eq("B2 six answers", QUESTIONS.length, 6);
-check("B3 fourteen controls including the button", INPUTS + 1 === 14);
-check("B4 under the fifteen-control ceiling", INPUTS + 1 <= 15, `${INPUTS + 1} controls`);
+check("B3 fifteen controls including the button", INPUTS + 1 === 15);
+check("B4 at, not over, the fifteen-control ceiling", INPUTS + 1 <= 15, `${INPUTS + 1} controls`);
 
 // ── C · Defaults and suggestions ────────────────────────────────────────────
 {
@@ -126,6 +129,13 @@ for (const page of [
     check(`E5 no gap-hedging language: "${ghost}"`, !code.includes(ghost));
   }
   check("E6 it says the numbers come from the calculator", /From the calculator/.test(page));
+  // The one free-text field: labelled, explained, loaded and saved like the rest.
+  eq("E8 exactly one input outside the catalogue maps — the agreement link",
+    (code.match(/<input\b/g) ?? []).length - 1, AGREEMENT_INPUTS);
+  check("E8b it is labelled for this client", code.includes("Agreement link for this client"));
+  check("E8c it says blank means the default agreement", /Leave blank to use the default agreement\./.test(code));
+  check("E8d it loads and saves through the one intake call",
+    /value=\{data\.agreementUrl \?\? ""\}/.test(code) && /agreementUrl: data\.agreementUrl,/.test(code));
 }
 
 // ── E7 · Both working screens live UNDER /library ────────────────────────────
@@ -173,6 +183,49 @@ check(
   check("F5 only the five decidable workflows are writable",
     /for \(const w of DECIDABLE_WORKFLOWS\)/.test(route),
     "a stray key for one of the ten must be dropped, not honoured");
+}
+
+// ── G · The agreement link is checked at the API boundary ──────────────────
+// https:// only, trimmed, and blank stored as NULL — never "". Anything else is a
+// 400 the form shows, so a bad link never reaches a client's page as an href.
+{
+  const ok = (raw: unknown, want: string | null) => {
+    const r = parseAgreementUrl(raw);
+    check(`G1 ${JSON.stringify(raw)} → ${JSON.stringify(want)}`, r.ok && r.url === want, JSON.stringify(r));
+  };
+  ok("https://sign.example/harbourline-air", "https://sign.example/harbourline-air");
+  ok("  https://sign.example/x  ", "https://sign.example/x");
+  ok("HTTPS://sign.example/x", "HTTPS://sign.example/x");
+  ok("", null);
+  ok("   ", null);
+  ok("\t\n", null);
+  ok(null, null);
+  for (const bad of [
+    "http://sign.example/x", "javascript:alert(1)", "mailto:kevin@example.com", "ftp://sign.example/x",
+    "/agreement", "sign.example/x", "not a url", "https://", "https:// ", "https:sign.example", 42, {}, ["https://a.example"],
+    "https://x.example\u0000", "https://x.example\u001f", "https://x.example/\njavascript:alert(1)",
+  ]) {
+    check(`G2 ${JSON.stringify(bad)} is rejected`, !parseAgreementUrl(bad).ok);
+  }
+  check("G3 the error names what to type", /https:\/\//.test(AGREEMENT_URL_INVALID) && /blank/.test(AGREEMENT_URL_INVALID));
+
+  const route = read("src/app/api/intake/[businessId]/route.ts")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+  check("G4 PUT validates through parseAgreementUrl and refuses with a 400",
+    /parseAgreementUrl\(body\.agreementUrl\)/.test(route) &&
+      /\{ error: AGREEMENT_URL_INVALID \}, \{ status: 400 \}/.test(route));
+  check("G5 …before anything is written",
+    route.indexOf("AGREEMENT_URL_INVALID }") < route.indexOf("$transaction("));
+  check("G6 PUT stores the parsed value, never the raw one",
+    /agreementUrl: agreement\.url/.test(route) && !/agreementUrl: body/.test(route));
+  // Clearing a link is the "" case: presence, not truthiness, must gate both
+  // the parse and the write, or a cleared link is silently kept.
+  check("G6b a blank link still reaches the parser — presence, not truthiness, gates it",
+    /body\?\.agreementUrl !== undefined \? parseAgreementUrl\(body\.agreementUrl\)/.test(route));
+  check("G6c a cleared link (url null) is still written — the write depends only on `agreement`",
+    /\.\.\.\(agreement \? \{ agreementUrl: agreement\.url \} : \{\}\)/.test(route));
+  check("G7 GET returns it, so the form loads what is stored",
+    /agreementUrl: true/.test(route) && /agreementUrl: business\.agreementUrl/.test(route));
 }
 
 // ── Report ──────────────────────────────────────────────────────────────────

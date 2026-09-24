@@ -26,7 +26,7 @@ async function load(publicId: string) {
     where: { publicId },
     include: {
       business: {
-        select: { name: true, industry: true, city: true, address: true, workflowToggles: true, deletedAt: true },
+        select: { name: true, industry: true, city: true, address: true, agreementUrl: true, workflowToggles: true, deletedAt: true },
       },
     },
   });
@@ -54,6 +54,7 @@ export default async function ClientOfferPage({ params }: PageProps) {
       industry: row.business.industry,
       city: row.business.city,
       address: row.business.address,
+      agreementUrl: row.business.agreementUrl,
     },
     computed: row.computed,
     workflowToggles: row.business.workflowToggles,

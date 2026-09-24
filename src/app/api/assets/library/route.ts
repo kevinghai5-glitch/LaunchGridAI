@@ -93,6 +93,8 @@ export async function GET() {
       bookingToolName: true,
       gbpManagement: true,
       buildPriorities: true,
+      // The client's own agreement link — the Library's pre-send check is per client.
+      agreementUrl: true,
       generatedSystems: {
         // ASSETS only. COLD_AUDIT rows still exist (soft-deleted, content kept) but
         // the surface that displayed them is gone — matching them here would only
@@ -208,6 +210,7 @@ export async function GET() {
         bookingToolName: b.bookingToolName,
         gbpManagement: b.gbpManagement,
         buildPriorities: b.buildPriorities,
+        agreementUrl: b.agreementUrl,
       },
       offerPublicId: b.leakAssessment?.publicId ?? null,
     };

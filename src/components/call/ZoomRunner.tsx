@@ -34,6 +34,8 @@ interface RunnerBusiness {
   phone: string | null;
   website: string | null;
   status: string;
+  /** Business.agreementUrl — feeds the per-client pre-send check. */
+  agreementUrl: string | null;
 }
 
 interface ZoomRunnerProps {
@@ -208,7 +210,7 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
         {phase === "pivot" &&
           (offer ? <PivotPhase offer={offer} /> : <NoAssessment businessId={businessId} />)}
         {phase === "offer" &&
-          (offer ? <OfferPhase offer={offer} /> : <NoAssessment businessId={businessId} />)}
+          (offer ? <OfferPhase offer={offer} agreementUrl={business.agreementUrl} /> : <NoAssessment businessId={businessId} />)}
 
         {/* Prev / next */}
         <div className="flex items-center justify-between" style={{ marginTop: 24 }}>
@@ -405,12 +407,12 @@ function PivotPhase({ offer }: { offer: Offer }) {
 // ── Phase 3: Offer — present the two-part investment live ───────────────────────
 // The SAME component the share link renders. What he presents and what he sends
 // are one artefact, so there is no version of the offer that only exists live.
-function OfferPhase({ offer }: { offer: Offer }) {
+function OfferPhase({ offer, agreementUrl }: { offer: Offer; agreementUrl: string | null }) {
   return (
     <div>
       <div className="panel" style={{ padding: 20, borderRadius: 14, marginBottom: 14 }}>
         <ScriptCue text="Present the investment, then make the verbal ask: “That's the setup plus the monthly to keep it running — want me to get you started?” Then stop talking." />
-        <PreSendCheck />
+        <PreSendCheck agreementUrl={agreementUrl} />
       </div>
       <div
         style={{
@@ -472,8 +474,8 @@ function NoAssessment({ businessId }: { businessId: string }) {
 // What the client page is hiding because it is not configured yet. Operator-only:
 // the client page fails closed and says nothing, so this is the one place the
 // gap is visible before a client finds it by having no button to press.
-function PreSendCheck() {
-  const problems = preSendProblems();
+function PreSendCheck({ agreementUrl }: { agreementUrl: string | null }) {
+  const problems = preSendProblems(agreementUrl);
   if (!problems.length) return null;
   return (
     <div

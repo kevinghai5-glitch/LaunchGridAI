@@ -100,6 +100,9 @@ export const FIRST_YEAR_VALUE_CAD = SETUP_FEE_CAD + MONTHLY_RETAINER_CAD * 12;
 // naming the variable, because the only person who would read it is the client.
 // The operator sees what is missing in the pre-send check (preSendProblems in
 // src/lib/share-link.ts) on the Library row and the Zoom runner.
+//
+// AGREEMENT_URL is only the DEFAULT: a client's own link (Business.agreementUrl,
+// set on the intake screen) wins over it — see resolveAgreementUrl.
 export const AGREEMENT_URL = process.env.NEXT_PUBLIC_AGREEMENT_URL?.trim() || undefined;
 export const PAYMENT_URL = process.env.NEXT_PUBLIC_PAYMENT_URL?.trim() || undefined;
 
