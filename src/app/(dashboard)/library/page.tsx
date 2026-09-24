@@ -7,7 +7,7 @@ import { TopBar } from "@/components/dashboard/TopBar";
 import { SavedBusinessCard } from "@/components/businesses/SavedBusinessCard";
 import type { SavedBusiness } from "@/types";
 import { formatCurrency } from "@/lib/utils";
-import { offerPath, offerShareUrl, SHARE_URL_UNSET } from "@/lib/share-link";
+import { offerPath, offerShareUrl, preSendProblems, SHARE_URL_UNSET } from "@/lib/share-link";
 import { DELIVERABLES } from "@/lib/exporters/deliverables";
 import type { DeliverableId } from "@/types";
 import { ObservedFactsRow } from "@/components/businesses/ObservedFactsRow";
@@ -89,7 +89,7 @@ interface LibraryItem {
     // THE FOUR ANSWERS NO FINDING ASKS FOR, but the BUILD does — they change what
     // gets switched on rather than only what a document says. "NO_ACCOUNTS" drops
     // Social DM Capture, a dormant past-customer list drives Database
-    // Reactivation, NEVER on deposits takes Text-to-Pay out, and NOBODY on review
+    // Reactivation, NEVER on deposits takes Deposit by Text out, and NOBODY on review
     // replies is a finding in its own right.
     //
     // CHECKED AGAINST THE ROUTE, not assumed: /api/assets/library selects AND
@@ -326,6 +326,17 @@ function OfferLinkRow({ publicId, businessId }: { publicId: string; businessId: 
       >
         {shareUrl ?? SHARE_URL_UNSET}
       </div>
+      {/* THE PRE-SEND CHECK. The client page fails closed — an unset agreement or
+          payment link simply has no button — so this is where the gap shows,
+          before the link is copied. The share-URL line above already covers
+          that one. */}
+      {preSendProblems()
+        .filter((p) => p !== SHARE_URL_UNSET)
+        .map((p) => (
+          <div key={p} style={{ fontSize: 10.5, color: "var(--danger, #f87171)", marginTop: 4, lineHeight: 1.45 }}>
+            {p}
+          </div>
+        ))}
       <div className="flex items-center" style={{ gap: 12, marginTop: 9 }}>
         <a
           href={offerPath(publicId)}

@@ -54,7 +54,7 @@
  *
  *   · priority — "high" says this client's answers make this workflow unusually
  *     valuable to them, so wire it first. It exists so one specific fact (they
- *     take deposits and have no online way to collect one) can raise Text-to-Pay
+ *     take deposits and have no online way to collect one) can raise Deposit by Text
  *     up the list WITHOUT being able to take it out of a build. Everything at
  *     "standard" is exactly as installed as everything at "high".
  *   · suggestion — "the client said something that makes taking this one out
@@ -144,7 +144,7 @@ export interface ResolvedWorkflow {
    * The fired leaks this workflow answers, strongest first.
    *
    * EVIDENCE, NOT A PRECONDITION. An empty list is a completely normal state and
-   * never means the workflow is out — "Appointment Cancelled — Stop Reminders"
+   * never means the workflow is out — Cancellation Guard
    * has no leak in the taxonomy that can fire for it and ships in every build.
    * This list exists so the screen can show WHY a workflow is locked, and so a
    * document can cite the finding it fixes.
@@ -452,7 +452,7 @@ export interface WorkflowToggleRow {
   id: string;
   name: string;
   /** Owner-language description, straight from the catalogue. */
-  whatItDoes: string;
+  blurb: string;
   on: boolean;
   source: ToggleSource;
   locked: boolean;
@@ -528,7 +528,7 @@ export function toToggleRow(resolved: ResolvedWorkflow): WorkflowToggleRow {
   return {
     id: workflow.id,
     name: workflow.name,
-    whatItDoes: workflow.whatItDoes,
+    blurb: workflow.blurb,
     on: resolved.on,
     source: resolved.source,
     locked: resolved.locked,

@@ -74,7 +74,8 @@ import { PIPELINE, PIPELINE_STAGES, WORKFLOWS, workflowById } from "@/lib/workfl
 import { PIPELINE_STAGES as INTERNAL_DEAL_STAGES } from "@/lib/stages";
 import { resolveWorkflows, type ResolvedWorkflow } from "@/lib/workflow-toggles";
 import { renderDeliverableHtml, deliverableContext } from "@/lib/exporters/deliverables";
-import { computeAssessment, emptyInputs, LEAKS as CALC_LEAKS } from "@/lib/leak-calculator";
+import { computeAssessment, emptyInputs } from "@/lib/leak-calculator";
+import { QUESTIONS as CALC_LEAKS } from "@/lib/workflow-catalogue";
 import type { ClientIntake, ScrapeData } from "@/lib/leak-taxonomy";
 import type { AssetPack } from "@/types";
 
@@ -683,6 +684,40 @@ check("C1 · the overlapping leak is EXCLUDED from the total and NAMED in the di
   assert(total.disclosure.includes(OVERLAP_NOTE), "the disclosure does not carry the leak's own overlap sentence");
 });
 
+check("C2b · the Diagnosis says what the cap holds, and its cover is placed and dated by the live data", () => {
+  // Crangle's Diagnosis read "Market ON M5V 1K4" and "July 15, 2026" — the
+  // pack's frozen meta — over figures saved on September 24. And its cap note
+  // said "the percentage in the line above includes that compression", which
+  // the line above (the overlap share, the cap share) did not.
+  const inputs = emptyInputs();
+  inputs.monthlyEnquiries = 8;
+  inputs.avgJobValue = 20000;
+  for (const q of CALC_LEAKS) inputs.answers[q.id] = q.options.length - 1;
+  const capped = computeAssessment(inputs);
+  assert(capped.capped, "the fixture no longer trips the cap, so this check proves nothing");
+  const html = renderDeliverableHtml(
+    { ...goldenPack, meta: { ...goldenPack.meta, city: "ON M5V 1K4" } },
+    "diagnosis",
+    deliverableContext({
+      assessment: capped,
+      workflowToggles: null,
+      kickoffAt: null,
+      city: "Toronto",
+      assessedAt: new Date("2026-09-24T12:00:00Z"),
+    })
+  );
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert(/the low end of the range comes to about 20% of the CAD \$48,000 a month/.test(text), "the cap is not described as holding the low end");
+  assert(!/includes that compression|the total stays under|published benchmarks|industry benchmarks/.test(text), "a false cap or benchmark claim is back in the Diagnosis");
+  assert(/Market Toronto/.test(text), "the cover is not placed by the live city");
+  assert(!/M5V/.test(text), "a stored postal code reached the cover");
+  assert(/Date September 24, 2026/.test(text), "the Diagnosis is not dated by the assessment it prints");
+  // With no live city to hand (fixtures, old previews) a postal code is still
+  // never printed as a market.
+  const bare = renderDeliverableHtml({ ...goldenPack, meta: { ...goldenPack.meta, city: "ON M5V 1K4" } }, "diagnosis", ctxFor(SAMPLE_ASSESSMENT));
+  assert(!/M5V/.test(bare), "a stored postal code reached the cover with no live city");
+});
+
 check("C2 · a rendered total is never rendered without its derivation, and the derivation reads forwards", () => {
   // SAME LAW, THIRD HOME. The reader who adds the itemised figures himself and
   // finds they do not match has already decided the report is padded, so the
@@ -722,14 +757,20 @@ check("C2 · a rendered total is never rendered without its derivation, and the 
   const methodText = method!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   show("method section", methodText.slice(0, 150));
 
-  show("states the overlap cut", /already reduced by \d+%/.test(methodText));
+  // The overlap sentence states the rule — each lead counted once, every row
+  // trimmed by the stated share — rather than apologising for a discount.
+  show("states the overlap cut", /Each lead is counted once/.test(methodText) && /trimmed \d+%/.test(methodText));
   assert(
-    /already reduced by \d+%/.test(methodText),
+    /Each lead is counted once/.test(methodText) && /trimmed \d+%/.test(methodText),
     "the overlap disclosure is not in the method section — the total is now unexplained anywhere in the document"
   );
   assert(
-    /rows sum to the total/.test(methodText),
+    /The total is those rows, added up/.test(methodText),
     "the disclosure no longer says the column reconciles with the bottom line"
+  );
+  assert(
+    !/discounted|already reduced by/.test(methodText),
+    "the overlap still reads as a hedge — a discount apologised for, rather than the rule that makes the total trustworthy"
   );
   // The defect P3-3 named, asserted gone rather than assumed gone.
   show("backwards wording still shipping", /already cut \d+%|rows add up to the total/.test(html));
@@ -847,7 +888,7 @@ check("C5 · SOURCE-LEVEL — there is EXACTLY ONE cap, and no renderer applies 
  * ────────────────────────────────────────────────────────────────────── */
 section("D · D2 — the pipeline is one shared constant, and LeadGate is the monthly half");
 
-check("D1 · PIPELINE and PIPELINE_STAGES are the same six, in the same order (compile-time typed)", () => {
+check("D1 · PIPELINE and PIPELINE_STAGES are the same seven, in the same order (compile-time typed)", () => {
   // COMPILE-TIME half: PipelineStageDef.stage is typed `PipelineStage`, which is
   // derived from PIPELINE_STAGES — so a column name that is not on the canonical
   // list does not build. This check proves the RUNTIME half the type cannot: that
@@ -859,7 +900,11 @@ check("D1 · PIPELINE and PIPELINE_STAGES are the same six, in the same order (c
     Array.from(PIPELINE_STAGES),
     "PIPELINE and PIPELINE_STAGES describe different pipelines"
   );
-  assert.equal(PIPELINE_STAGES.length, 6, `the pipeline has ${PIPELINE_STAGES.length} stages, expected 6`);
+  assert.equal(PIPELINE_STAGES.length, 7, `the pipeline has ${PIPELINE_STAGES.length} stages, expected 7`);
+  assert(
+    PIPELINE_STAGES.includes("Quote Sent"),
+    "there is no Quote Sent stage, so Estimate Follow-Up has nothing to fire from"
+  );
   assert.equal(
     PIPELINE_STAGES[PIPELINE_STAGES.length - 1],
     "Lost",
@@ -1028,7 +1073,10 @@ check("E4 · the two halves reassemble into ONE workflow — thirteen steps, end
     assert(meta, "a nurture half ships with no sequence metadata, so read on its own it does not say which workflow it belongs to");
     show("sequence.where", meta!.where);
     assert(meta!.where.trim(), "the sequence metadata carries no destination");
-    assert(/Lead Nurture/i.test(meta!.workflowName), `the sequence names workflow "${meta!.workflowName}"`);
+    assert(
+      meta!.workflowName === workflowById("lead-nurture-no-booking")?.name,
+      `the sequence names workflow "${meta!.workflowName}", not the catalogue's nurture`
+    );
   }
   assert.notEqual(
     goldenPack.file3!.sequence!.where,
@@ -1055,7 +1103,7 @@ check("E5 · EVERY nurture asset renders under the workflow that sends it, on it
   // workflow, and every message carries its own day, off the pack's own numbers
   // rather than a transcription.
   const html = renderDeliverableHtml(goldenPack, "asset-pack");
-  const nurtureName = workflowById("lead-nurture-no-booking")?.name ?? "Lead Nurture — No Booking";
+  const nurtureName = workflowById("lead-nurture-no-booking")!.name;
   const dests = Array.from(html.matchAll(/Where this goes<\/span>([^<]*)/g), (m) => m[1]);
   const nurtureDests = dests.filter((d) => d.includes(nurtureName));
   show("destination lines rendered in D3", dests.length);
@@ -1630,7 +1678,7 @@ check("G3 · the retired roadmap does not leak into the Build Plan, and the sche
   // genuinely model-authored prose (an `objective`, a `doneDefinition` line),
   // which has no other way onto the page. G3b below proves the narrowing did not
   // gut the check.
-  const catalogueText = WORKFLOWS.flatMap((w) => [w.name, w.whatItDoes, w.whatTheClientSees, w.trigger])
+  const catalogueText = WORKFLOWS.flatMap((w) => [w.name, w.blurb, w.whatTheClientSees, w.demo.trigger])
     .concat(PIPELINE.flatMap((s) => [s.stage, s.whatItMeans, s.howALeadArrives, s.howALeadLeaves]))
     .join("\n");
 
@@ -1665,7 +1713,7 @@ check("G3b · the leak scan is not vacuous — it CATCHES roadmap prose wired ba
   // has never heard of, render it, and confirm the same predicate flags it.
   const sentinel =
     "ZZ-ROADMAP-PROSE-SENTINEL stabilise the pipeline and review the intake cadence weekly";
-  const catalogueText = WORKFLOWS.flatMap((w) => [w.name, w.whatItDoes, w.whatTheClientSees, w.trigger])
+  const catalogueText = WORKFLOWS.flatMap((w) => [w.name, w.blurb, w.whatTheClientSees, w.demo.trigger])
     .concat(PIPELINE.flatMap((s) => [s.stage, s.whatItMeans, s.howALeadArrives, s.howALeadLeaves]))
     .join("\n");
   const html = `<div class="sched-row"><p>${sentinel}</p></div>`;

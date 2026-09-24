@@ -19,9 +19,11 @@ import { prisma } from "@/lib/prisma";
 import {
   computeAssessment,
   emptyInputs,
-  LEAKS,
+  answerIndex,
   type CalculatorInputs,
 } from "@/lib/leak-calculator";
+import { QUESTIONS } from "@/lib/workflow-catalogue";
+import { displayCity } from "@/lib/utils";
 import { DECIDABLE_WORKFLOWS, readDecisions, type BuildDecisions } from "@/lib/build-decisions";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +37,7 @@ export async function GET(
 
   const business = await prisma.business.findFirst({
     where: { id: params.businessId, userId: session.user.id, deletedAt: null },
-    select: { id: true, name: true, city: true, industry: true, workflowToggles: true },
+    select: { id: true, name: true, city: true, address: true, industry: true, workflowToggles: true },
   });
   if (!business) return NextResponse.json({ error: "Business not found" }, { status: 404 });
 
@@ -56,7 +58,7 @@ export async function GET(
     : emptyInputs();
 
   return NextResponse.json({
-    business: { id: business.id, name: business.name, city: business.city, industry: business.industry },
+    business: { id: business.id, name: business.name, city: displayCity(business.city, business.address), industry: business.industry },
     // Pre-filled from the calculator. This screen is CONFIRMATION, not entry.
     monthlyEnquiries: inputs.monthlyEnquiries,
     avgJobValue: inputs.avgJobValue,
@@ -109,11 +111,9 @@ export async function PUT(
   };
 
   const answers = { ...base.answers };
-  for (const leak of LEAKS) {
-    if (!(leak.id in (body?.answers ?? {}))) continue;
-    const raw = (body!.answers ?? {})[leak.id];
-    const n = typeof raw === "number" ? raw : Number(raw);
-    answers[leak.id] = Number.isInteger(n) && n >= 0 && n < leak.options.length ? n : null;
+  for (const q of QUESTIONS) {
+    if (!(q.id in (body?.answers ?? {}))) continue;
+    answers[q.id] = answerIndex((body!.answers ?? {})[q.id], q.options.length);
   }
 
   const inputs: CalculatorInputs = {

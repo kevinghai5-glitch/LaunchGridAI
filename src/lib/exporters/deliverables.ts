@@ -56,7 +56,7 @@ import {
   type BuildDates,
 } from "../build-plan";
 import { OFF_WHEN } from "../build-decisions";
-import { markCurrency, type ComputedAssessment, type ComputedRow } from "../leak-calculator";
+import { markCurrency, repairDerivation, shownLedger, type ComputedAssessment, type ComputedRow } from "../leak-calculator";
 // The two engagement prices, straight from the constants module.
 //
 // These used to be imported from proposal-defaults, which only re-exported them
@@ -1095,24 +1095,11 @@ function rankRows(rows: ComputedRow[], totalHigh: number): string {
 // The basis sentence is computed once and FROZEN on the assessment row — a saved
 // assessment is never recomputed, so the client is shown the numbers he was
 // actually quoted. That makes the render boundary the only place a wording
-// defect in it can be corrected, which is the same reason markCurrency() repairs
-// a missing currency marker here rather than upstream.
-//
-// The defect: the sentence states the overlap discount backwards. Overlap is the
-// reason the rows would NOT sum, not the reason they do. The percentage is left
-// exactly as computed — it is derived (the overlap cut, plus the plausibility cap
-// when that binds), which is why it moves between generations — so it is read
-// back out of the sentence rather than restated here.
-const BACKWARDS_OVERLAP =
-  /Every row is already cut (\d+)% — the same lost lead can show up in more than one, so the rows add up to the total\./;
-
-function repairOverlapSentence(derivation: string): string {
-  return derivation.replace(
-    BACKWARDS_OVERLAP,
-    (_m, pct: string) =>
-      `Each row is already reduced by ${pct}% before it's counted, because the same lost lead can show up in more than one leak. That's why the rows sum to the total instead of double-counting it.`
-  );
-}
+// defect in it can be corrected: markCurrency() repairs a missing currency
+// marker, and repairDerivation() re-words the old overlap sentence (a hedge on the
+// number rather than the rule that makes it trustworthy) and drops the old claim
+// that the bands come from published benchmarks. Both live in leak-calculator.ts
+// because the offer page applies the same repairs.
 
 function renderMethod(a: ComputedAssessment, meta: AssetPackMeta): string {
   // The cap is disclosed only when it actually bound. Naming it otherwise
@@ -1121,10 +1108,10 @@ function renderMethod(a: ComputedAssessment, meta: AssetPackMeta): string {
   // it is not claimed either.
   const cap = a.capped
     ? para(
-        "The plausibility cap fired on this one: the figures were compressed so the total stays inside a conservative share of what your own numbers say you turn over. Every row above is already the capped figure, and the percentage in the line above includes that compression."
+        "The plausibility cap fired on this one, so every row above is already the capped figure."
       )
     : "";
-  return `${para(markCurrency(repairOverlapSentence(a.derivation)))}${cap}${diagnosisAssumptions(
+  return `${para(markCurrency(repairDerivation(a.derivation)))}${cap}${diagnosisAssumptions(
     meta
   )
     .map((s) => para(s))
@@ -1159,22 +1146,29 @@ function renderDiagnosis(pack: AssetPack, ctx: DeliverableContext): string {
     );
   }
 
-  const answered = a.rows.filter((r) => r.answerText !== null);
+  // Through the floor: a row frozen before it existed that prices under CAD $100
+  // (or at one figure repeated) leaves the page and the total together, so the
+  // column still adds up. Nothing else moves.
+  const ledger = shownLedger(a);
+  const answered = ledger.rows.filter((r) => r.answerText !== null);
   const leakRows = answered.filter((r) => !r.clean && r.monthlyHigh !== null);
   const cleanRows = answered.filter((r) => r.clean);
-  const customRows = (a.customRows ?? []).filter(
+  const customRows = ledger.customRows.filter(
     (r) => r.monthlyHigh !== null && r.label.trim().length > 0
   );
 
   if (a.allClean) {
     // Nothing is priced, so there is no total to lead with and no basis to
-    // explain. One section says the whole of it.
+    // explain. One section says the whole of it — naming the areas from the rows
+    // themselves, so it can never list a question that was not asked.
+    const areas = cleanRows.map((r) => r.label.toLowerCase());
+    const list = areas.length > 1 ? `${areas.slice(0, -1).join(", ")} and ${areas[areas.length - 1]}` : areas[0];
     parts.push(
       section(
         next(),
         "What We Found",
         `${para(
-          "Every area we asked about came back covered — after hours, missed calls, response speed, quote follow-up, no-shows, and past customers. On these questions nothing is leaking, so nothing here is priced."
+          `Every area we asked about came back covered${list ? ` — ${list}` : ""}. On these questions nothing is leaking, so nothing here is priced.`
         )}${para(
           "That is a real result, not an empty one. What the build changes is that the coverage you already have stops depending on somebody being free to provide it."
         )}${renderCleanRows(cleanRows)}`
@@ -1188,7 +1182,7 @@ function renderDiagnosis(pack: AssetPack, ctx: DeliverableContext): string {
         next(),
         "What This Is Costing You",
         "sec--key",
-        `${headlinePanel(a)}${rankRows(leakRows, a.totalHigh)}`
+        `${headlinePanel({ ...a, ...ledger })}${rankRows(leakRows, ledger.totalHigh)}`
       )
     );
 
@@ -1197,7 +1191,7 @@ function renderDiagnosis(pack: AssetPack, ctx: DeliverableContext): string {
         next(),
         "What We Found",
         `${para(
-          "Each of these is an answer you gave on the call, priced against your own two numbers — how many enquiries you get and what a job is worth. The percentages come from published benchmarks, not from guesses about your business."
+          "Each of these is an answer you gave on the call, priced against your own two numbers — how many enquiries you get and what a job is worth. The share lost on each answer is our own estimate, not a measurement of your business."
         )}${renderAssessmentRows(leakRows)}${renderVolunteeredRows(customRows)}`
       )
     );
@@ -1221,8 +1215,10 @@ function renderDiagnosis(pack: AssetPack, ctx: DeliverableContext): string {
     );
   }
 
+  // Dated by the figures it prints: the assessment is read live, so a pack
+  // generated in July would otherwise put a July date on September's numbers.
   return shell(
-    withoutAssumptions(pack.meta),
+    { ...withoutAssumptions(pack.meta), ...(ctx.assessedAt ? { generatedAt: ctx.assessedAt.toISOString() } : {}) },
     "The Diagnosis",
     parts.join("\n"),
     shellOpts("diagnosis")
@@ -1445,7 +1441,7 @@ function decisionMarker(item: BuildPlanItem): string {
 }
 
 function workflowCard(item: BuildPlanItem, pack: AssetPack, meta: AssetPackMeta): string {
-  const body = resolveBracketTokens(esc(item.whatItDoes), item.id, meta);
+  const body = resolveBracketTokens(esc(item.blurb), item.id, meta);
   const tail =
     item.state === "installed"
       ? `<p class="wf-sees"><strong>What you will see</strong>${resolveBracketTokens(
@@ -1503,7 +1499,7 @@ function renderStageGroups(items: BuildPlanItem[], pack: AssetPack, meta: AssetP
   }).join("");
 }
 
-// The six columns are catalogue prose too, and two of them named the unit of work
+// The seven columns are catalogue prose too, and two of them named the unit of work
 // ("The job is yours"), so a clinic's own pipeline was described to it in trade
 // words. Same resolver as the cards — there is one place that knows what this
 // vertical calls a job. The workflow id is empty because no stage carries [time].
@@ -1591,7 +1587,7 @@ function renderBuildPlan(pack: AssetPack, ctx: DeliverableContext): string {
       next(),
       "Your Pipeline",
       `${para(
-        "Every enquiry lands in one of six columns and moves through them as it progresses. This is the board you open to see where the work is."
+        "Every enquiry lands in one of these columns and moves through them as it progresses. This is the board you open to see where the work is."
       )}${renderPipeline(meta)}`
     )
   );
@@ -2331,6 +2327,13 @@ export interface DeliverableContext {
   assessment: ComputedAssessment | null;
   /** Derived from Business.workflowToggles + Business.kickoffAt. */
   plan: BuildPlan;
+  /** The business's city as the offer shows it (displayCity), read live. The
+   *  pack's own meta.city is frozen at generation, and a pack made before the
+   *  postal-code guard printed "ON M5V 1K4" on the cover. Absent = the pack's. */
+  city?: string | null;
+  /** When the assessment was saved. The Diagnosis prints the live figures, so
+   *  it is dated by them — not by the pack, which can be months older. */
+  assessedAt?: Date | null;
 }
 
 /** Build the context from the two raw column values. One place that knows how a
@@ -2339,10 +2342,14 @@ export function deliverableContext(input: {
   assessment: ComputedAssessment | null;
   workflowToggles: unknown;
   kickoffAt: Date | null;
+  city?: string | null;
+  assessedAt?: Date | null;
 }): DeliverableContext {
   return {
     assessment: input.assessment,
     plan: assembleBuildPlan(input.workflowToggles, input.kickoffAt),
+    ...(input.city !== undefined ? { city: input.city } : {}),
+    ...(input.assessedAt ? { assessedAt: input.assessedAt } : {}),
   };
 }
 
@@ -2358,6 +2365,7 @@ export function renderDeliverableHtml(
   id: DeliverableId,
   ctx: DeliverableContext = emptyDeliverableContext()
 ): string {
+  if (ctx.city !== undefined) pack = { ...pack, meta: { ...pack.meta, city: ctx.city ?? "" } };
   switch (id) {
     case "diagnosis":
       return renderDiagnosis(pack, ctx);

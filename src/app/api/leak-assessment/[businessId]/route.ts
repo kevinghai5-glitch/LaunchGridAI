@@ -16,13 +16,14 @@ import { prisma } from "@/lib/prisma";
 import {
   computeAssessment,
   emptyInputs,
-  LEAKS,
+  answerIndex,
   CUSTOM_ROW_COUNT,
   DEFAULT_CLOSE_RATE_PCT,
   DEFAULT_OVERLAP_PCT,
   DEFAULT_CAP_PCT,
   type CalculatorInputs,
 } from "@/lib/leak-calculator";
+import { QUESTIONS } from "@/lib/workflow-catalogue";
 import { observedFactsFor, unknownObservedFacts } from "@/lib/observed-facts";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ async function scopedBusiness(businessId: string, userId: string) {
     // workflowToggles + kickoffAt ride along because the Build Plan preview is
     // rendered from the same three facts this route already loads. One round
     // trip, one source — rather than a second endpoint that could disagree.
-    select: { id: true, name: true, city: true, industry: true, workflowToggles: true, kickoffAt: true },
+    select: { id: true, name: true, city: true, address: true, industry: true, workflowToggles: true, kickoffAt: true },
   });
 }
 
@@ -111,6 +112,9 @@ export async function GET(
 function sanitize(body: unknown): CalculatorInputs {
   const b = (body ?? {}) as Partial<CalculatorInputs>;
   const int = (v: unknown, fallback: number | null): number | null => {
+    // A cleared field arrives as null, and Number(null) is 0 — which would save
+    // "0 enquiries" for a number nobody has given yet.
+    if (v === null || v === "") return null;
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
   };
@@ -120,12 +124,7 @@ function sanitize(body: unknown): CalculatorInputs {
   };
 
   const answers: Record<string, number | null> = {};
-  for (const leak of LEAKS) {
-    const raw = (b.answers ?? {})[leak.id];
-    const n = typeof raw === "number" ? raw : Number(raw);
-    answers[leak.id] =
-      Number.isInteger(n) && n >= 0 && n < leak.options.length ? n : null;
-  }
+  for (const q of QUESTIONS) answers[q.id] = answerIndex((b.answers ?? {})[q.id], q.options.length);
 
   const customRows = Array.from({ length: CUSTOM_ROW_COUNT }, (_, i) => {
     const r = (b.customRows ?? [])[i];

@@ -5,15 +5,20 @@
 // Hermetic: pure functions only, no DB, no network. Runs on a fresh clone.
 
 import {
-  LEAKS,
   computeAssessment,
   emptyInputs,
   roundFigure,
   rangeText,
   money,
   CUSTOM_ROW_COUNT,
+  answerIndex,
+  EMERGENCY_JOB_MULTIPLIER,
+  EMERGENCY_SHARE,
+  MIN_PRICED_ROW_CAD,
+  WASTED_TRIP_CAD,
   type CalculatorInputs,
 } from "../src/lib/leak-calculator";
+import { QUESTIONS as LEAKS, SIZING, workflowById } from "../src/lib/workflow-catalogue";
 import { readFileSync } from "fs";
 import { join } from "path";
 
@@ -28,17 +33,22 @@ function eq(name: string, a: unknown, b: unknown): void {
 }
 const ROOT = join(__dirname, "..");
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
+const IDS = ["missed", "afterhours", "speed", "quotes", "noshow", "peak"] as const;
+const all = (i: number) => Object.fromEntries(IDS.map((id) => [id, i]));
+/** The index of the LAST option — the worst on some questions, the assumed
+ *  "don't know" on others; never the covered one. */
+const last = () => Object.fromEntries(LEAKS.map((q) => [q.id, q.options.length - 1]));
 
-/** A filled sheet: 60 enquiries, $3,000 a job, all six answered at the WORST
- *  option. Deliberately extreme — this one trips the plausibility cap, which
- *  makes it the right fixture for proving the ledger still reconciles once the
- *  cap has compressed every row. */
+/** A filled sheet: 60 enquiries, $3,000 a job, all six answered at their last
+ *  (worst or don't-know) option. Deliberately extreme — this one trips the
+ *  plausibility cap, which makes it the right fixture for proving the ledger
+ *  still reconciles once the cap has compressed every row. */
 function filled(over: Partial<CalculatorInputs> = {}): CalculatorInputs {
   return {
     ...emptyInputs(),
     monthlyEnquiries: 60,
     avgJobValue: 3000,
-    answers: { after: 2, missed: 2, speed: 2, quote: 2, noshow: 2, reactivate: 2 },
+    answers: last(),
     ...over,
   };
 }
@@ -50,28 +60,50 @@ function filled(over: Partial<CalculatorInputs> = {}): CalculatorInputs {
 function mild(over: Partial<CalculatorInputs> = {}): CalculatorInputs {
   return {
     ...filled(),
-    answers: { after: 1, missed: 1, speed: 1, quote: 1, noshow: 1, reactivate: 1 },
+    answers: all(1),
     ...over,
   };
 }
 
-// ── A · The model is the six questions, ported intact ────────────────────────
+// ── A · Two numbers, then the six questions ─────────────────────────────────
+eq("A0 two sizing questions, asked first", SIZING.map((q) => q.id).join(","), "monthlyEnquiries,avgJobValue");
+check("A0b …asked outright, in the owner's words",
+  /how many enquiries a month/i.test(SIZING[0].prompt) && /average job worth/i.test(SIZING[1].prompt));
 eq("A1 exactly six questions", LEAKS.length, 6);
-for (const id of ["after", "missed", "speed", "quote", "noshow", "reactivate"]) {
-  check(`A2 ${id} present`, LEAKS.some((l) => l.id === id));
-}
+eq("A2 the six, in order", LEAKS.map((l) => l.id).join(","), IDS.join(","));
+check("A2b past customers is gone — it is scope question 3 on the Zoom, not a leak row",
+  !LEAKS.some((l) => l.id === "reactivate" || /past customer/i.test(l.label)));
 eq("A3 exactly two custom rows", CUSTOM_ROW_COUNT, 2);
 check("A4 every option carries a consequence line", LEAKS.every((l) => l.options.every((o) => o.consequence.length > 0)));
-check("A5 every leak carries a fix line", LEAKS.every((l) => l.fix.length > 0));
-check("A6 the first option of every leak is the clean one", LEAKS.every((l) => {
+check("A5 every question maps to real workflows", LEAKS.every((l) => l.mapsToWorkflows.length > 0 && l.mapsToWorkflows.every((id) => Boolean(workflowById(id)))));
+check("A6 the first option of every question is the clean one", LEAKS.every((l) => {
   const o = l.options[0];
-  const band = o.band ?? o.jobsPerYear ?? [0, 0];
-  return band[0] === 0 && band[1] === 0;
+  return o.band[1] === 0 && (o.emergencyBand?.[1] ?? 0) === 0;
 }));
-// The no-show row prices off a show factor, not the close rate — an already
+// The missed-visit row prices off a show factor, not the close rate — an already
 // booked job does not get re-filtered through the enquiry close rate.
-eq("A7 the no-show row overrides the close rate", LEAKS.find((l) => l.id === "noshow")?.showFactor, 0.5);
-check("A8 the reactivation row is stock-based, not flow-based", LEAKS.find((l) => l.id === "reactivate")?.stock === true);
+eq("A7 the missed-visit row overrides the close rate", LEAKS.find((l) => l.id === "noshow")?.showFactor, 0.5);
+check("A8 the missed-visit row counts the wasted trip", LEAKS.find((l) => l.id === "noshow")?.wastedTrip === true);
+check("A9 every after-hours answer says what happens to an emergency",
+  LEAKS.find((l) => l.id === "afterhours")!.options.every((o) => Array.isArray(o.emergencyBand)));
+check("A10 no question asks \"do you have\" — every one asks what happens",
+  LEAKS.every((l) => !/\bdo you have\b/i.test(l.prompt)));
+eq("A11 the mappings the spec names",
+  JSON.stringify(Object.fromEntries(LEAKS.map((l) => [l.id, l.mapsToWorkflows]))),
+  JSON.stringify({
+    missed: ["missed-call-text-back", "instant-lead-response", "owner-hot-lead-notification"],
+    afterhours: ["after-hours-auto-reply", "instant-lead-response"],
+    speed: ["instant-lead-response"],
+    quotes: ["estimate-follow-up", "lead-nurture-no-booking"],
+    noshow: ["booking-confirmation-reminders", "appointment-cancelled-stop-reminders", "no-show-recovery"],
+    peak: ["instant-lead-response", "after-hours-auto-reply", "missed-call-text-back"],
+  }));
+{
+  const r = computeAssessment(mild());
+  const phone = r.rows.find((x) => x.id === "missed")!;
+  check("A12 a row's fix line names its workflows from the catalogue",
+    phone.fix === "Missed Call Text-Back, Instant Lead Response and Owner Hot-Lead Alert.", phone.fix);
+}
 
 // ── B · ROWS RECONCILE WITH THE TOTAL (the ledger law) ───────────────────────
 // A prospect who adds the column must land exactly on the bottom line. This is
@@ -116,8 +148,9 @@ check("A8 the reactivation row is stock-based, not flow-based", LEAKS.find((l) =
   const r = computeAssessment(mild());
   check("C0 the mild fixture is below the cap", !r.capped);
   eq("C1 the default overlap is applied at 30%", r.overlapAppliedPct, 30);
-  check("C2 the overlap is stated in the derivation the prospect reads",
-    /cut 30%/.test(r.derivation) && /more than one/.test(r.derivation), r.derivation);
+  check("C2 the overlap is stated in the derivation the prospect reads — as the rule, not a hedge",
+    /Each lead is counted once/.test(r.derivation) && /trimmed 30%/.test(r.derivation) &&
+      !/discount|already cut|rows add up to the total/.test(r.derivation), r.derivation);
   // Removing the overlap must raise the total — proof it is actually applied.
   const less = computeAssessment(mild({ overlapPct: 0 }));
   check("C3 removing the overlap raises the total", less.totalHigh > r.totalHigh,
@@ -141,11 +174,23 @@ check("A8 the reactivation row is stock-based, not flow-based", LEAKS.find((l) =
   // The cap is a ceiling, not a floor: it only ever reduces.
   check("D4 the cap only compresses", r.overlapAppliedPct >= 30,
     `cut ${r.overlapAppliedPct}% — a fired cap must cut at least as hard as the overlap alone`);
+  // The cap holds the LOW end. The sentence used to say "the total stays under
+  // 20%", which a reader who multiplied the numbers out found false for the high
+  // end (Crangle: CAD $12,200 against CAD $36,000 turnover is 34%). It must say
+  // what is held, against which turnover — and that must be true.
+  const turnover = 8 * 0.3 * 20000; // enquiries × default close rate × job value
+  check("D5 the cap sentence names the low end and the turnover it is measured against",
+    /the low end of the range comes to about 20% of the CAD \$48,000 a month those figures imply you turn over/.test(r.derivation) &&
+      !/the total stays under/.test(r.derivation), r.derivation);
+  check("D6 …and the low end really is about that share",
+    Math.abs(r.totalLow / turnover - 0.2) <= 0.02, `low ${r.totalLow} is ${((r.totalLow / turnover) * 100).toFixed(1)}% of ${turnover}`);
+  check("D7 the method claims no published source for our own bands",
+    !/benchmark/i.test(r.derivation) && !/benchmark/i.test(uncapped.derivation), r.derivation);
 }
 
 // ── E · Clean answers, and the all-clean outcome ─────────────────────────────
 {
-  const r = computeAssessment(filled({ answers: { after: 0, missed: 0, speed: 0, quote: 0, noshow: 0, reactivate: 0 } }));
+  const r = computeAssessment(filled({ answers: all(0) }));
   check("E1 every row reads clean", r.rows.every((x) => x.clean));
   eq("E2 the total is zero", r.totalHigh, 0);
   check("E3 allClean is set", r.allClean);
@@ -157,14 +202,14 @@ check("A8 the reactivation row is stock-based, not flow-based", LEAKS.find((l) =
 }
 // Mixed: some clean, some leaking.
 {
-  const r = computeAssessment(filled({ answers: { after: 0, missed: 2, speed: 0, quote: 2, noshow: 0, reactivate: 2 } }));
+  const r = computeAssessment(filled({ answers: { afterhours: 0, missed: 2, speed: 0, quotes: 2, noshow: 0, peak: 2 } }));
   eq("E6 three areas clean", r.cleanCount, 3);
   check("E7 not flagged all-clean when something leaks", !r.allClean);
   check("E8 the clean count is disclosed", /3 areas came back clean/.test(r.derivation), r.derivation);
 }
 
 // ── F · "Don't know" prices at the second-worst band and is labelled ─────────
-for (const id of ["after", "missed", "speed", "noshow"]) {
+for (const id of ["afterhours", "missed", "speed", "noshow", "peak"]) {
   const leak = LEAKS.find((l) => l.id === id)!;
   const assumedIdx = leak.options.findIndex((o) => o.assumed);
   check(`F1 ${id} has a "don't know" option`, assumedIdx >= 0);
@@ -173,19 +218,24 @@ for (const id of ["after", "missed", "speed", "noshow"]) {
   eq(`F2 ${id} prices "don't know" at the second-worst band`, bands[assumedIdx], sorted[1]);
 }
 {
-  const r = computeAssessment(filled({ answers: { after: 3, missed: 3, speed: 3, quote: 2, noshow: 3, reactivate: 2 } }));
-  eq("F3 four assumed answers counted", r.assumedCount, 4);
-  check("F4 assumed rows are flagged for the screen", r.rows.filter((x) => x.assumed).length === 4);
-  check("F5 the assumed count is disclosed", /4 rows marked assumed/.test(r.derivation), r.derivation);
+  const r = computeAssessment(filled({ answers: { afterhours: 4, missed: 3, speed: 3, quotes: 2, noshow: 3, peak: 3 } }));
+  eq("F3 five assumed answers counted", r.assumedCount, 5);
+  check("F4 assumed rows are flagged for the screen", r.rows.filter((x) => x.assumed).length === 5);
+  check("F5 the assumed count is disclosed", /5 rows marked assumed/.test(r.derivation), r.derivation);
 }
 
 // ── G · Nothing is priced until both numbers are present ─────────────────────
 {
-  const r = computeAssessment({ ...emptyInputs(), answers: { after: 2, missed: 2, speed: 2, quote: 2, noshow: 2, reactivate: 2 } });
+  const r = computeAssessment({ ...emptyInputs(), answers: all(2) });
   check("G1 not ready without the two numbers", !r.ready);
   eq("G2 no total without them", r.totalHigh, 0);
   check("G3 it asks for them plainly", /Add your two numbers/.test(r.derivation), r.derivation);
   check("G4 no row carries a figure", r.rows.every((x) => x.monthlyLow === null));
+  // COVERED IS DECIDED BY THE ANSWER. Every answer used to price at zero before
+  // the numbers were in, and "priced at zero" was how a row counted as clean — so
+  // a half-filled sheet read as a business with nothing leaking.
+  check("G6 leaking answers are not read as covered before the numbers are in", !r.allClean && r.cleanCount === 0,
+    `allClean=${r.allClean} clean=${r.cleanCount}`);
 }
 {
   const r = computeAssessment(filled({ avgJobValue: null }));
@@ -199,6 +249,93 @@ eq("H3 over 4000 rounds to 500", roundFigure(7340), 7500);
 eq("H4 range formatting drops the second dollar sign", rangeText(1200, 2400), "$1,200–2,400");
 eq("H5 money is CAD-grouped", money(18500), "$18,500");
 
+// ── N · THE FLOOR — no token figures ─────────────────────────────────────────
+// "Past customers & old quotes — CAD $50–50/mo" came from pricing a handful of
+// jobs a year as a monthly figure and rounding to $50 steps: both ends of any
+// range under ~$75 collapse onto one step. No priced row may be under the floor
+// or a single figure repeated — anywhere, at any business size.
+{
+  let offenders = 0;
+  let belowFloorSeen = 0;
+  for (const vol of [2, 5, 9, 15, 40, 120]) {
+    for (const jv of [120, 300, 900, 3000]) {
+      for (const i of [1, 2, 3]) {
+        const answers = Object.fromEntries(LEAKS.map((q) => [q.id, Math.min(i, q.options.length - 1)]));
+        const r = computeAssessment(filled({ monthlyEnquiries: vol, avgJobValue: jv, answers }));
+        for (const x of r.rows) {
+          if (x.monthlyHigh === null || x.monthlyLow === null) {
+            if (x.answerText !== null && !x.clean) belowFloorSeen++;
+            continue;
+          }
+          if (x.monthlyHigh < MIN_PRICED_ROW_CAD || x.monthlyLow === x.monthlyHigh || x.monthlyLow <= 0) offenders++;
+        }
+        const s = r.rows.reduce((a, x) => a + (x.monthlyLow ?? 0), 0) + r.customRows.reduce((a, x) => a + (x.monthlyLow ?? 0), 0);
+        if (s !== r.totalLow) offenders++;
+      }
+    }
+  }
+  eq("N1 across 72 business shapes, no priced row is under the floor or one repeated figure", offenders, 0);
+  check("N2 the sweep actually reaches rows the floor removes (else N1 proves nothing)", belowFloorSeen > 0, `${belowFloorSeen}`);
+  const tiny = computeAssessment(filled({ monthlyEnquiries: 2, avgJobValue: 120, answers: all(1) }));
+  check("N3 a sheet whose every gap is under the floor says so, not \"answer the questions\"",
+    tiny.totalHigh === 0 && /under CAD \$100/.test(tiny.derivation), tiny.derivation);
+}
+
+// ── O · After hours: the emergency is priced as an emergency ────────────────
+{
+  const q = LEAKS.find((l) => l.id === "afterhours")!;
+  const routed = q.options.findIndex((o) => o.band[1] > 0 && (o.emergencyBand?.[1] ?? 0) === 0);
+  const unrouted = q.options.findIndex((o) => o.band[1] === q.options[routed].band[1] && (o.emergencyBand?.[1] ?? 0) > 0);
+  check("O0 the fixture pair exists — same routine band, emergencies routed vs not", routed > 0 && unrouted > 0);
+  const base = { ...all(0), afterhours: routed };
+  const a = computeAssessment(mild({ answers: base, overlapPct: 0 }));
+  const b = computeAssessment(mild({ answers: { ...base, afterhours: unrouted }, overlapPct: 0 }));
+  const ra = a.rows.find((x) => x.id === "afterhours")!;
+  const rb = b.rows.find((x) => x.id === "afterhours")!;
+  check("O1 leaving emergencies unanswered costs more than routing them", (rb.monthlyHigh ?? 0) > (ra.monthlyHigh ?? 0),
+    `${ra.monthlyHigh} vs ${rb.monthlyHigh}`);
+  // Stated from the model, not read from the code: 60 × 0.28 × 30% × 3000 × the
+  // routine share at the routine band, plus the emergency share at the multiplier.
+  const expectHigh = 60 * q.exposure * 0.3 * 3000 *
+    ((1 - EMERGENCY_SHARE) * q.options[unrouted].band[1] + EMERGENCY_SHARE * EMERGENCY_JOB_MULTIPLIER * q.options[unrouted].emergencyBand![1]);
+  eq("O2 the unrouted row is exactly the model's figure, rounded", rb.monthlyHigh, roundFigure(expectHigh));
+  check("O3 the multiplier is disclosed in the method sentence", /emergency is priced at 2× a routine job/.test(b.derivation), b.derivation);
+  check("O4 …and only when an emergency is actually priced", !/emergency/.test(a.derivation), a.derivation);
+}
+
+// ── P · Missed visits count the wasted trip ─────────────────────────────────
+{
+  const q = LEAKS.find((l) => l.id === "noshow")!;
+  const r = computeAssessment(mild({ answers: { ...all(0), noshow: 2 }, overlapPct: 0 }));
+  const row = r.rows.find((x) => x.id === "noshow")!;
+  const expectHigh = 60 * q.exposure * q.options[2].band[1] * (q.showFactor! * 3000 + WASTED_TRIP_CAD);
+  eq("P1 the missed-visit row is the empty slot plus the trip", row.monthlyHigh, roundFigure(expectHigh));
+  check("P2 the trip is disclosed in the method sentence", /wasted trip, at CAD \$150/.test(r.derivation), r.derivation);
+}
+
+// ── Q · BLANK STAYS BLANK ────────────────────────────────────────────────────
+// Number(null) is 0, and 0 is the COVERED answer. Both save routes ran the raw
+// answer through Number(), so every unanswered question was saved as "covered":
+// the calculator sends all six as null the moment the numbers are typed, and
+// the offer then printed "Something answers within minutes" as the prospect's
+// own words and priced the row at nothing. Found live on Crangle's record.
+{
+  eq("Q1 an unanswered question (null) stays unanswered", answerIndex(null, 4), null);
+  eq("Q2 …and so does undefined", answerIndex(undefined, 4), null);
+  eq("Q3 …and an empty select value", answerIndex("", 4), null);
+  eq("Q4 option 0 is still a real answer", answerIndex(0, 4), 0);
+  eq("Q5 the last option is a real answer", answerIndex(3, 4), 3);
+  eq("Q6 an index past the options is not", answerIndex(4, 4), null);
+  eq("Q7 negative or fractional is not", answerIndex(-1, 4) ?? answerIndex(1.5, 4), null);
+  eq("Q8 a numeric string from a form still reads", answerIndex("2", 4), 2);
+  for (const rel of ["src/app/api/leak-assessment/[businessId]/route.ts", "src/app/api/intake/[businessId]/route.ts"]) {
+    const src = read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+    check(`Q9 ${rel} reads answers through answerIndex`, /answerIndex\(/.test(src) && !/Number\(raw\)/.test(src));
+  }
+  const route = read("src/app/api/leak-assessment/[businessId]/route.ts");
+  check("Q10 a cleared number field saves as blank, not 0", /if \(v === null \|\| v === ""\) return null;/.test(route));
+}
+
 // ── I · The page is written for the prospect ─────────────────────────────────
 // Screen-shared live, so a single operator-facing phrase is a real defect.
 {
@@ -207,7 +344,8 @@ eq("H5 money is CAD-grouped", money(18500), "$18,500");
   // Only the rendered strings matter — comments explain the rule and legitimately
   // name it. Strip them before scanning.
   const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-  const rendered = strip(page) + strip(lib);
+  const questionText = [...SIZING.map((q) => q.prompt), ...LEAKS.flatMap((q) => [q.label, q.prompt, ...q.options.flatMap((o) => [o.text, o.consequence])])].join("\n");
+  const rendered = strip(page) + strip(lib) + questionText;
   for (const phrase of ["their answers", "the operator", "the prospect", "Kevin", "sales call", "screen-share"]) {
     check(`I1 no operator-facing phrase: "${phrase}"`, !new RegExp(phrase, "i").test(rendered));
   }

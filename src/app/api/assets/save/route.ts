@@ -10,6 +10,7 @@ import {
   renderDeliverableHtml,
 } from "@/lib/exporters/deliverables";
 import { readComputed } from "@/lib/client-offer";
+import { displayCity } from "@/lib/utils";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -49,9 +50,11 @@ export async function POST(req: NextRequest) {
     // deliverables and judge THOSE rather than the raw pack.
     select: {
       id: true,
+      city: true,
+      address: true,
       workflowToggles: true,
       kickoffAt: true,
-      leakAssessment: { select: { computed: true } },
+      leakAssessment: { select: { computed: true, computedAt: true } },
     },
   });
   if (!business) {
@@ -83,6 +86,8 @@ export async function POST(req: NextRequest) {
     assessment: readComputed(business?.leakAssessment?.computed ?? null),
     workflowToggles: business?.workflowToggles ?? null,
     kickoffAt: business?.kickoffAt ?? null,
+    city: displayCity(business.city, business.address),
+    assessedAt: business.leakAssessment?.computedAt ?? null,
   });
   const renderedText = DELIVERABLES.map((d) => renderDeliverableHtml(assetPack, d.id, docCtx))
     .join("\n")

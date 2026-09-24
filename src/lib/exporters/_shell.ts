@@ -23,6 +23,7 @@ import type {
 } from "@/types";
 import { AGENCY_NAME } from "../brand";
 import { carriesScreenshotCredential } from "../screenshotone";
+import { displayCity } from "../utils";
 
 // Part B: the one line that replaces every site-speed / redesign recommendation.
 // Measured performance data may still be shown as context, but the engagement
@@ -1001,9 +1002,11 @@ export function shell(
             meta.businessName
           )}</div></div>
           ${
-            meta.city || meta.industry
+            // displayCity: a pack saved before the postal-code guard carries
+            // "ON M5V 1K4" as its city, which is not a market.
+            displayCity(meta.city, null) || meta.industry
               ? `<div class="cm"><div class="k">Market</div><div class="v">${esc(
-                  [meta.city, meta.industry].filter(Boolean).join(" \u00B7 ")
+                  [displayCity(meta.city, null), meta.industry].filter(Boolean).join(" \u00B7 ")
                 )}</div></div>`
               : ""
           }

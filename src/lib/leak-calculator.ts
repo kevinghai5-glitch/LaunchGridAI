@@ -1,9 +1,11 @@
-// The leak calculator — the six questions, their bands, and the arithmetic.
+// The leak calculator — the arithmetic.
 //
-// This is a direct port of the standalone Leak Calculator that ran as an HTML
-// file on the operator's desktop. It is the FIRST of the two sources of truth
-// about a client (the other is the intake form): what they told us on the call,
-// priced against their own two numbers.
+// The two sizing questions and the six leak questions — their wording, their
+// answers, their bands and the workflows each one maps to — live in
+// src/lib/workflow-catalogue.ts as SIZING and QUESTIONS, beside the fifteen
+// workflows they point at. This file prices them. It is the FIRST of the two
+// sources of truth about a client (the other is the intake form): what they
+// told us on the call, priced against their own two numbers.
 //
 // PURE. No Prisma, no fetch, no React. The page renders it, the API stores its
 // output, and the client-facing documents read that stored output — they never
@@ -13,133 +15,46 @@
 // live on the sales call. There are no operator notes, no "their answers", no
 // coaching text. If a line would embarrass us on a projector, it does not belong.
 
+import { QUESTIONS, WORKFLOWS } from "./workflow-catalogue";
+
 // ── The model ────────────────────────────────────────────────────────────────
 //
 //   exposure — the share of monthly enquiries this leak can even touch
 //   band     — [low, high] share of those exposed enquiries that are lost
 //
-//   Rows 1–5:  loss = enquiries × exposure × band × closeRate × jobValue
-//   Row 6:     stock-based — jobs recoverable per YEAR, spread across 12 months
+//   loss = enquiries × exposure × band × closeRate × jobValue
 //
-// `showFactor` on the no-show row REPLACES the close rate: a no-show is an
-// already-booked job, so the rate at which enquiries become jobs no longer
-// applies — what matters is the share of no-shows that would have gone ahead.
+// Two questions price more than that, because pricing them the same as a
+// Tuesday-afternoon enquiry undercounts them:
+//
+//   AFTER HOURS — an emergency is worth more than a routine job and is lost
+//   faster, so EMERGENCY_SHARE of after-hours enquiries are priced separately:
+//   at EMERGENCY_JOB_MULTIPLIER × the job value, against their own band.
+//
+//   MISSED VISITS — `showFactor` REPLACES the close rate (a missed visit is an
+//   already-booked job, so what matters is the share that would have gone
+//   ahead), and every missed visit also costs the drive: WASTED_TRIP_CAD.
+//
+// Old quotes and past customers are NOT a row any more. That list is scope
+// question 3 on the Zoom, where it decides whether Database Reactivation is
+// installed, and asking it twice is what produced a row priced off a handful of
+// jobs a year — "CAD $50–50/mo", three orders of magnitude under its neighbours.
 
-export interface LeakOption {
-  /** The answer, in the owner's words. */
-  text: string;
-  /** [low, high] share of exposed enquiries lost. Rows 1–5. */
-  band?: [number, number];
-  /** [low, high] jobs recoverable per YEAR. Row 6 only. */
-  jobsPerYear?: [number, number];
-  /** A "don't know" answer: priced at the second-worst band and labelled. */
-  assumed?: boolean;
-  /** The plain consequence line shown once this answer is picked. */
-  consequence: string;
-}
+/** About one in five after-hours enquiries is an emergency — a leak, a flood, a
+ *  door that will not close — for the home-exterior and emergency trades. */
+export const EMERGENCY_SHARE = 0.2;
+/** An emergency job is worth about twice a routine one: the call-out premium,
+ *  and it is usually the start of a bigger job. */
+export const EMERGENCY_JOB_MULTIPLIER = 2;
+/** What a crew's drive to an empty house costs — fuel and an hour or two on the
+ *  clock. Stated on the page wherever it is used. */
+export const WASTED_TRIP_CAD = 150;
 
-export interface LeakDef {
-  id: string;
-  label: string;
-  /** The question. `**bold**` marks the phrase that carries the emphasis. */
-  question: string;
-  /** What we install to close it. Shown by the reveal toggle. */
-  fix: string;
-  exposure: number;
-  /** Row 6 is priced off a stock of old quotes, not a monthly flow. */
-  stock?: boolean;
-  /** Replaces the close rate on this row (see the note above). */
-  showFactor?: number;
-  options: LeakOption[];
-}
-
-export const LEAKS: LeakDef[] = [
-  {
-    id: "after",
-    label: "After hours",
-    exposure: 0.28,
-    question:
-      "Someone fills out your form or calls at **8pm on a Tuesday**. What happens between then and the next morning?",
-    fix: "Instant AI response and text-back, nights and weekends included — the lead is answered in seconds and booked before morning.",
-    options: [
-      { text: "Something responds within minutes", band: [0, 0], consequence: "Nothing leaking here — after-hours is covered." },
-      { text: "Voicemail / email — we get back to them next morning", band: [0.15, 0.3], consequence: "So an 8pm lead waits roughly twelve hours. Most of them contact someone else before you open." },
-      { text: "Nothing until someone happens to check", band: [0.3, 0.5], consequence: "So an evening lead sits untouched until somebody notices. By then they've usually booked a competitor." },
-      { text: "Honestly not sure", band: [0.22, 0.4], assumed: true, consequence: "Not measured — and unmeasured after-hours leads are usually the biggest single gap." },
-    ],
-  },
-  {
-    id: "missed",
-    label: "Missed calls",
-    exposure: 0.15,
-    question:
-      "During a busy day, a call comes in and **nobody can grab it**. Does anything happen automatically, or is it on someone to call back when they're free?",
-    fix: "Missed-call text-back: the caller gets a text within seconds, before they've dialled the next result on the list.",
-    options: [
-      { text: "They instantly get a text back", band: [0, 0], consequence: "Covered — missed callers get caught automatically." },
-      { text: "We call them back when we can", band: [0.25, 0.4], consequence: "So the caller waits on someone being free. In your trade the first company to call back usually gets the job." },
-      { text: "They hit voicemail and we hope they leave a message", band: [0.45, 0.65], consequence: "So a missed call becomes a voicemail nobody leaves. Most of those people just call the next result." },
-      { text: "We don't know how many we miss", band: [0.35, 0.55], assumed: true, consequence: "Not tracked — which means the number is unknown to you but not to your competitors." },
-    ],
-  },
-  {
-    id: "speed",
-    label: "Response speed",
-    exposure: 0.55,
-    question:
-      "When an enquiry comes in **during the day**, realistically how long before someone gets back to them?",
-    fix: "Every enquiry answered in seconds, automatically, then routed to a human — no dependence on who's free.",
-    options: [
-      { text: "Under 5 minutes", band: [0, 0], consequence: "Fast enough — this isn't where you're leaking." },
-      { text: "Within a few hours", band: [0.04, 0.09], consequence: "A few hours is normal, and normal is the problem: whoever replies in minutes takes the job." },
-      { text: "Within a day or two", band: [0.12, 0.25], consequence: "At a day or two, most of these have already hired someone else." },
-      { text: "We don't track this", band: [0.1, 0.2], assumed: true, consequence: "Untracked response time — usually slower than the owner thinks." },
-    ],
-  },
-  {
-    id: "quote",
-    label: "Quote follow-up",
-    exposure: 0.3,
-    question:
-      "You send someone a quote and **they go quiet**. Does anything chase them, or is it on whoever remembers?",
-    fix: "An automatic follow-up sequence across two weeks — email and text — that runs whether anyone remembers or not.",
-    options: [
-      { text: "Automatic plus personal follow-up over the next days", band: [0, 0], consequence: "Handled — quotes get chased properly." },
-      { text: "One follow-up if we remember", band: [0.1, 0.2], consequence: "One attempt, if someone remembers. Most deals need five touches; you're stopping at one." },
-      { text: "Usually nothing", band: [0.22, 0.38], consequence: "So a quote going quiet is a job gone. These are the warmest leads you have." },
-      { text: "Nothing — we move on", band: [0.28, 0.45], consequence: "Nothing chases them — and they already told you they were interested enough to get a quote." },
-    ],
-  },
-  {
-    id: "noshow",
-    label: "No-shows",
-    exposure: 0.35,
-    showFactor: 0.5,
-    question:
-      "Someone books and **doesn't turn up**. Does anything go out before to remind them, or after to get them rebooked?",
-    fix: "Confirmation on booking, reminders the day before and two hours out, and a rebooking text if they still don't show.",
-    options: [
-      { text: "Automated reminders before, and a recovery text after", band: [0, 0], consequence: "Covered — reminders and recovery are running." },
-      { text: "We call them if we notice", band: [0.08, 0.15], consequence: "So it depends on someone noticing. The slot is already gone by then." },
-      { text: "Nothing", band: [0.12, 0.2], consequence: "So a no-show is a paid-for lead, a held slot, and no revenue — and they never hear from you again." },
-      { text: "We don't track no-shows", band: [0.1, 0.18], assumed: true, consequence: "Untracked no-shows: the slot cost is invisible, which is exactly why it stays high." },
-    ],
-  },
-  {
-    id: "reactivate",
-    label: "Past customers & old quotes",
-    exposure: 0,
-    stock: true,
-    question:
-      "Everyone who got a quote last year and **didn't go ahead** — does anyone ever contact them again?",
-    fix: "A database reactivation campaign across the dormant list, then a standing sequence so it never goes stale again.",
-    options: [
-      { text: "Systematic re-engagement", jobsPerYear: [0, 0], consequence: "Being worked — good, most businesses never touch this list." },
-      { text: "Occasionally, manually", jobsPerYear: [0.5, 1.5], consequence: "Occasional and manual, so it depends on a slow week. That list is the cheapest revenue you own." },
-      { text: "Never", jobsPerYear: [1.5, 4], consequence: "Never — so every quote that didn't close last year is just sitting there, paid for and forgotten." },
-    ],
-  },
-];
+/** THE FLOOR. A row whose range tops out under this, or whose two ends round to
+ *  the same figure, is not priced — not shown, and not in the total. One figure
+ *  like "CAD $50–50/mo" beside four in the thousands makes a reader doubt every
+ *  number on the page. */
+export const MIN_PRICED_ROW_CAD = 100;
 
 /** The rough-impact choices on a custom row, in jobs per month. */
 export const CUSTOM_IMPACT_OPTIONS = [
@@ -182,12 +97,16 @@ export interface ComputedRow {
   /** The answer in the owner's words — null when unanswered. */
   answerText: string | null;
   consequence: string | null;
+  /** The workflows that close it, by name — "Missed Call Text-Back, Instant Lead
+   *  Response and Owner Hot-Lead Alert." — read from the catalogue at the moment
+   *  of computing, never written out a second time. Frozen with the row. */
   fix: string;
   /** A "don't know" answer: priced, and labelled as assumed on screen. */
   assumed: boolean;
   /** This area came back tight. Renders as "no leak", not as a zero. */
   clean: boolean;
-  /** Adjusted AND rounded. These are the figures shown, and they sum to the total. */
+  /** Adjusted AND rounded. These are the figures shown, and they sum to the total.
+   *  Null on a row that is unanswered, covered, or under the floor. */
   monthlyLow: number | null;
   monthlyHigh: number | null;
 }
@@ -281,13 +200,128 @@ export function markCurrency(text: string): string {
   });
 }
 
+// ── The floor, and the overlap sentence ─────────────────────────────────────
+
+/** May this rounded range be shown to a client? See MIN_PRICED_ROW_CAD. */
+export function isShownFigure(low: number, high: number): boolean {
+  return low > 0 && high >= MIN_PRICED_ROW_CAD && low !== high;
+}
+
+/** How the rows are kept from double-counting, said as the rule it is. It used to
+ *  read as an apology — "discounted 30% because the same lost lead can show up in
+ *  more than one row" — which sounds like a hedge on the number rather than the
+ *  reason it can be trusted.
+ *
+ *  The cap holds the LOW end only (see computeAssessment), so that is what the
+ *  sentence says, with the turnover it was measured against printed beside it.
+ *  "The total stays under 20%" was false for the high end — a reader who
+ *  multiplied the three numbers out found a range reaching a third of turnover. */
+export function overlapSentence(overlapPct: number, cap?: { pct: number; turnover: number }): string {
+  const capText = cap
+    ? `the low end of the range comes to about ${cap.pct}% of the ${cad(Math.round(cap.turnover))} a month those figures imply you turn over`
+    : "";
+  if (overlapPct <= 0) {
+    return cap
+      ? `Every row is scaled back until ${capText}. The total is those rows, added up.`
+      : "Nothing is trimmed for overlap, so the total is simply the rows added up.";
+  }
+  return `Each lead is counted once: an 8pm call nobody answers is both an after-hours leak and a missed call, so every row is already trimmed ${overlapPct}% to take the double-count out${
+    cap ? `, then scaled back again until ${capText}` : ""
+  }. The total is those rows, added up.`;
+}
+
+/** Wording every assessment frozen before the current rules carries. `derivation`
+ *  is never recomputed (that would requote the client), so it is re-worded at
+ *  render — every figure is read back out of it, untouched. */
+const OLD_OVERLAP_SENTENCE =
+  /Every row is already cut (\d+)% — the same lost lead can show up in more than one, so the rows add up to the total\./;
+/** No published source sets the share lost on each answer — those are our own
+ *  bands — so the method sentence no longer claims one. */
+const OLD_BENCHMARK_CLAIM = /, a (\d+)% close rate, and published industry benchmarks\./;
+
+export function repairDerivation(derivation: string): string {
+  return derivation
+    .replace(OLD_OVERLAP_SENTENCE, (_m, pct: string) => overlapSentence(Number(pct)))
+    .replace(OLD_BENCHMARK_CLAIM, (_m, pct: string) => ` and a ${pct}% close rate.`);
+}
+
+/**
+ * The frozen assessment as a client may see it: every row that clears the floor,
+ * and a total that is EXACTLY their sum.
+ *
+ * For anything computed since the floor existed this changes nothing —
+ * computeAssessment never prices a sub-floor row — and the stored totals come
+ * back as stored. For an assessment frozen before it, a sub-floor row (the old
+ * "Past customers & old quotes — CAD $50–50/mo") loses its figure AND leaves the
+ * total, so the column a client adds up still lands on the bottom line. No digit
+ * of any surviving row moves.
+ */
+export function shownLedger(c: ComputedAssessment): {
+  rows: ComputedRow[];
+  customRows: ComputedRow[];
+  totalLow: number;
+  totalHigh: number;
+  annualLow: number;
+  annualHigh: number;
+} {
+  let dropLow = 0;
+  let dropHigh = 0;
+  const floor = (r: ComputedRow): ComputedRow => {
+    if (r.monthlyLow === null || r.monthlyHigh === null) return r;
+    if (isShownFigure(r.monthlyLow, r.monthlyHigh)) return r;
+    dropLow += r.monthlyLow;
+    dropHigh += r.monthlyHigh;
+    return { ...r, monthlyLow: null, monthlyHigh: null };
+  };
+  const rows = c.rows.map(floor);
+  const customRows = (c.customRows ?? []).map(floor);
+  if (dropLow === 0 && dropHigh === 0) {
+    return {
+      rows,
+      customRows,
+      totalLow: c.totalLow,
+      totalHigh: c.totalHigh,
+      annualLow: c.annualLow ?? c.totalLow * 12,
+      annualHigh: c.annualHigh ?? c.totalHigh * 12,
+    };
+  }
+  const totalLow = c.totalLow - dropLow;
+  const totalHigh = c.totalHigh - dropHigh;
+  return { rows, customRows, totalLow, totalHigh, annualLow: totalLow * 12, annualHigh: totalHigh * 12 };
+}
+
+// ── Reading an answer off the wire ───────────────────────────────────────────
+
+/** A saved answer: the option index, or null for "not answered".
+ *
+ *  BLANK STAYS BLANK. Both save routes used to run the raw value through
+ *  Number(), and Number(null) is 0 — so every question left unanswered was saved
+ *  as option 0, the covered answer. The calculator sends all six as null the
+ *  moment the two numbers are typed, which put "Something answers within
+ *  minutes — emergencies included" in the saved record for a prospect who was
+ *  never asked, priced the row at nothing, and printed it on the offer as the
+ *  prospect's own words. Only a whole number that names an option counts. */
+export function answerIndex(raw: unknown, optionCount: number): number | null {
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw) : NaN;
+  return Number.isInteger(n) && n >= 0 && n < optionCount ? n : null;
+}
+
 // ── The computation ──────────────────────────────────────────────────────────
+
+const WORKFLOW_NAME = new Map(WORKFLOWS.map((w) => [w.id, w.name]));
+
+/** "A, B and C." — the workflows a question maps to, by their catalogue names. */
+function namesOf(ids: readonly string[]): string {
+  const names = ids.map((id) => WORKFLOW_NAME.get(id) ?? id);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "";
+  return list ? `${list}.` : "";
+}
 
 export function emptyInputs(): CalculatorInputs {
   return {
     monthlyEnquiries: null,
     avgJobValue: null,
-    answers: Object.fromEntries(LEAKS.map((l) => [l.id, null])),
+    answers: Object.fromEntries(QUESTIONS.map((q) => [q.id, null])),
     customRows: Array.from({ length: CUSTOM_ROW_COUNT }, () => ({ label: "", jobsPerMonth: 0 })),
     closeRatePct: DEFAULT_CLOSE_RATE_PCT,
     overlapPct: DEFAULT_OVERLAP_PCT,
@@ -303,40 +337,49 @@ export function computeAssessment(input: CalculatorInputs): ComputedAssessment {
   const capShare = Math.min(1, Math.max(0.05, (input.capPct || DEFAULT_CAP_PCT) / 100));
   const ready = vol > 0 && jv > 0;
 
-  // ── Pass 1 · raw bands, before any adjustment ──────────────────────────────
-  interface Raw { low: number; high: number; index: number; assumed: boolean }
+  // ── Pass 1 · raw figures, before any adjustment ───────────────────────────
+  interface Raw { low: number; high: number; index: number; assumed: boolean; clean: boolean }
   const raw: (Raw | null)[] = [];
   let rawLow = 0;
   let answeredCount = 0;
   let cleanCount = 0;
   let assumedCount = 0;
 
-  for (const leak of LEAKS) {
-    const idx = input.answers[leak.id];
-    if (idx === null || idx === undefined || !leak.options[idx]) {
+  for (const q of QUESTIONS) {
+    const idx = input.answers[q.id];
+    if (idx === null || idx === undefined || !q.options[idx]) {
       raw.push(null);
       continue;
     }
-    const opt = leak.options[idx];
+    const opt = q.options[idx];
     answeredCount++;
     if (opt.assumed) assumedCount++;
 
+    // COVERED IS DECIDED BY THE ANSWER, NOT BY THE PRICE. It used to be "the
+    // priced figure came out at zero" — which is also what every answer prices
+    // at before the two numbers are in, so a half-filled sheet read as a
+    // business with nothing leaking.
+    const clean = opt.band[1] === 0 && (opt.emergencyBand?.[1] ?? 0) === 0;
+    if (clean) cleanCount++;
+
     let low: number;
     let high: number;
-    if (leak.stock) {
-      const y = opt.jobsPerYear ?? [0, 0];
-      low = (y[0] * jv) / 12;
-      high = (y[1] * jv) / 12;
+    if (opt.emergencyBand) {
+      // After hours: routine enquiries at the job value, emergencies at
+      // EMERGENCY_JOB_MULTIPLIER × it, each lost at its own rate.
+      const base = vol * q.exposure * closeRate * jv;
+      const routine = 1 - EMERGENCY_SHARE;
+      const emergency = EMERGENCY_SHARE * EMERGENCY_JOB_MULTIPLIER;
+      low = base * (routine * opt.band[0] + emergency * opt.emergencyBand[0]);
+      high = base * (routine * opt.band[1] + emergency * opt.emergencyBand[1]);
     } else {
-      const band = opt.band ?? [0, 0];
-      // showFactor REPLACES the close rate on the no-show row — see the note at
-      // the top of this file.
-      const factor = leak.showFactor ?? closeRate;
-      low = vol * leak.exposure * band[0] * factor * jv;
-      high = vol * leak.exposure * band[1] * factor * jv;
+      // showFactor REPLACES the close rate on the missed-visit row, and that row
+      // also pays for the drive — see the note at the top of this file.
+      const perLost = (q.showFactor ?? closeRate) * jv + (q.wastedTrip ? WASTED_TRIP_CAD : 0);
+      low = vol * q.exposure * opt.band[0] * perLost;
+      high = vol * q.exposure * opt.band[1] * perLost;
     }
-    if (high === 0) cleanCount++;
-    raw.push({ low, high, index: idx, assumed: Boolean(opt.assumed) });
+    raw.push({ low, high, index: idx, assumed: Boolean(opt.assumed), clean });
     rawLow += low;
   }
 
@@ -367,37 +410,49 @@ export function computeAssessment(input: CalculatorInputs): ComputedAssessment {
     capped = true;
   }
 
-  // ── Pass 2 · adjust, round, and SUM THE ROUNDED FIGURES ───────────────────
+  // ── Pass 2 · adjust, round, apply the floor, and SUM THE ROUNDED FIGURES ──
   // The total is the sum of exactly the numbers printed beside each row. It is
   // not computed from the unrounded figures and rounded at the end — that would
   // leave a ledger whose column does not add up to its own bottom line, which is
-  // the fastest way to lose an owner who reaches for a calculator.
+  // the fastest way to lose an owner who reaches for a calculator. A row under
+  // the floor is left unpriced and out of the total, for the same reason.
   const rows: ComputedRow[] = [];
   let totalLow = 0;
   let totalHigh = 0;
+  let pricedEmergency = false;
+  let pricedTrip = false;
+  let belowFloor = 0;
 
-  LEAKS.forEach((leak, i) => {
+  QUESTIONS.forEach((q, i) => {
     const r = raw[i];
+    const fix = namesOf(q.mapsToWorkflows);
     if (!r) {
       rows.push({
-        id: leak.id, label: leak.label, answerText: null, consequence: null,
-        fix: leak.fix, assumed: false, clean: false, monthlyLow: null, monthlyHigh: null,
+        id: q.id, label: q.label, answerText: null, consequence: null,
+        fix, assumed: false, clean: false, monthlyLow: null, monthlyHigh: null,
       });
       return;
     }
-    const opt = leak.options[r.index];
-    const clean = r.high === 0;
+    const opt = q.options[r.index];
     let low: number | null = null;
     let high: number | null = null;
-    if (ready && !clean) {
-      low = roundFigure(r.low * k);
-      high = roundFigure(r.high * k);
-      totalLow += low;
-      totalHigh += high;
+    if (ready && !r.clean) {
+      const lo = roundFigure(r.low * k);
+      const hi = roundFigure(r.high * k);
+      if (isShownFigure(lo, hi)) {
+        low = lo;
+        high = hi;
+        totalLow += lo;
+        totalHigh += hi;
+        if ((opt.emergencyBand?.[1] ?? 0) > 0) pricedEmergency = true;
+        if (q.wastedTrip) pricedTrip = true;
+      } else {
+        belowFloor++;
+      }
     }
     rows.push({
-      id: leak.id, label: leak.label, answerText: opt.text, consequence: opt.consequence,
-      fix: leak.fix, assumed: r.assumed, clean, monthlyLow: low, monthlyHigh: high,
+      id: q.id, label: q.label, answerText: opt.text, consequence: opt.consequence,
+      fix, assumed: r.assumed, clean: r.clean, monthlyLow: low, monthlyHigh: high,
     });
   });
 
@@ -405,20 +460,16 @@ export function computeAssessment(input: CalculatorInputs): ComputedAssessment {
   for (let i = 0; i < CUSTOM_ROW_COUNT; i++) {
     const r = rawCustom[i];
     const label = input.customRows[i]?.label ?? "";
-    if (!r || !ready) {
-      customRows.push({
-        id: `custom-${i}`, label, answerText: null, consequence: null, fix: "",
-        assumed: false, clean: false, monthlyLow: null, monthlyHigh: null,
-      });
-      continue;
+    const lo = r && ready ? roundFigure(r.low * k) : 0;
+    const hi = r && ready ? roundFigure(r.high * k) : 0;
+    const shown = Boolean(r && ready) && isShownFigure(lo, hi);
+    if (shown) {
+      totalLow += lo;
+      totalHigh += hi;
     }
-    const low = roundFigure(r.low * k);
-    const high = roundFigure(r.high * k);
-    totalLow += low;
-    totalHigh += high;
     customRows.push({
       id: `custom-${i}`, label, answerText: null, consequence: null, fix: "",
-      assumed: false, clean: false, monthlyLow: low, monthlyHigh: high,
+      assumed: false, clean: false, monthlyLow: shown ? lo : null, monthlyHigh: shown ? hi : null,
     });
   }
 
@@ -433,12 +484,24 @@ export function computeAssessment(input: CalculatorInputs): ComputedAssessment {
     derivation =
       "Every area we asked about came back covered. Nothing here is priced, because on these six questions nothing is leaking.";
   } else if (totalHigh === 0) {
-    derivation = "Nothing priced yet — answer the questions above.";
+    derivation =
+      belowFloor > 0
+        ? `What these answers leave open comes to under ${cad(MIN_PRICED_ROW_CAD)} a month an area, so none of it is priced.`
+        : "Nothing priced yet — answer the questions above.";
   } else {
     const parts = [
-      `Built from ${vol} enquiries a month at ${cad(jv)} a job, a ${Math.round(closeRate * 100)}% close rate, and published industry benchmarks.`,
-      `Every row is already cut ${overlapAppliedPct}% — the same lost lead can show up in more than one, so the rows add up to the total.`,
+      `Built from ${vol} enquiries a month at ${cad(jv)} a job and a ${Math.round(closeRate * 100)}% close rate.`,
+      overlapSentence(
+        Math.round(overlap * 100),
+        capped ? { pct: Math.round(capShare * 100), turnover: estimatedRevenue } : undefined
+      ),
     ];
+    if (pricedEmergency) {
+      parts.push(`An after-hours emergency is priced at ${EMERGENCY_JOB_MULTIPLIER}× a routine job.`);
+    }
+    if (pricedTrip) {
+      parts.push(`Every missed visit also counts the wasted trip, at ${cad(WASTED_TRIP_CAD)}.`);
+    }
     if (assumedCount > 0) {
       parts.push(`${assumedCount} row${assumedCount > 1 ? "s" : ""} marked assumed: not measured on your side.`);
     }

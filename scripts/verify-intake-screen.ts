@@ -5,7 +5,7 @@
 // The control count is asserted, not described. A screen that grows a fourteenth
 // switch is the failure this file exists to catch.
 
-import { WORKFLOWS } from "../src/lib/workflow-catalogue";
+import { QUESTIONS, SIZING, WORKFLOWS } from "../src/lib/workflow-catalogue";
 import {
   DECIDABLE_WORKFLOWS,
   ALWAYS_INSTALLED_COUNT,
@@ -13,7 +13,6 @@ import {
   readDecisions,
   suggestedDecisions,
 } from "../src/lib/build-decisions";
-import { LEAKS } from "../src/lib/leak-calculator";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 
@@ -30,15 +29,17 @@ const ROOT = join(__dirname, "..");
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
 const gone = (p: string): boolean => !existsSync(join(ROOT, p));
 
-// ── A · Nine install silently, five are decisions ───────────────────────────
-eq("A1 fourteen workflows total", WORKFLOWS.length, 14);
+// ── A · Ten install silently, five are decisions ────────────────────────────
+eq("A1 fifteen workflows total", WORKFLOWS.length, 15);
 eq("A2 exactly five decisions", DECIDABLE_WORKFLOWS.length, 5);
-eq("A3 exactly nine always install", ALWAYS_INSTALLED_COUNT, 9);
+eq("A3 exactly ten always install", ALWAYS_INSTALLED_COUNT, 10);
+check("A3b Estimate Follow-Up is one of the ten — nothing to tick, always on the offer",
+  WORKFLOWS.find((w) => w.id === "estimate-follow-up")?.applicability.kind === "every_build");
 for (const id of ["social-dm-capture", "text-to-pay", "database-reactivation", "review-response", "webchat-capture"]) {
   check(`A4 ${id} is a decision`, DECIDABLE_WORKFLOWS.some((w) => w.id === id));
   check(`A5 ${id} states the one fact that removes it`, Boolean(OFF_WHEN[id]?.length));
 }
-// The nine must never appear as controls. Derived from the catalogue, so
+// The ten must never appear as controls. Derived from the catalogue, so
 // reclassifying a workflow moves it automatically and cannot leave the two lists
 // disagreeing.
 check(
@@ -53,9 +54,9 @@ check(
 
 // ── B · THE CONTROL COUNT ───────────────────────────────────────────────────
 // 2 numbers + 6 answers + 5 switches = 13 inputs, plus 1 button.
-const INPUTS = 2 + LEAKS.length + DECIDABLE_WORKFLOWS.length;
+const INPUTS = SIZING.length + QUESTIONS.length + DECIDABLE_WORKFLOWS.length;
 eq("B1 thirteen inputs", INPUTS, 13);
-eq("B2 six answers", LEAKS.length, 6);
+eq("B2 six answers", QUESTIONS.length, 6);
 check("B3 fourteen controls including the button", INPUTS + 1 === 14);
 check("B4 under the fifteen-control ceiling", INPUTS + 1 <= 15, `${INPUTS + 1} controls`);
 
@@ -113,10 +114,11 @@ for (const page of [
   check("E1 the five switches are derived, never hand-listed",
     /DECIDABLE_WORKFLOWS\.map/.test(code),
     "a hand-written list would drift from the catalogue");
-  check("E2 the six answers are derived from LEAKS", /LEAKS\.map/.test(code));
+  check("E2 the six answers are derived from QUESTIONS", /QUESTIONS\.map/.test(code));
+  check("E2b the two numbers are asked in SIZING's words", /SIZING\.map/.test(code));
   // The lookbehind matters: DECIDABLE_WORKFLOWS.map is the five, and is correct.
-  // Only a bare WORKFLOWS.map would put all fourteen on screen.
-  check("E3 the always-installed nine are a count, not a list",
+  // Only a bare WORKFLOWS.map would put all fifteen on screen.
+  check("E3 the always-installed ten are a count, not a list",
     /ALWAYS_INSTALLED_COUNT/.test(code) && !/(?<![A-Z_])WORKFLOWS\.map/.test(code));
   check("E4 one submit button", (code.match(/saveAndGenerate/g) ?? []).length >= 1);
   // The screen must not resurrect what was deleted.
@@ -170,7 +172,7 @@ check(
     "a half-saved intake would leave the money and the build disagreeing");
   check("F5 only the five decidable workflows are writable",
     /for \(const w of DECIDABLE_WORKFLOWS\)/.test(route),
-    "a stray key for one of the nine must be dropped, not honoured");
+    "a stray key for one of the ten must be dropped, not honoured");
 }
 
 // ── Report ──────────────────────────────────────────────────────────────────

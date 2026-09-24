@@ -26,7 +26,7 @@ async function load(publicId: string) {
     where: { publicId },
     include: {
       business: {
-        select: { name: true, industry: true, city: true, workflowToggles: true, deletedAt: true },
+        select: { name: true, industry: true, city: true, address: true, workflowToggles: true, deletedAt: true },
       },
     },
   });
@@ -53,6 +53,7 @@ export default async function ClientOfferPage({ params }: PageProps) {
       name: row.business.name,
       industry: row.business.industry,
       city: row.business.city,
+      address: row.business.address,
     },
     computed: row.computed,
     workflowToggles: row.business.workflowToggles,
@@ -61,7 +62,11 @@ export default async function ClientOfferPage({ params }: PageProps) {
   // No readable computation on the row. A page of zeroes and a page with no
   // figures look identical to a client and mean opposite things, so this shows
   // nothing rather than something wrong.
-  if (!offer || !offer.priced) notFound();
+  //
+  // An assessment WITHOUT their two numbers is readable, and renders: the rows
+  // carry what they said and what it costs them in plain words, and no figure
+  // anywhere — the offer never builds a number on one nobody gave us.
+  if (!offer) notFound();
 
   return (
     <div style={{ minHeight: "100vh", background: "#F4F2EC", padding: "48px 16px" }}>

@@ -22,8 +22,11 @@ import { toast } from "sonner";
 import { Check, Loader2, RefreshCw } from "lucide-react";
 import { offerPath, offerShareUrl, SHARE_URL_UNSET } from "@/lib/share-link";
 import {
-  LEAKS,
   CUSTOM_IMPACT_OPTIONS,
+  EMERGENCY_JOB_MULTIPLIER,
+  EMERGENCY_SHARE,
+  MIN_PRICED_ROW_CAD,
+  WASTED_TRIP_CAD,
   computeAssessment,
   emptyInputs,
   cad,
@@ -31,7 +34,9 @@ import {
   type CalculatorInputs,
   type ComputedAssessment,
 } from "@/lib/leak-calculator";
+import { QUESTIONS, SIZING, workflowById } from "@/lib/workflow-catalogue";
 import type { ObservedFacts } from "@/lib/observed-facts";
+import { displayCity } from "@/lib/utils";
 
 // ── Palette — THE SAME BRAND THE DELIVERABLES USE ───────────────────────────
 //
@@ -171,7 +176,9 @@ export default function CalculatorPage() {
         setInputs(data.inputs);
         setObserved(data.observed ?? null);
         setBusinessName(data.business?.name ?? "");
-        setMarket([data.business?.city, data.business?.industry].filter(Boolean).join(" · "));
+        // The real city — a manual add used to store the province and postal
+        // code ("ON M5V 1K4") there, and this masthead is on the prospect's screen.
+        setMarket([displayCity(data.business?.city, data.business?.address), data.business?.industry].filter(Boolean).join(" · "));
         setSavedAt(data.savedAt ?? null);
         setPublicId(data.publicId ?? null);
       } finally {
@@ -382,44 +389,37 @@ export default function CalculatorPage() {
         </div>
 
         {/* ── their two numbers ──────────────────────────────────────────── */}
+        {/* ASKED OUTRIGHT, AND FIRST. Every figure below is built from these two,
+            and with either one blank nothing anywhere is priced — the offer shows
+            the answers without amounts rather than a number nobody gave us. */}
         <Card title="Your numbers" note="Everything below is built from these two.">
-          <div className="flex flex-wrap items-end" style={{ padding: "16px 18px", gap: 22 }}>
-            <label style={{ display: "block" }}>
-              <span style={microLabel}>Enquiries / month</span>
-              <input
-                type="number" min={0} step={1} inputMode="numeric"
-                value={inputs.monthlyEnquiries ?? ""}
-                onChange={(e) => patch({ monthlyEnquiries: e.target.value === "" ? null : Number(e.target.value) })}
-                placeholder="e.g. 60"
-                style={{ ...fieldStyle, width: 132, fontVariantNumeric: "tabular-nums" }}
-              />
-            </label>
-            <label style={{ display: "block" }}>
-              <span style={microLabel}>Average job value</span>
-              <input
-                type="number" min={0} step={50} inputMode="numeric"
-                value={inputs.avgJobValue ?? ""}
-                onChange={(e) => patch({ avgJobValue: e.target.value === "" ? null : Number(e.target.value) })}
-                placeholder="e.g. 3000"
-                style={{ ...fieldStyle, width: 132, fontVariantNumeric: "tabular-nums" }}
-              />
-            </label>
-            <p style={{ fontSize: 13, color: C.muted, fontStyle: "italic", flex: 1, minWidth: 220, margin: 0 }}>
-              Calls, forms and messages all in. A rough figure is fine.
-            </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 22, padding: "16px 18px" }}>
+            {SIZING.map((q) => (
+              <label key={q.id} style={{ display: "block" }}>
+                <span style={{ display: "block", fontSize: 16, color: C.ink, margin: "0 0 9px" }}>{q.prompt}</span>
+                <input
+                  type="number" min={0} step={q.id === "avgJobValue" ? 50 : 1} inputMode="numeric"
+                  value={inputs[q.id] ?? ""}
+                  onChange={(e) => patch({ [q.id]: e.target.value === "" ? null : Number(e.target.value) })}
+                  placeholder={q.placeholder}
+                  aria-label={q.label}
+                  style={{ ...fieldStyle, width: 170, fontVariantNumeric: "tabular-nums" }}
+                />
+              </label>
+            ))}
           </div>
         </Card>
 
         {/* ── the six ────────────────────────────────────────────────────── */}
         <Card title="Where leads are getting lost" note="Six questions. Your answers, priced on your numbers.">
           <div>
-            {LEAKS.map((leak, i) => {
+            {QUESTIONS.map((q, i) => {
               const row = computed.rows[i];
               return (
                 <div
-                  key={leak.id}
+                  key={q.id}
                   style={{
-                    borderBottom: i === LEAKS.length - 1 ? "none" : `1px solid ${C.line}`,
+                    borderBottom: i === QUESTIONS.length - 1 ? "none" : `1px solid ${C.line}`,
                     padding: "15px 18px", display: "grid",
                     gridTemplateColumns: "26px 1fr 190px", gap: 16, alignItems: "start",
                   }}
@@ -429,18 +429,18 @@ export default function CalculatorPage() {
                   </div>
                   <div>
                     <p style={{ fontSize: 16, color: C.ink, margin: "0 0 9px" }}>
-                      <Emphasis text={leak.question} />
+                      <Emphasis text={q.prompt} />
                     </p>
                     <select
-                      value={inputs.answers[leak.id] ?? ""}
+                      value={inputs.answers[q.id] ?? ""}
                       onChange={(e) =>
-                        patch({ answers: { ...inputs.answers, [leak.id]: e.target.value === "" ? null : Number(e.target.value) } })
+                        patch({ answers: { ...inputs.answers, [q.id]: e.target.value === "" ? null : Number(e.target.value) } })
                       }
-                      aria-label={leak.label}
+                      aria-label={q.label}
                       style={{ ...fieldStyle, maxWidth: 520 }}
                     >
                       <option value="">— select —</option>
-                      {leak.options.map((o, j) => (
+                      {q.options.map((o, j) => (
                         <option key={j} value={j}>{o.text}</option>
                       ))}
                     </select>
@@ -452,7 +452,14 @@ export default function CalculatorPage() {
                         <span style={{ fontFamily: C.sans, fontSize: 9, letterSpacing: "0.14em", textTransform: "uppercase", fontWeight: 700, color: C.gold, display: "block", marginBottom: 3 }}>
                           What we install
                         </span>
-                        {leak.fix}
+                        {q.mapsToWorkflows.map((id) => {
+                          const w = workflowById(id);
+                          return w ? (
+                            <span key={id} style={{ display: "block", marginTop: 3 }}>
+                              <b style={{ fontWeight: 600 }}>{w.name}</b> — {w.blurb}
+                            </span>
+                          ) : null;
+                        })}
                       </div>
                     )}
                   </div>
@@ -538,17 +545,21 @@ export default function CalculatorPage() {
               </div>
               <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.55, margin: "0 0 10px" }}>
                 <b style={{ color: C.ink2, fontWeight: 400, fontStyle: "italic" }}>Close rate</b> — of well-handled
-                enquiries that become jobs. <b style={{ color: C.ink2, fontWeight: 400, fontStyle: "italic" }}>Overlap
-                discount</b> — cut from the total because one lost lead can appear in more than one row (an 8pm
-                missed call is two rows). <b style={{ color: C.ink2, fontWeight: 400, fontStyle: "italic" }}>Revenue
-                cap</b> — the total is compressed if it would exceed this share of estimated monthly revenue. The
-                figure is deliberately conservative. All three are assumptions, and all three are yours to change.
+                enquiries that become jobs. <b style={{ color: C.ink2, fontWeight: 400, fontStyle: "italic" }}>Overlap</b> — each
+                lead is counted once: an 8pm call nobody answers is an after-hours leak and a missed call at the same time,
+                so every row is trimmed by this much before it is added. <b style={{ color: C.ink2, fontWeight: 400, fontStyle: "italic" }}>Revenue
+                cap</b> — if the low end of the total would come to more than this share of the monthly turnover your numbers imply, every row is scaled back until it doesn&apos;t. All three are
+                yours to change.
               </p>
               <ul style={{ fontSize: 13, color: C.muted, lineHeight: 1.55, margin: 0, paddingLeft: 18 }}>
                 <li style={{ marginBottom: 5 }}>Roughly a quarter of calls to local service businesses go unanswered, and most people who reach voicemail don&apos;t call back — they call the next result. <i>(CallRail, industry call-tracking data)</i></li>
                 <li style={{ marginBottom: 5 }}>Speed to first response is the single largest lever on lead conversion; minutes beat hours by a wide margin. <i>(Lead-response research, MIT / InsideSales)</i></li>
                 <li style={{ marginBottom: 5 }}>Most businesses stop after one follow-up attempt, while most closed deals take five or more touches. <i>(Aggregate sales-activity research)</i></li>
                 <li style={{ marginBottom: 5 }}>Reminder sequences cut no-shows materially versus no reminders at all. <i>(Appointment-reminder studies, healthcare &amp; services)</i></li>
+                <li style={{ marginBottom: 5 }}>About {Math.round(EMERGENCY_SHARE * 100)}% of after-hours enquiries are emergencies, and an emergency job is priced at {EMERGENCY_JOB_MULTIPLIER}× a routine one — the call-out premium, and it is usually the start of a bigger job.</li>
+                <li style={{ marginBottom: 5 }}>A missed visit costs the drive as well as the slot: {cad(WASTED_TRIP_CAD)} for the trip, counted on every one.</li>
+                <li style={{ marginBottom: 5 }}>Your busiest weeks bring more enquiries than the team can answer; the peak-week row prices the overflow, averaged across the year.</li>
+                <li style={{ marginBottom: 5 }}>Any area that comes to under {cad(MIN_PRICED_ROW_CAD)} a month is left unpriced rather than shown as a token figure.</li>
               </ul>
               <p style={{ fontSize: 13, color: C.muted, margin: "10px 0 0" }}>
                 Every figure on this page is a hedged range built from these bands. It is an estimate, and it says so.

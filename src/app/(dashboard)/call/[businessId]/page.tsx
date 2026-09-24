@@ -14,6 +14,7 @@
 
 import { redirect, notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
+import { displayCity } from "@/lib/utils";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildClientOffer } from "@/lib/client-offer";
@@ -50,6 +51,7 @@ export default async function ZoomRunnerPage({
           name: business.name,
           industry: business.industry,
           city: business.city,
+          address: business.address,
         },
         computed: business.leakAssessment.computed,
         workflowToggles: business.workflowToggles,
@@ -62,7 +64,7 @@ export default async function ZoomRunnerPage({
       business={{
         name: business.name,
         industry: business.industry,
-        city: business.city,
+        city: displayCity(business.city, business.address),
         phone: business.phone,
         website: business.website,
         status: business.status,

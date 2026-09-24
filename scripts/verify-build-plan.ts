@@ -34,7 +34,8 @@ import {
 } from "../src/lib/exporters/deliverables";
 import { WORKFLOWS } from "../src/lib/workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, ALWAYS_INSTALLED_COUNT } from "../src/lib/build-decisions";
-import { computeAssessment, emptyInputs, LEAKS } from "../src/lib/leak-calculator";
+import { computeAssessment, emptyInputs } from "../src/lib/leak-calculator";
+import { QUESTIONS } from "../src/lib/workflow-catalogue";
 import { buildClientOffer } from "../src/lib/client-offer";
 import { ClientOffer } from "../src/components/client/ClientOffer";
 import { createElement } from "react";
@@ -76,7 +77,7 @@ function assessment(worst: boolean) {
   const inputs = emptyInputs();
   inputs.monthlyEnquiries = 45;
   inputs.avgJobValue = 850;
-  for (const l of LEAKS) inputs.answers[l.id] = worst ? l.options.length - 1 : 0;
+  for (const q of QUESTIONS) inputs.answers[q.id] = worst ? q.options.length - 1 : 0;
   return computeAssessment(inputs);
 }
 

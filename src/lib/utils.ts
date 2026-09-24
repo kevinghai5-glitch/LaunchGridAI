@@ -39,3 +39,30 @@ export function slugify(str: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 }
+
+// A province or state followed by its postal code — "ON M5V 1K4", "TX 75201".
+const REGION_AND_POSTAL = /^[A-Z]{2}(?:\s+[A-Z0-9][A-Z0-9 -]*)?$/;
+
+/** The city out of a Google formatted address: the segment before the
+ *  "ON M5V 1K4" / "TX 75201" one. "123 King St W, Toronto, ON M5V 1K4, Canada"
+ *  → "Toronto". Null when the address does not have that shape.
+ *
+ *  Both manual-add paths took `split(",").slice(-2, -1)` — the second-last
+ *  segment — which is the province and postal code, not the city, so every
+ *  business added by hand was filed under "ON M5V 1K4" and printed that way in
+ *  the header of its client offer. */
+export function cityFromAddress(address: string | null | undefined): string | null {
+  const parts = (address ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  const i = parts.findIndex((p) => REGION_AND_POSTAL.test(p));
+  return i > 0 ? parts[i - 1] : null;
+}
+
+/** A city fit for a client to read. A stored city that is really a province and
+ *  postal code (see cityFromAddress) is read back out of the address instead,
+ *  and dropped if the address cannot supply one — a blank is better than a
+ *  postal code where a city should be. */
+export function displayCity(city: string | null | undefined, address: string | null | undefined): string | null {
+  const c = (city ?? "").trim();
+  if (c && !REGION_AND_POSTAL.test(c)) return c;
+  return cityFromAddress(address);
+}

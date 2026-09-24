@@ -41,7 +41,8 @@ import {
 } from "../src/lib/exporters/deliverables";
 import { validatePack, validateRenderedMarkup } from "../src/lib/exporters/validate-pack";
 import type { ValidationCheck } from "../src/lib/exporters/validate-pack";
-import { computeAssessment, emptyInputs, LEAKS } from "../src/lib/leak-calculator";
+import { computeAssessment, emptyInputs } from "../src/lib/leak-calculator";
+import { QUESTIONS } from "../src/lib/workflow-catalogue";
 import { DECIDABLE_WORKFLOWS } from "../src/lib/build-decisions";
 import type { AssetPack } from "../src/types";
 
@@ -73,7 +74,7 @@ function assessment(worst: boolean) {
   const inputs = emptyInputs();
   inputs.monthlyEnquiries = 45;
   inputs.avgJobValue = 850;
-  for (const l of LEAKS) inputs.answers[l.id] = worst ? l.options.length - 1 : 0;
+  for (const q of QUESTIONS) inputs.answers[q.id] = worst ? q.options.length - 1 : 0;
   // A volunteered row exercises the second, unpriced card shape (P0-2's fix).
   inputs.customRows[0] = { label: "Quotes that never get chased", jobsPerMonth: 3 };
   return computeAssessment(inputs);

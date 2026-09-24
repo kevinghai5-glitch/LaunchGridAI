@@ -20,7 +20,7 @@ import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Check, Loader2, Sparkles } from "lucide-react";
 import { TopBar } from "@/components/dashboard/TopBar";
-import { LEAKS } from "@/lib/leak-calculator";
+import { QUESTIONS, SIZING } from "@/lib/workflow-catalogue";
 import {
   DECIDABLE_WORKFLOWS,
   ALWAYS_INSTALLED_COUNT,
@@ -186,40 +186,34 @@ export default function IntakePage() {
           hint={data.hasAssessment ? "From the calculator. Confirm or correct." : "Not run on the call — enter them here."}
         >
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-            <label>
-              <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>Enquiries / month</span>
-              <input
-                type="number" min={0} inputMode="numeric" style={inputStyle}
-                value={data.monthlyEnquiries ?? ""}
-                onChange={(e) => set({ monthlyEnquiries: e.target.value === "" ? null : Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>Average job value</span>
-              <input
-                type="number" min={0} step={50} inputMode="numeric" style={inputStyle}
-                value={data.avgJobValue ?? ""}
-                onChange={(e) => set({ avgJobValue: e.target.value === "" ? null : Number(e.target.value) })}
-              />
-            </label>
+            {SIZING.map((q) => (
+              <label key={q.id}>
+                <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>{q.prompt}</span>
+                <input
+                  type="number" min={0} step={q.id === "avgJobValue" ? 50 : 1} inputMode="numeric" style={inputStyle}
+                  value={data[q.id] ?? ""}
+                  onChange={(e) => set({ [q.id]: e.target.value === "" ? null : Number(e.target.value) })}
+                />
+              </label>
+            ))}
           </div>
         </Group>
 
         {/* ── 2 · what they told me — 6 dropdowns ──────────────────────────── */}
         <Group title="What they told me" hint="The six answers from the call. Changing one here changes the figures.">
           <div className="flex flex-col" style={{ gap: 12 }}>
-            {LEAKS.map((leak) => (
-              <label key={leak.id}>
-                <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>{leak.label}</span>
+            {QUESTIONS.map((q) => (
+              <label key={q.id}>
+                <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>{q.label}</span>
                 <select
                   style={inputStyle}
-                  value={data.answers[leak.id] ?? ""}
+                  value={data.answers[q.id] ?? ""}
                   onChange={(e) =>
-                    set({ answers: { ...data.answers, [leak.id]: e.target.value === "" ? null : Number(e.target.value) } })
+                    set({ answers: { ...data.answers, [q.id]: e.target.value === "" ? null : Number(e.target.value) } })
                   }
                 >
                   <option value="">— not answered —</option>
-                  {leak.options.map((o, i) => (
+                  {q.options.map((o, i) => (
                     <option key={i} value={i}>{o.text}</option>
                   ))}
                 </select>

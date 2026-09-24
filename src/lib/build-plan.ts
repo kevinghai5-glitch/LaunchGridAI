@@ -46,7 +46,7 @@ export const BUILD_DAYS = 14;
 export interface BuildPlanItem {
   id: string;
   name: string;
-  whatItDoes: string;
+  blurb: string;
   whatTheClientSees: string;
   trigger: string;
   state: InstallState;
@@ -145,9 +145,9 @@ function toItem(w: WorkflowDefinition, state: InstallState, note?: string): Buil
   return {
     id: w.id,
     name: w.name,
-    whatItDoes: w.whatItDoes,
+    blurb: w.blurb,
     whatTheClientSees: w.whatTheClientSees,
-    trigger: w.trigger,
+    trigger: w.demo.trigger,
     state,
     ...(note ? { note } : {}),
   };

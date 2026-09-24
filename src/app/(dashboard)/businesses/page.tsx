@@ -29,6 +29,7 @@ import { LgButton } from "@/components/ui/lg-button";
 import { Stars } from "@/components/dashboard/os";
 import { SavedBusinessCard } from "@/components/businesses/SavedBusinessCard";
 import { LocalWindow } from "@/components/ui/local-window";
+import { cityFromAddress } from "@/lib/utils";
 import { callWindowForCity } from "@/lib/call-timing";
 import {
   opportunityScore,
@@ -372,7 +373,7 @@ export default function BusinessesPage() {
           description: r.description,
           photoUrl: r.photoUrl,
           industry: industry.trim() || r.category || "",
-          city: city.trim() || (r.address?.split(",").slice(-2, -1)[0]?.trim() ?? ""),
+          city: city.trim() || cityFromAddress(r.address) || "",
         }),
       });
       const data = await res.json();

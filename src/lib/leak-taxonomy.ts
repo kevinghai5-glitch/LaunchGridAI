@@ -249,7 +249,7 @@ export interface ClientIntake {
    *  mechanism, so intake is the ONLY thing that can contradict this leak.
    *
    *  IT HAS EXACTLY ONE JOB, and `takesDeposits` below has the other one. This
-   *  field must never reach the Text-to-Pay on/off rule — see the DO NOT MERGE
+   *  field must never reach the Deposit by Text on/off rule — see the DO NOT MERGE
    *  note there for why running the two through one column inverts the answer. */
   hasOnlinePayment?: boolean;
   /** "What happens when someone calls or messages after hours?" — gates
@@ -309,11 +309,11 @@ export interface ClientIntake {
   pastCustomerContact?: "SYSTEMATIC" | "OCCASIONAL" | "OVER_A_YEAR" | "NEVER";
   /**
    * "Do you take a deposit or payment before the work is done?" — the
-   * applicability fact for the Text-to-Pay workflow, and ONLY that. No leak reads
+   * applicability fact for the Deposit by Text workflow, and ONLY that. No leak reads
    * it: it says nothing about whether a gap exists, only whether the workflow has
    * a moment in their day to sit in.
    *
-   *   ALWAYS / SOMETIMES → Text-to-Pay is INSTALLED.
+   *   ALWAYS / SOMETIMES → Deposit by Text is INSTALLED.
    *   NEVER              → the ONLY answer that switches it off. They are paid in
    *                        person once the work is done, so there is no "yes" to
    *                        convert while it is still hot.
@@ -327,7 +327,7 @@ export interface ClientIntake {
    *   · takesDeposits ALWAYS/SOMETIMES + hasOnlinePayment false → install, and it
    *     is the HIGHEST-priority install of the fourteen. They take deposits with
    *     no online way to collect them, which means they are chasing e-transfers
-   *     and cheques by hand today. That is the BEST Text-to-Pay candidate there
+   *     and cheques by hand today. That is the BEST Deposit by Text candidate there
    *     is, not the worst.
    *   · takesDeposits ALWAYS/SOMETIMES + hasOnlinePayment true → install.
    *   · takesDeposits NEVER → off, whatever hasOnlinePayment says.

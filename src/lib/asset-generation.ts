@@ -8,8 +8,8 @@
 // briefing.
 //
 // ── THE BUILD IS DATA, NOT PROSE (Phase 2) ───────────────────────────────────
-// What ReclaimedHQ sells is fourteen named GoHighLevel workflows and one
-// six-stage pipeline, and all of it is written down ONCE in
+// What ReclaimedHQ sells is fifteen named GoHighLevel workflows and one
+// seven-stage pipeline, and all of it is written down ONCE in
 // src/lib/workflow-catalogue.ts. Every prompt below that describes the build
 // renders it FROM that file rather than retyping it, and every workflow name,
 // trigger and pipeline stage that reaches a document is STAMPED from it after
@@ -55,6 +55,7 @@ import {
   PIPELINE_STAGES,
   WORKFLOWS,
   nounsFor,
+  workflowById,
   type WorkflowDefinition,
   type WorkflowToggles,
 } from "./workflow-catalogue";
@@ -346,7 +347,7 @@ const BUILD_ALSO_INCLUDED: string[] = [
   "A booking page we build and brand inside your GoHighLevel sub-account — the one page we build.",
   "A booking calendar wired to your real availability, so a time offered is a time you can keep.",
   "A lead-capture form that feeds the same pipeline as your calls, texts and chats.",
-  `Your six-stage pipeline — ${PIPELINE_STAGES.join(" → ")} — so every inquiry sits in exactly one place.`,
+  `Your ${PIPELINE_STAGES.length}-stage pipeline — ${PIPELINE_STAGES.join(" → ")} — so every inquiry sits in exactly one place.`,
   "A dedicated tracked phone number that forwards to the phone you already answer.",
   "Custom values and custom fields, so a change to your booking link or hours updates every message at once.",
   "A reporting dashboard showing what came in, what got booked, and what got won.",
@@ -798,7 +799,7 @@ const OWNER_HOT_LEAD_MESSAGE: WorkflowMessage = {
 };
 
 // ── The 60-day nurture sequence ──────────────────────────────────────────────
-// This is workflow 8 in the catalogue — "Lead Nurture — No Booking" — and it is
+// This is workflow 8 in the catalogue — "60-Day Nurture" — and it is
 // ONE workflow, not two. File 3 writes its seven emails and file 4 writes its six
 // texts, but they interleave on a single 60-day canvas and the sequence ends by
 // moving the deal to Lost.
@@ -857,7 +858,7 @@ const NURTURE_WORKFLOW_ID = "lead-nurture-no-booking";
 export function nurtureMeta(half: "Email" | "Text"): NurtureSequenceMeta {
   const emails = NURTURE_SEQUENCE.filter((s) => s.channel === "Email").length;
   const texts = NURTURE_SEQUENCE.filter((s) => s.channel === "Text").length;
-  const name = WORKFLOWS.find((w) => w.id === NURTURE_WORKFLOW_ID)?.name ?? "Lead Nurture — No Booking";
+  const name = workflowById(NURTURE_WORKFLOW_ID)?.name ?? NURTURE_WORKFLOW_ID;
   return {
     workflowId: NURTURE_WORKFLOW_ID,
     workflowName: name,
@@ -940,8 +941,7 @@ const WORKFLOW_WHERE_PREFIX = "GoHighLevel → Automation → Workflows → ";
  *  convention. Stamped for the same reason every other surface is: an asset with
  *  no stated destination cannot be installed without a guess, and these three are
  *  the ones most easily pasted into the wrong step. */
-const BOOKING_ASSETS_WHERE =
-  "GoHighLevel → Automation → Workflows → Booking Confirmation + Reminders, and No-Show Recovery — the confirmation email, the reminder email, the day-of text and the recovery messages";
+const BOOKING_ASSETS_WHERE = `GoHighLevel → Automation → Workflows → ${workflowById("booking-confirmation-reminders")?.name}, and ${workflowById("no-show-recovery")?.name} — the confirmation email, the reminder email, the day-of text and the recovery messages`;
 const REVIEW_REQUEST_WHERE =
   "GoHighLevel → Automation → Workflows → Review Request — the text sent when a job is marked complete";
 const THANK_YOU_WHERE =
@@ -956,8 +956,7 @@ const WORKFLOW_WHERE_OVERRIDE: Record<string, string> = {
   "review-response": "GoHighLevel → Reputation → Reviews → the reply posted publicly under each new review",
   "social-dm-capture":
     "GoHighLevel → Automation → Workflows → Social DM Capture — the first reply, sent inside Facebook or Instagram",
-  "owner-hot-lead-notification":
-    "GoHighLevel → Automation → Workflows → Owner Hot-Lead Notification — this one goes to the owner's phone, never to the customer",
+  "owner-hot-lead-notification": `GoHighLevel → Automation → Workflows → ${workflowById("owner-hot-lead-notification")?.name} — this one goes to the owner's phone, never to the customer`,
 };
 
 // ── Which workflows already have copy, and which this pack must write ────────
@@ -983,6 +982,8 @@ const WORKFLOW_COPY_ELSEWHERE: Record<string, string> = {
  *  guidance only — an id missing from here defaults to a single message, which is
  *  right for most of them. */
 const WORKFLOW_COPY_SHAPE: Record<string, string> = {
+  "estimate-follow-up":
+    "FOUR messages, in this order: a TEXT on day 2 asking if they have any questions about the quote, an EMAIL on day 5 with the quote attached again, a TEXT on day 9 offering to walk them through it, and a final EMAIL on day 16. A reply to any of them stops the sequence",
   "instant-lead-response":
     "TWO messages: the text and the matching email, both sent within about a minute of the form arriving",
   "after-hours-auto-reply": "TWO messages: the text sent out of hours, and the matching email",
@@ -993,7 +994,7 @@ const WORKFLOW_COPY_SHAPE: Record<string, string> = {
 };
 
 /**
- * Which of the fourteen are in THIS client's build.
+ * Which of the fifteen are in THIS client's build.
  *
  * ONE CALL SITE FOR THE WHOLE ENGINE. Every prompt and every stamp below reads
  * this, so the Blueprint, the timeline and the asset pack cannot disagree with
@@ -1095,8 +1096,8 @@ export function stampedClientStrings(): string[] {
   for (const w of WORKFLOWS) {
     out.push(
       w.name,
-      w.whatItDoes,
-      w.trigger,
+      w.blurb,
+      w.demo.trigger,
       w.whatTheClientSees,
       `${WORKFLOW_WHERE_PREFIX}${w.name}`
     );
@@ -1113,9 +1114,9 @@ export function workflowCoverage(ctx: GenerationContext): WorkflowCopyCoverage[]
     workflowId: r.workflow.id,
     workflowName: r.workflow.name,
     inThisBuild: r.on,
-    // NOTE THE PUNCTUATION, IT IS NOT COSMETIC. Two of the fourteen workflow
-    // names contain an em dash of their own ("Appointment Cancelled — Stop
-    // Reminders"), so `Workflow copy — ${name}` produced THREE dash-separated
+    // NOTE THE PUNCTUATION, IT IS NOT COSMETIC. Two workflow names used to carry
+    // an em dash of their own ("Appointment Cancelled — Stop Reminders", before
+    // the site's names replaced them), so `Workflow copy — ${name}` produced THREE dash-separated
     // short fragments and tripped the validator's leaked-scaffold heuristic —
     // a fatal check, on a string we stamp into every pack. Quoting the name
     // keeps it to one separator.
@@ -1132,8 +1133,8 @@ function workflowBlock(resolutions: ResolvedWorkflow[], withShape: boolean): str
     const w = r.workflow;
     const lines = [
       `- id: ${w.id}  ·  ${w.name}`,
-      `    what it does: ${w.whatItDoes}`,
-      `    fires when: ${w.trigger}`,
+      `    what it does: ${w.blurb}`,
+      `    fires when: ${w.demo.trigger}`,
       `    what the client sees: ${w.whatTheClientSees}`,
     ];
     if (withShape) lines.push(`    write: ${WORKFLOW_COPY_SHAPE[w.id] ?? "ONE message"}`);
@@ -1142,10 +1143,10 @@ function workflowBlock(resolutions: ResolvedWorkflow[], withShape: boolean): str
   return rows.join("\n");
 }
 
-/** The canonical six-stage pipeline, rendered for a prompt. */
+/** The canonical pipeline, rendered for a prompt. */
 function pipelineBlock(): string {
   return [
-    `THE PIPELINE WE CONFIGURE — exactly these six stages, in this order: ${PIPELINE_STAGES.join(" → ")}.`,
+    `THE PIPELINE WE CONFIGURE — exactly these ${PIPELINE_STAGES.length} stages, in this order: ${PIPELINE_STAGES.join(" → ")}.`,
     ...PIPELINE.map(
       (s) =>
         `  ${s.stage} — ${s.whatItMeans} In: ${s.howALeadArrives} Out: ${s.howALeadLeaves}`
@@ -1652,7 +1653,7 @@ Provide EXACTLY 7 questions and EXACTLY 3 routingLogic entries (Hot, Warm, Cold)
 
 // ── FILE 3: the EMAIL half of the 60-day nurture workflow ────────────────────
 // This used to be a stand-alone "7-day nurture sequence" that existed nowhere in
-// the build. The real thing is workflow 8 — "Lead Nurture — No Booking" — which
+// the build. The real thing is workflow 8 — "60-Day Nurture" — which
 // runs 60 days, interleaves seven emails with six texts, and ends by moving the
 // deal to Lost. File 3 writes the emails, file 4 writes the texts, and BOTH are
 // numbered onto the same 13-step canvas (NURTURE_SEQUENCE) so the operator can
@@ -2421,8 +2422,10 @@ export function stampBuild(
     return {
       workflowId: w.id,
       name: w.name,
-      whatItDoes: w.whatItDoes,
-      trigger: w.trigger,
+      // Stamped keys keep their saved names — whatItDoes carries the blurb — so a
+      // pack generated before the rename still reads back.
+      whatItDoes: w.blurb,
+      trigger: w.demo.trigger,
       whatTheClientSees: w.whatTheClientSees,
       // The model's sentence only. A workflow it forgot still appears, with a
       // blank reason — an unexplained workflow is a smaller problem than a
@@ -2433,7 +2436,7 @@ export function stampBuild(
     };
   });
 
-  // The pipeline: six stages, named and defined by the catalogue. The model's
+  // The pipeline: seven stages, named and defined by the catalogue. The model's
   // reviewProcess is merged in by stage name; anything else it wrote is dropped.
   const modelStages = new Map(
     (infra.crmPipeline?.stages ?? []).map((s) => [s.stage?.trim().toLowerCase() ?? "", s])
@@ -2979,7 +2982,7 @@ export function stampWorkflowCopy(
     return {
       workflowId: w.id,
       workflowName: w.name,
-      trigger: w.trigger,
+      trigger: w.demo.trigger,
       where: WORKFLOW_WHERE_OVERRIDE[w.id] ?? `${WORKFLOW_WHERE_PREFIX}${w.name}`,
       messages,
     };

@@ -736,19 +736,22 @@ section("C · THE CATALOGUE — fourteen workflows, and a leak is evidence, neve
  *  of what ReclaimedHQ sells, in order, that the shipped catalogue has to agree
  *  with — so a name edited over there surfaces as a failed check rather than as a
  *  client document quietly describing a different build. */
-const THE_FOURTEEN: readonly string[] = [
+const THE_FIFTEEN: readonly string[] = [
+  // Always installed — the site's ten, in the site's order.
   "Instant Lead Response",
   "Missed Call Text-Back",
   "After-Hours Auto-Reply",
-  "Booking Confirmation + Reminders",
-  "Appointment Cancelled — Stop Reminders",
-  "No-Show Recovery",
+  "Owner Hot-Lead Alert",
+  "Arrival Confirmation + Reminders",
+  "Cancellation Guard",
+  "Missed Visit Recovery",
+  "Estimate Follow-Up",
+  "60-Day Nurture",
   "Review Request",
-  "Lead Nurture — No Booking",
-  "Owner Hot-Lead Notification",
+  // If they fit — decided on the call.
   "Webchat Capture",
   "Social DM Capture",
-  "Text-to-Pay",
+  "Deposit by Text",
   "Database Reactivation",
   "Review Response",
 ];
@@ -758,21 +761,32 @@ const THE_FOURTEEN: readonly string[] = [
  *  silently throws that client's decision away and the workflow reverts to its
  *  default. Ids are append-only: never rename, never reuse — and this list is what
  *  makes a rename fail loudly instead of quietly. */
-const THE_FOURTEEN_IDS: readonly string[] = [
+const THE_FIFTEEN_IDS: readonly string[] = [
   "instant-lead-response",
   "missed-call-text-back",
   "after-hours-auto-reply",
+  "owner-hot-lead-notification",
   "booking-confirmation-reminders",
   "appointment-cancelled-stop-reminders",
   "no-show-recovery",
-  "review-request",
+  "estimate-follow-up",
   "lead-nurture-no-booking",
-  "owner-hot-lead-notification",
+  "review-request",
   "webchat-capture",
   "social-dm-capture",
   "text-to-pay",
   "database-reactivation",
   "review-response",
+];
+
+/** Every id that existed before the site's names came in. The six renames
+ *  changed NAMES only — each of these still has to resolve, or a decision saved
+ *  against it has silently reverted. */
+const IDS_BEFORE_THE_RENAMES: readonly string[] = [
+  "instant-lead-response", "missed-call-text-back", "after-hours-auto-reply",
+  "booking-confirmation-reminders", "appointment-cancelled-stop-reminders", "no-show-recovery",
+  "review-request", "lead-nurture-no-booking", "owner-hot-lead-notification", "webchat-capture",
+  "social-dm-capture", "text-to-pay", "database-reactivation", "review-response",
 ];
 
 /** The five the catalogue marks CONDITIONAL — see C4 for what that does and does
@@ -787,14 +801,14 @@ const THE_CONDITIONAL: readonly string[] = [
   "review-response",
 ];
 
-check("C1 · all fourteen are present, with the exact names from the build", () => {
+check("C1 · all fifteen are present, with the exact names from the build", () => {
   const names = WORKFLOWS.map((w) => w.name);
   show("workflows in the catalogue", WORKFLOWS.length);
   names.forEach((n, i) => show(`  ${String(i + 1).padStart(2)}`, n));
-  assert.equal(WORKFLOWS.length, 14, `expected 14 workflows, found ${WORKFLOWS.length}`);
+  assert.equal(WORKFLOWS.length, 15, `expected 15 workflows, found ${WORKFLOWS.length}`);
   assert.deepStrictEqual(
     names,
-    THE_FOURTEEN,
+    THE_FIFTEEN,
     "the catalogue no longer describes the build ReclaimedHQ sells — a name here reaches a client document verbatim"
   );
 });
@@ -806,11 +820,13 @@ check("C2 · ids are unique and STABLE — a rename throws away an operator's de
   assert.equal(new Set(ids).size, ids.length, `duplicate workflow id: ${ids.filter((id, i) => ids.indexOf(id) !== i).join(", ")}`);
   assert.deepStrictEqual(
     ids,
-    THE_FOURTEEN_IDS,
+    THE_FIFTEEN_IDS,
     "a workflow id changed. Ids are the key of Business.workflowToggles, so every operator decision stored against the old one is now orphaned and that workflow has silently reverted to its default."
   );
   // The lookup the API uses to refuse an unknown id must agree with the list.
-  for (const id of THE_FOURTEEN_IDS) assert(workflowById(id), `workflowById("${id}") returns nothing`);
+  for (const id of THE_FIFTEEN_IDS) assert(workflowById(id), `workflowById("${id}") returns nothing`);
+  for (const id of IDS_BEFORE_THE_RENAMES)
+    assert(workflowById(id), `"${id}" no longer resolves — a rename moved an id, and every decision saved against it is orphaned`);
   assert(!workflowById("not-a-workflow"), "workflowById accepts an id that is not in the catalogue");
 });
 
@@ -923,7 +939,7 @@ check("C6 · …and EVERY other workflow in the same state, for the same client"
   assert.strictEqual(resolvedWorkflowById(STRONG_RESOLVED, cancelled.id)!.on, true, "the one workflow no detector can ever see was left out");
 });
 
-check("C7 · nothing measured at all ⇒ all fourteen are still in the build", () => {
+check("C7 · nothing measured at all ⇒ all fifteen are still in the build", () => {
   // The state every client is in before their first scan, and the one where a
   // leak-gated build would be at its most wrong: an unscanned client would be
   // quoted nothing.
@@ -934,7 +950,7 @@ check("C7 · nothing measured at all ⇒ all fourteen are still in the build", (
   show("in the build      ", resolved.filter((r) => r.on).length);
   show("left out          ", off.length ? off.map((r) => r.workflow.id) : "none");
   show("locked            ", resolved.filter((r) => r.locked).length);
-  assert.equal(resolved.length, 14, `resolved ${resolved.length} workflows, not 14`);
+  assert.equal(resolved.length, 15, `resolved ${resolved.length} workflows, not 15`);
   assert.deepEqual(off.map((r) => r.workflow.id), [], `an unscanned client is missing workflows: ${off.map((r) => r.workflow.id).join(", ")}`);
   assert.equal(resolved.filter((r) => r.locked).length, 0, "something locked with nothing measured — a lock must rest on a measurement");
 });
@@ -1469,7 +1485,8 @@ function compileProbe(): {
     [
       'import type { WorkflowDefinition } from "@/lib/workflow-catalogue";',
       "const probe: WorkflowDefinition = {",
-      '  id: "probe", name: "Probe", whatItDoes: "x", trigger: "x", whatTheClientSees: "x",',
+      '  id: "probe", name: "Probe", blurb: "x", whatTheClientSees: "x",',
+      '  demo: { trigger: "x", scene: { left: { label: "x", caption: "x", title: "x", fields: [], stamp: "x" }, elapsed: { value: "x", label: "x" }, right: { label: "x", header: "x", bubbles: [], stamp: "x" } }, steps: [], outcome: "x", handsOffTo: [] },',
       `  justifyingLeaks: [], gatedOnALeak: ${gated},`,
       '  applicability: { kind: "every_build" }, defaultOn: true,',
       "};",

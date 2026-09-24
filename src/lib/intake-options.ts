@@ -126,7 +126,7 @@ export const PAST_CUSTOMER_CONTACT_OPTIONS: { value: PastCustomerContact; label:
 // directions, so collapsing them is not a tidy-up — it is a silent inversion:
 //
 //   · takesDeposits asks whether there is ever a MOMENT in their day for a payment
-//     link to sit in. That is the applicability fact for the Text-to-Pay workflow,
+//     link to sit in. That is the applicability fact for the Deposit by Text workflow,
 //     and the ONLY answer that takes it out of the build is NEVER — paid in person
 //     when the work is done, so there is no "yes" to convert while it is hot.
 //   · hasOnlinePayment asks whether they already have a MECHANISM. It does exactly
@@ -134,7 +134,7 @@ export const PAST_CUSTOMER_CONTACT_OPTIONS: { value: PastCustomerContact; label:
 //     the on/off rule.
 //
 // The business that takes deposits and has NO online way to collect them is the
-// BEST Text-to-Pay candidate in the book, not the worst: they are chasing
+// BEST Deposit by Text candidate in the book, not the worst: they are chasing
 // e-transfers and cheques by hand today. Run those two answers through one column
 // and that client's build loses the workflow that helps him most.
 export type TakesDeposits = "ALWAYS" | "SOMETIMES" | "NEVER";

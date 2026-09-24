@@ -149,14 +149,14 @@ export const updateBusinessSchema = z.object({
     .nullable()
     .optional(),
   // "Do you take a deposit or payment before the work is done?" — the
-  // applicability fact for the Text-to-Pay workflow. NEVER is the only answer that
+  // applicability fact for the Deposit by Text workflow. NEVER is the only answer that
   // takes that workflow out of a build; ALWAYS and SOMETIMES both install it.
   //
   // NOT INTERCHANGEABLE WITH hasOnlinePayment above, however alike they look. That
   // one answers "do they already have a mechanism?" and does one job: suppressing
   // the payment_booking_friction leak. Wire it into the build rule instead of this
   // and the inversion is silent — a client who takes deposits with no online way
-  // to collect them is the best candidate for Text-to-Pay, not the worst.
+  // to collect them is the best candidate for Deposit by Text, not the worst.
   takesDeposits: z.enum(["ALWAYS", "SOMETIMES", "NEVER"]).nullable().optional(),
   // "Who replies to your Google reviews right now?" — NOBODY is itself a finding
   // (no_review_replies, which can only ever be disclosed because nothing we fetch

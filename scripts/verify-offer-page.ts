@@ -12,7 +12,9 @@
 //   B. Nothing was HARD-deleted — the Proposal model and its rows survive.
 //   C. The offer is ASSEMBLED — same input, same page, no model in the path.
 //   D. The frozen calculator is never RECOMPUTED at render.
-//   E. The two closing links are never a dead button.
+//   E. The two closing links FAIL CLOSED — never a dead button, never a
+//      placeholder a client can read; the operator's pre-send check says what
+//      is missing instead.
 //   F. A localhost URL can never be handed to a client as a share link.
 //   G. The nine always-installed workflows can never appear as omitted.
 //
@@ -27,11 +29,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { buildClientOffer, readComputed } from "../src/lib/client-offer";
 import { ClientOffer } from "../src/components/client/ClientOffer";
-import { computeAssessment, emptyInputs, LEAKS } from "../src/lib/leak-calculator";
-import { WORKFLOWS } from "../src/lib/workflow-catalogue";
+import { computeAssessment, emptyInputs } from "../src/lib/leak-calculator";
+import { QUESTIONS as LEAKS, WORKFLOWS } from "../src/lib/workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, ALWAYS_INSTALLED_COUNT } from "../src/lib/build-decisions";
-import { offerPath, offerShareUrl, SHARE_URL_UNSET } from "../src/lib/share-link";
-import { APP_URL_IS_LOCAL, PUBLIC_BASE_URL, SETUP_FEE_CAD, MONTHLY_RETAINER_CAD } from "../src/lib/constants";
+import { offerPath, offerShareUrl, preSendProblems, SHARE_URL_UNSET } from "../src/lib/share-link";
+import {
+  AGREEMENT_URL,
+  AGREEMENT_URL_ENV_VAR,
+  APP_URL_IS_LOCAL,
+  MONTHLY_RETAINER_CAD,
+  PAYMENT_URL,
+  PAYMENT_URL_ENV_VAR,
+  PUBLIC_BASE_URL,
+  SETUP_FEE_CAD,
+} from "../src/lib/constants";
 
 let pass = 0;
 const failures: string[] = [];
@@ -167,31 +178,40 @@ for (const p of [
       untouched.derivation, usd.derivation);
   }
   const page = strip(read("src/app/p/[publicId]/page.tsx"));
-  check("D7 the public page refuses an unpriced assessment", /!offer\.priced/.test(page),
-    "a page of zeroes and a page with no figures look identical to a client");
+  check("D7 the public page refuses only an UNREADABLE assessment", /if \(!offer\) notFound\(\)/.test(page) && !/offer\.priced/.test(page),
+    "an assessment without the two numbers renders its rows unpriced; only a blob that cannot be read 404s");
 }
 
-// ── E · The closing links are never a dead button ───────────────────────────
+// ── E · The closing links fail closed ───────────────────────────────────────
 {
   const o = offerFor(true)!;
   const html = render(o);
+  const visible = html.replace(/<[^>]+>/g, " ");
   const hrefs = Array.from(html.matchAll(/<a[^>]+href="([^"]*)"/g)).map((m) => m[1]);
   check("E1 no empty or placeholder href", !hrefs.some((h) => !h || h === "#" || h === "undefined"), hrefs.join(" "));
-  for (const [label, link] of [["agreement", o.agreement], ["payment", o.payment]] as const) {
-    check(`E2 ${label} has a href OR names the variable to set`,
-      Boolean(link.href) !== Boolean(link.missingEnvVar),
-      "exactly one — a link with neither renders a blank button");
-    if (!link.href) {
-      check(`E3 ${label}'s unset state is announced on the page`, html.includes(link.missingEnvVar!));
-    }
-  }
+  eq("E2 the agreement is on the offer exactly when it is configured", Boolean(o.agreement), Boolean(AGREEMENT_URL));
+  eq("E2b the payment link is on the offer exactly when it is configured", Boolean(o.payment), Boolean(PAYMENT_URL));
   // The unset branch is the DEFAULT state of a fresh clone, so it is the one
   // that has to be safe. Asserted directly rather than left to whichever way
   // the environment happens to be configured when this runs.
-  const unset = { label: "Pay now", missingEnvVar: "NEXT_PUBLIC_PAYMENT_URL" };
-  check("E4 an unset link carries no href at all", !("href" in unset));
-  const comp = read("src/components/client/ClientOffer.tsx");
-  check("E5 the placeholder is loud, not a disabled button", /LINK NOT SET/.test(comp));
+  const bare = render({ ...o, agreement: undefined, payment: undefined });
+  const bareVisible = bare.replace(/<[^>]+>/g, " ");
+  check("E3 with neither link set there is no closing section at all", !/Ready to start/.test(bareVisible));
+  check("E3b …and no env var name or placeholder reaches the client",
+    !/LINK NOT SET|NEXT_PUBLIC_|not set/i.test(bareVisible + visible));
+  const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay now", href: "https://pay.example/x" } });
+  check("E3c one link set renders that button alone", /href="https:\/\/pay\.example\/x"/.test(onlyPay) && !/Sign the agreement/.test(onlyPay));
+  const comp = strip(read("src/components/client/ClientOffer.tsx"));
+  check("E4 the component has no placeholder branch left to render", !/LINK NOT SET|missingEnvVar/.test(comp));
+  // …and the operator is told instead, naming the variable to set.
+  const problems = preSendProblems();
+  check("E5 the pre-send check names every unset closing link",
+    (Boolean(AGREEMENT_URL) || problems.some((p) => p.includes(AGREEMENT_URL_ENV_VAR))) &&
+      (Boolean(PAYMENT_URL) || problems.some((p) => p.includes(PAYMENT_URL_ENV_VAR))),
+    problems.join(" | "));
+  for (const rel of ["src/app/(dashboard)/library/page.tsx", "src/components/call/ZoomRunner.tsx"]) {
+    check(`E5b ${rel} shows the pre-send check`, /preSendProblems\(\)/.test(strip(read(rel))));
+  }
 
   // The stylesheet must be injected raw, not as a JSX child. As a child React
   // escapes its quotes on the server and not on the client, hydration fails, and
@@ -276,6 +296,153 @@ for (const p of [
   check("H5 the page still renders the build", html.includes(WORKFLOWS[0].name));
   check("H6 the page still renders the prices", /CAD\s*\$6,500/.test(html.replace(/<[^>]+>/g, " ")));
   check("H7 it does not read as a failure", !/error|failed|unavailable/i.test(html.replace(/<[^>]+>/g, " ")));
+}
+
+// ── I · No numbers, no figures ──────────────────────────────────────────────
+// Without their enquiry count and job value every figure would be built on a
+// number nobody gave us. The rows still render — what they said and what it
+// costs them in words — and no leak figure appears anywhere on the page.
+{
+  const inputs = emptyInputs();
+  for (const q of LEAKS) inputs.answers[q.id] = q.options.length - 1;
+  const o = buildClientOffer({ business: PROSPECT, computed: computeAssessment(inputs), workflowToggles: {} })!;
+  check("I1 an assessment without the two numbers still builds an offer", o !== null);
+  check("I2 …marked unpriced", !o.priced);
+  eq("I3 every answered, uncovered question is still a row", o.leakRows.length, LEAKS.length);
+  check("I4 …and not one row carries a figure", o.leakRows.every((r) => r.monthlyLow === null && r.monthlyHigh === null));
+  check("I5 an unanswered sheet is not mistaken for a clean one", !o.allClean && o.cleanRows.length === 0);
+  const visible = render(o).replace(/<[^>]+>/g, " ");
+  const setup = `CAD $${SETUP_FEE_CAD.toLocaleString("en-CA")}`;
+  const retainer = `CAD $${MONTHLY_RETAINER_CAD.toLocaleString("en-CA")}`;
+  const figures = (visible.match(/\$\s?[\d,]+/g) ?? []).map((f) => `CAD ${f.replace(/\s/g, "")}`);
+  check("I6 the only dollar figures on the page are the two prices",
+    figures.every((f) => f === setup || f === retainer), figures.join(" "));
+  check("I7 no total section without a total", !/What that adds up to|Estimated monthly recoverable/.test(visible));
+  check("I8 the rows still say what they cost in words", visible.includes(LEAKS[0].options[LEAKS[0].options.length - 1].consequence));
+}
+
+// ── J · The floor: no "CAD $50–50/mo", and the column still adds up ────────
+{
+  // The real shipped model never prices a row under the floor…
+  let sub = 0;
+  for (const vol of [3, 8, 20, 60]) for (const jv of [150, 300, 900]) {
+    const inputs = emptyInputs();
+    inputs.monthlyEnquiries = vol;
+    inputs.avgJobValue = jv;
+    for (const q of LEAKS) inputs.answers[q.id] = 1;
+    const c = computeAssessment(inputs);
+    for (const r of c.rows) if (r.monthlyHigh !== null && (r.monthlyHigh < 100 || r.monthlyLow === r.monthlyHigh)) sub++;
+  }
+  eq("J1 across 12 small-business shapes, no row is priced under CAD $100 or at one repeated figure", sub, 0);
+
+  // …and an assessment frozen BEFORE the floor loses its token row from the page
+  // and from the total together. This is Crangle's real frozen shape.
+  const legacy = {
+    ...assessment(true),
+    rows: [
+      { id: "after", label: "After hours", answerText: "x", consequence: "x", fix: "", assumed: false, clean: false, monthlyLow: 1100, monthlyHigh: 2100 },
+      { id: "reactivate", label: "Past customers & old quotes", answerText: "Never", consequence: "x", fix: "", assumed: false, clean: false, monthlyLow: 50, monthlyHigh: 50 },
+    ],
+    customRows: [],
+    totalLow: 1150,
+    totalHigh: 2150,
+    annualLow: 13800,
+    annualHigh: 25800,
+  };
+  const o = buildClientOffer({ business: PROSPECT, computed: legacy, workflowToggles: {} })!;
+  check("J2 the CAD $50–50 row does not render", !o.leakRows.some((r) => r.id === "reactivate"));
+  eq("J3 the total drops by exactly that row (low)", o.totalLow, 1100);
+  eq("J4 …(high)", o.totalHigh, 2100);
+  eq("J5 the annual figure follows the total", o.annualHigh, 2100 * 12);
+  const visible = render(o).replace(/<[^>]+>/g, " ");
+  check("J6 nothing on the page reads 50–50", !/\$50–50/.test(visible));
+}
+
+// ── K · The build: fifteen in the catalogue, a demo on every card ──────────
+{
+  eq("K1 fifteen workflows", WORKFLOWS.length, 15);
+  const names = WORKFLOWS.map((w) => w.name);
+  for (const n of ["Arrival Confirmation + Reminders", "Cancellation Guard", "Missed Visit Recovery", "Deposit by Text", "Estimate Follow-Up", "Owner Hot-Lead Alert", "60-Day Nurture"]) {
+    check(`K2 the site's name is the catalogue's: ${n}`, names.includes(n));
+  }
+  for (const n of ["Booking Confirmation + Reminders", "Appointment Cancelled — Stop Reminders", "No-Show Recovery", "Text-to-Pay"]) {
+    check(`K3 the old name is gone: ${n}`, !names.includes(n));
+  }
+  check("K4 every workflow has a demo, whether or not a given build ticks it",
+    WORKFLOWS.every((w) => w.demo && w.demo.trigger && w.demo.steps.length === 3 && w.demo.outcome));
+  const all = offerFor(true, {})!;
+  check("K5 every installed card carries its demo", all.installed.every((w) => Boolean(w.demo)));
+  check("K6 an omitted workflow carries no demo — no pitch for work we are not doing",
+    offerFor(true, { "text-to-pay": false })!.omitted.every((w) => !w.demo));
+  const html = render(all);
+  check("K7 the header count is the ticked count, not a constant",
+    html.includes(`${all.installedCount} automations, built inside your own account`));
+  const fewer = offerFor(true, Object.fromEntries(DECIDABLE_WORKFLOWS.map((w) => [w.id, false])))!;
+  check("K8 …and it moves when a workflow is switched off",
+    render(fewer).includes(`${fewer.installedCount} automations, built inside your own account`) &&
+      fewer.installedCount < all.installedCount);
+  check("K9 each card is a button that opens a dialog", (html.match(/aria-haspopup="dialog"/g) ?? []).length === all.installedCount);
+  const comp = strip(read("src/components/client/WorkflowDemo.tsx"));
+  check("K10 hand-off chips only reach workflows in THIS build",
+    /handsOffTo\.map\(\(id\) => byId\.get\(id\)\)\.filter/.test(comp));
+}
+
+// ── L · The header names the trade and a real city ─────────────────────────
+{
+  const manual = buildClientOffer({
+    business: { name: "Crangle Roofing", industry: "Roofing", city: "ON M5V 1K4", address: "12 King St W, Toronto, ON M5V 1K4, Canada" },
+    computed: assessment(true),
+    workflowToggles: {},
+  })!;
+  eq("L1 a postal code stored as the city is read back out of the address", manual.business.city, "Toronto");
+  eq("L2 the trade is the lead record's", manual.business.trade, "Roofing");
+  check("L3 the subtitle reads trade · city", render(manual).includes("Roofing · Toronto"));
+  const noAddress = buildClientOffer({
+    business: { name: "X", industry: "Roofing", city: "TX 75201", address: null },
+    computed: assessment(true),
+    workflowToggles: {},
+  })!;
+  eq("L4 with no address to read, a postal code is dropped rather than printed", noAddress.business.city, null);
+  eq("L5 a real city passes through untouched", offerFor(true)!.business.city, PROSPECT.city);
+}
+
+// ── M · The overlap sentence states the rule, not a hedge ───────────────────
+{
+  const fresh = offerFor(true)!;
+  check("M1 a new assessment says each lead is counted once", /Each lead is counted once/.test(fresh.derivation), fresh.derivation);
+  const stale = buildClientOffer({
+    business: PROSPECT,
+    computed: {
+      ...assessment(true),
+      derivation:
+        "Built from 60 enquiries a month at CAD $3,000 a job. Every row is already cut 30% — the same lost lead can show up in more than one, so the rows add up to the total.",
+    },
+    workflowToggles: {},
+  })!;
+  check("M2 a frozen old sentence is re-worded on the page", !/already cut|rows add up to the total/.test(stale.derivation), stale.derivation);
+  check("M3 …keeping its percentage", /trimmed 30%/.test(stale.derivation), stale.derivation);
+  const staleClaim = buildClientOffer({
+    business: PROSPECT,
+    computed: {
+      ...assessment(true),
+      derivation: "Built from 60 enquiries a month at CAD $3,000 a job, a 30% close rate, and published industry benchmarks.",
+    },
+    workflowToggles: {},
+  })!;
+  eq("M4 a frozen claim of published benchmarks is dropped on the page, the figures kept",
+    staleClaim.derivation, "Built from 60 enquiries a month at CAD $3,000 a job and a 30% close rate.");
+
+  // "These areas came back covered" over a single area read as a template.
+  const withClean = (n: number) => {
+    const inputs = emptyInputs();
+    inputs.monthlyEnquiries = 45;
+    inputs.avgJobValue = 850;
+    LEAKS.forEach((leak, i) => (inputs.answers[leak.id] = i < n ? 0 : 1));
+    return render(buildClientOffer({ business: PROSPECT, computed: computeAssessment(inputs), workflowToggles: {} })!);
+  };
+  const one = withClean(1);
+  check("M5 one covered area is spoken of as one", /This area came back covered/.test(one) && !/These areas/.test(one));
+  check("M6 several are spoken of as several", /These areas came back covered/.test(withClean(2)));
 }
 
 // ── Report ──────────────────────────────────────────────────────────────────

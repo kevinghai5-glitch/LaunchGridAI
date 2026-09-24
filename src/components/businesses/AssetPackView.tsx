@@ -19,6 +19,7 @@ import {
   type DeliverableContext,
 } from "@/lib/exporters/deliverables";
 import { readComputed } from "@/lib/client-offer";
+import { displayCity } from "@/lib/utils";
 import {
   PackGateDialog,
   PackOverrideMarker,
@@ -119,6 +120,8 @@ export function AssetPackView({
             assessment: readComputed(data.computed),
             workflowToggles: data.business?.workflowToggles ?? null,
             kickoffAt: data.business?.kickoffAt ? new Date(data.business.kickoffAt) : null,
+            ...(data.business ? { city: displayCity(data.business.city, data.business.address) } : {}),
+            assessedAt: data.savedAt ? new Date(data.savedAt) : null,
           })
         );
       } catch {

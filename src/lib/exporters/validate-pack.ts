@@ -325,7 +325,7 @@ const RETAINER_MARKER =
   /\bretainer\b|\bmonthly\b|\bevery month\b|\beach month\b|\bper month\b|\/mo\b|\bmonth[- ]to[- ]month\b|\bongoing\b|\$\s?1[,.]?000\b/i;
 
 // ── E3 · THE NURTURE SEQUENCE IS 60 DAYS ─────────────────────────────────────
-// Workflow 8 (Lead Nurture — No Booking) runs for 60 days and then closes the
+// Workflow 8 (the 60-Day Nurture) runs for 60 days and then closes the
 // deal out to Lost; the Lost stage in the canonical pipeline says so in as many
 // words. A 7-day sequence is a different product: it abandons every lead who was
 // simply going to take longer than a week to decide, which in home services and
@@ -1155,7 +1155,7 @@ export function validatePack(
   }
 
   // ── E2 · Structure · the client's CRM pipeline, against the ONE definition ────
-  // The six columns we configure in the client's GoHighLevel sub-account. The list
+  // The seven columns we configure in the client's GoHighLevel sub-account. The list
   // lives in src/lib/workflow-catalogue.ts beside the 14 workflows, and this check
   // reads it from there rather than restating it, so the pipeline the deliverables
   // render and the pipeline the validator demands cannot drift apart again.
@@ -1165,7 +1165,7 @@ export function validatePack(
   // the 60-day nurture ends by moving the deal there.
   // RETIRED SUBJECT (2026-08-13). D2 rendered pack.infrastructure.crmPipeline;
   // D2 no longer exists. The Build Plan renders PIPELINE straight from
-  // workflow-catalogue.ts, so the six columns are a constant now and cannot
+  // workflow-catalogue.ts, so the seven columns are a constant now and cannot
   // drift — there is nothing left for this to catch on a document. It still runs
   // for a pack that HAS the field, because a stale blueprint sitting in the JSON
   // is worth knowing about, but it can no longer BLOCK: a client cannot see it.

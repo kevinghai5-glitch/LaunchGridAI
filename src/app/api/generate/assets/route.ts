@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { displayCity } from "@/lib/utils";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { generateAssetsSchema } from "@/lib/validations";
@@ -233,7 +234,7 @@ export async function POST(req: NextRequest) {
       business.socialEnquiries != null ||
       business.pastCustomerContact != null ||
       // The two applicability answers. takesDeposits changes no leak at all — it
-      // decides whether Text-to-Pay is in the build — but an answered question is
+      // decides whether Deposit by Text is in the build — but an answered question is
       // still intake, and a pack generated for a client who has answered anything
       // must not be watermarked "INTERNAL TEST".
       business.takesDeposits != null ||
@@ -331,7 +332,7 @@ export async function POST(req: NextRequest) {
               | null) ?? undefined,
           // The two applicability answers, same string-column convention again.
           //   takesDeposits → NO LEAK READS IT. It is the fact that decides whether
-          //     the Text-to-Pay workflow is in the build (NEVER takes it out), and
+          //     the Deposit by Text workflow is in the build (NEVER takes it out), and
           //     it is carried here so the build described by these deliverables is
           //     the same build the toggles panel resolves. Do NOT wire it to
           //     hasOnlinePayment: that one only suppresses payment_booking_friction,
@@ -387,7 +388,7 @@ export async function POST(req: NextRequest) {
         name: business.name,
         industry: business.industry,
         category: business.category,
-        city: business.city,
+        city: displayCity(business.city, business.address),
         phone: business.phone,
         website: business.website,
         rating: business.rating,
@@ -416,7 +417,7 @@ export async function POST(req: NextRequest) {
         name: business.name,
         industry: business.industry,
         category: business.category,
-        city: business.city,
+        city: displayCity(business.city, business.address),
         rating: business.rating,
         reviewCount: business.reviewCount,
         website: business.website,

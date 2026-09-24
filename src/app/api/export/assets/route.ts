@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { buildAssetZipChecked } from "@/lib/exporters";
 import { deliverableContext } from "@/lib/exporters/deliverables";
 import { readComputed } from "@/lib/client-offer";
+import { displayCity } from "@/lib/utils";
 import { formatOverrideLog } from "@/lib/exporters/validate-pack";
 import type { AssetPack } from "@/types";
 
@@ -85,15 +86,19 @@ export async function POST(req: NextRequest) {
     const forDocs = await prisma.business.findFirst({
       where: { id: businessId, userId: session.user.id, deletedAt: null },
       select: {
+        city: true,
+        address: true,
         workflowToggles: true,
         kickoffAt: true,
-        leakAssessment: { select: { computed: true } },
+        leakAssessment: { select: { computed: true, computedAt: true } },
       },
     });
     const ctx = deliverableContext({
       assessment: readComputed(forDocs?.leakAssessment?.computed ?? null),
       workflowToggles: forDocs?.workflowToggles ?? null,
       kickoffAt: forDocs?.kickoffAt ?? null,
+      ...(forDocs ? { city: displayCity(forDocs.city, forDocs.address) } : {}),
+      assessedAt: forDocs?.leakAssessment?.computedAt ?? null,
     });
 
     const built = await buildAssetZipChecked(pack, override, ctx);

@@ -23,11 +23,12 @@
 import React from "react";
 import { cad, cadRange, type ComputedRow } from "@/lib/leak-calculator";
 import type { ClientOffer as Offer, OfferLink } from "@/lib/client-offer";
+import { WorkflowDemos } from "./WorkflowDemo";
 
 const CSS = `
 .lgp {
   --bg:#FBFAF7; --surface:#FFFFFF; --surface-2:#F4F2EC; --ink:#1A1814;
-  --ink-muted:#6B6659; --accent:#9A7B3F; --accent-tint:#F2ECDD; --border:#E7E3D8;
+  --ink-muted:#6B6659; --accent:#9A7B3F; --accent-text:#7E6229; --accent-tint:#F2ECDD; --border:#E7E3D8;
   --good:#3F7D5A; --critical:#A8443B;
   --on-ink-accent:#C9A961; --on-ink-muted:#A5A092; --on-ink-rule:#3A362E;
   --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -84,9 +85,78 @@ const CSS = `
 
 .lgp .lgp-build { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:10px; }
 .lgp .lgp-item { border:1px solid var(--border); border-radius:6px; padding:13px 15px; background:var(--surface); }
-.lgp .lgp-item-t { font-family:var(--heading); font-weight:700; font-size:14.5px; letter-spacing:-.01em; margin-bottom:4px; }
-.lgp .lgp-item p { font-size:13px; color:var(--ink-muted); margin:0; }
+.lgp .lgp-item-t { display:block; font-family:var(--heading); font-weight:700; font-size:14.5px; letter-spacing:-.01em; margin-bottom:4px; color:var(--ink); }
+.lgp .lgp-item-d { display:block; font-size:13px; line-height:1.45; color:var(--ink-muted); }
 .lgp .lgp-item.is-out { background:var(--surface-2); border-style:dashed; }
+
+/* A workflow card is a button that opens its demo. The arrow is the only cue it
+   is one; the hover and focus states are the rest. */
+.lgp .lgp-card { position:relative; display:block; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer; padding-right:46px; transition:border-color .15s, box-shadow .15s; }
+.lgp .lgp-card:hover { border-color:var(--accent); box-shadow:0 6px 18px rgba(26,24,20,.07); }
+.lgp .lgp-card:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.lgp .lgp-card-go { position:absolute; right:12px; top:12px; width:24px; height:24px; border-radius:99px; display:grid; place-items:center; background:var(--surface-2); font-size:12px; font-weight:700; color:var(--ink); transition:background .15s, color .15s; }
+.lgp .lgp-card:hover .lgp-card-go { background:var(--accent-text); color:var(--surface); }
+
+/* ── The demo ─────────────────────────────────────────────────────────────
+   The site's scene, in this page's palette. The phone keeps its rounded
+   corners because it is a drawing of a phone; everything else keeps the
+   document's. Message bubbles sit on the -text accent, not the rule accent:
+   white on --accent measures 3.98:1 and a bubble is text someone reads. */
+.lgp .lgp-demo { width:min(980px, calc(100vw - 32px)); max-height:calc(100vh - 32px); padding:0; border:none; border-radius:8px; background:var(--surface); color:var(--ink); box-shadow:0 30px 80px rgba(26,24,20,.28); overflow:auto; }
+.lgp .lgp-demo::backdrop { background:rgba(26,24,20,.46); }
+.lgp .lgp-demo-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:22px 26px 14px; }
+.lgp .lgp-demo-t { font-size:22px; font-weight:400; letter-spacing:-.015em; line-height:1.2; }
+.lgp .lgp-demo-when { font-size:14px; color:var(--ink-muted); margin:4px 0 0; }
+.lgp .lgp-demo-close { flex:none; font:inherit; font-size:13px; font-weight:600; color:var(--ink); background:var(--surface-2); border:1px solid var(--border); border-radius:99px; padding:8px 15px; cursor:pointer; }
+.lgp .lgp-demo-close:focus-visible, .lgp .lgp-next button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.lgp .lgp-scene { display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr) minmax(0,240px); align-items:center; gap:0; padding:6px 26px 22px; }
+.lgp .lgp-scene-k { font-family:var(--mono); font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-muted); margin:0 0 9px; }
+.lgp .lgp-window { overflow:hidden; border-radius:10px; background:var(--surface); border:1px solid var(--border); box-shadow:0 16px 36px rgba(26,24,20,.12); }
+.lgp .lgp-window-bar { display:flex; align-items:center; gap:6px; background:var(--surface-2); padding:8px 12px; font-size:12px; font-weight:600; color:var(--ink-muted); }
+.lgp .lgp-window-bar i { width:7px; height:7px; border-radius:99px; background:var(--border); flex:none; }
+.lgp .lgp-window-bar span { margin-left:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lgp .lgp-window-body { padding:14px 14px 6px; }
+.lgp .lgp-window-body b { display:block; font-size:15px; margin-bottom:9px; letter-spacing:-.01em; }
+.lgp .lgp-field { margin-bottom:7px; border-radius:6px; background:var(--bg); padding:8px 11px; font-size:12.5px; line-height:1.4; }
+.lgp .lgp-window-action { display:inline-block; margin:2px 0 6px; border-radius:99px; background:var(--accent-text); color:var(--surface); padding:6px 14px; font-size:12.5px; font-weight:700; }
+.lgp .lgp-window-stamp { padding:6px 14px 12px; font-size:12px; font-weight:600; color:var(--accent-text); }
+.lgp .lgp-elapsed { display:flex; flex-direction:column; align-items:center; padding:0 22px; }
+.lgp .lgp-elapsed b { font-family:var(--heading); font-size:40px; font-weight:400; line-height:1; letter-spacing:-.03em; }
+.lgp .lgp-elapsed small { margin-top:5px; font-family:var(--mono); font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-muted); }
+.lgp .lgp-arrow { position:relative; display:block; width:100%; height:2px; margin-top:16px; background:var(--accent); }
+.lgp .lgp-arrow::after { content:""; position:absolute; right:-1px; top:-5px; border-left:9px solid var(--accent); border-top:6px solid transparent; border-bottom:6px solid transparent; }
+.lgp .lgp-phone { width:220px; max-width:100%; margin:0 auto; border-radius:38px; background:var(--ink); padding:8px; box-shadow:0 24px 50px rgba(26,24,20,.18); }
+.lgp .lgp-phone-screen { display:flex; flex-direction:column; min-height:280px; border-radius:31px; background:var(--surface); padding:14px 12px 12px; }
+.lgp .lgp-phone-head { margin:0; padding-bottom:9px; border-bottom:1px solid var(--border); text-align:center; font-size:12px; font-weight:700; color:var(--ink-muted); }
+.lgp .lgp-bubbles { display:flex; flex-direction:column; gap:9px; margin-top:12px; flex:1; }
+.lgp .lgp-bubble { max-width:92%; margin:0; padding:10px 12px; font-size:12.5px; line-height:1.45; border-radius:14px; }
+.lgp .lgp-bubble.is-out { align-self:flex-start; border-bottom-left-radius:4px; background:var(--accent-text); color:var(--surface); }
+.lgp .lgp-bubble.is-in { align-self:flex-end; border-bottom-right-radius:4px; background:var(--surface-2); color:var(--ink); }
+.lgp .lgp-phone-empty { margin:0; font-size:12.5px; line-height:1.5; color:var(--ink-muted); }
+.lgp .lgp-phone-stamp { margin:8px 0 0; font-size:11.5px; font-weight:600; color:var(--ink-muted); }
+.lgp .lgp-steps { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0; padding:0 26px 22px; }
+.lgp .lgp-steps li { border-radius:6px; background:var(--bg); border:1px solid var(--border); padding:11px 13px; font-size:13px; line-height:1.45; animation:lgp-tick .36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.lgp .lgp-steps li b { display:block; margin-bottom:3px; font-family:var(--mono); font-size:10.5px; font-weight:600; letter-spacing:.06em; color:var(--accent-text); }
+.lgp .lgp-demo-foot { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding:0 26px 26px; flex-wrap:wrap; }
+.lgp .lgp-outcome { margin:0; max-width:34ch; font-family:var(--heading); font-size:20px; line-height:1.35; letter-spacing:-.012em; }
+.lgp .lgp-next { display:flex; flex-wrap:wrap; gap:8px; }
+.lgp .lgp-next button { font:inherit; font-size:12.5px; font-weight:700; color:var(--accent-text); background:var(--accent-tint); border:1px solid var(--border); border-radius:99px; padding:7px 14px; cursor:pointer; }
+.lgp .lgp-next button:hover { background:var(--accent-text); color:var(--surface); }
+@keyframes lgp-tick { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+@media (max-width: 760px) {
+  .lgp .lgp-scene { grid-template-columns:minmax(0,1fr); gap:18px; }
+  .lgp .lgp-elapsed { padding:0; }
+  .lgp .lgp-arrow { width:2px; height:28px; margin-top:12px; }
+  .lgp .lgp-arrow::after { right:auto; left:-5px; top:auto; bottom:-1px; border-left:6px solid transparent; border-right:6px solid transparent; border-top:9px solid var(--accent); border-bottom:none; }
+  .lgp .lgp-steps { grid-template-columns:minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lgp .lgp-steps li { animation:none; }
+  .lgp .lgp-card, .lgp .lgp-card-go { transition:none; }
+}
+@media print {
+  .lgp .lgp-demo, .lgp .lgp-card-go { display:none; }
+}
 .lgp .lgp-why { font-size:12px; font-weight:600; color:var(--ink-muted); margin-top:6px; }
 .lgp .lgp-why strong { color:var(--ink-muted); }
 
@@ -101,23 +171,24 @@ const CSS = `
 .lgp .lgp-close { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:12px; margin-top:4px; }
 .lgp .lgp-btn { display:block; text-align:center; text-decoration:none; border-radius:6px; padding:17px 20px; font-size:15.5px; font-weight:700; border:1px solid var(--accent); background:var(--accent); color:var(--surface); font-family:var(--heading); letter-spacing:-.01em; }
 .lgp .lgp-btn.is-second { background:var(--surface); color:var(--accent); }
-.lgp .lgp-btn-todo { display:block; text-align:center; border-radius:6px; padding:14px 18px; border:2px dashed var(--critical); background:var(--surface); color:var(--critical); font-weight:700; font-size:14px; }
-.lgp .lgp-btn-todo span { display:block; font-family:'Inter',sans-serif; font-weight:600; font-size:11.5px; letter-spacing:.04em; margin-top:5px; }
 
 .lgp .lgp-foot { font-size:12.5px; color:var(--ink-muted); margin-top:18px; text-align:center; }
 `;
 
 export function ClientOffer({ offer }: { offer: Offer }) {
   const { business } = offer;
-  const where = [business.industry, business.city].filter(Boolean).join(" · ");
+  // The trade from the lead record and a real city — never Google's category
+  // guess, never the province-and-postal-code a manual add used to store.
+  const where = [business.trade, business.city].filter(Boolean).join(" · ");
 
-  // The all-clean page has one section where the priced page has two, so the
-  // later numbers shift. Written out rather than counted at render time: four
-  // literals are readable, and a counter threaded through child components
-  // renumbers itself if React ever reorders them.
-  const priced = !offer.allClean;
-  const nBuild = priced ? "03" : "02";
-  const nInvest = priced ? "04" : "03";
+  // Section numbers follow what is actually on the page. The total gets its own
+  // section only when there is a total — no numbers, no figures, no section.
+  // Written out rather than counted at render time: a counter threaded through
+  // child components renumbers itself if React ever reorders them.
+  const leaking = !offer.allClean;
+  const hasTotal = leaking && offer.priced;
+  const nBuild = hasTotal ? "03" : "02";
+  const nInvest = hasTotal ? "04" : "03";
 
   return (
     <div className="lgp">
@@ -138,7 +209,7 @@ export function ClientOffer({ offer }: { offer: Offer }) {
         </div>
       </header>
 
-      {priced ? <Leaks offer={offer} /> : <AllClean />}
+      {leaking ? <Leaks offer={offer} /> : <AllClean rows={offer.cleanRows} />}
 
       <Build offer={offer} n={nBuild} />
       <Investment offer={offer} n={nInvest} />
@@ -161,13 +232,15 @@ function Leaks({ offer }: { offer: Offer }) {
         </div>
 
         {offer.leakRows.map((row) => (
-          <LeakRow key={row.id} row={row} />
+          <LeakRow key={row.id} row={row} priced={offer.priced} />
         ))}
 
         {offer.cleanRows.length > 0 && (
           <>
             <p className="lgp-note">
-              These areas came back covered. Nothing is priced against them.
+              {offer.cleanRows.length === 1
+                ? "This area came back covered. Nothing is priced against it."
+                : "These areas came back covered. Nothing is priced against them."}
             </p>
             {offer.cleanRows.map((row) => (
               <div key={row.id} className="lgp-clean">
@@ -182,28 +255,31 @@ function Leaks({ offer }: { offer: Offer }) {
         )}
       </section>
 
-      <section className="lgp-sec">
-        <div className="lgp-sec-head">
-          <span className="lgp-sec-n">02</span>
-          <h2>What that adds up to</h2>
-        </div>
-        <div className="lgp-total">
-          <div className="lgp-total-k">Estimated monthly recoverable</div>
-          <div className="lgp-total-v">{cadRange(offer.totalLow, offer.totalHigh)}</div>
-          <div className="lgp-total-a">
-            {cadRange(offer.annualLow, offer.annualHigh)} across a year
-            {offer.capped ? " · conservatively capped" : ""}
+      {/* NO NUMBERS, NO TOTAL. Without their enquiry count and job value every
+          figure would be built on a number nobody gave us, so the rows above
+          carry the answers and nothing is summed. */}
+      {offer.priced && (
+        <section className="lgp-sec">
+          <div className="lgp-sec-head">
+            <span className="lgp-sec-n">02</span>
+            <h2>What that adds up to</h2>
           </div>
-        </div>
-        <p className="lgp-basis">{offer.derivation}</p>
-      </section>
+          <div className="lgp-total">
+            <div className="lgp-total-k">Estimated monthly recoverable</div>
+            <div className="lgp-total-v">{cadRange(offer.totalLow, offer.totalHigh)}</div>
+            <div className="lgp-total-a">
+              {cadRange(offer.annualLow, offer.annualHigh)} across a year
+              {offer.capped ? " · conservatively capped" : ""}
+            </div>
+          </div>
+          <p className="lgp-basis">{offer.derivation}</p>
+        </section>
+      )}
     </>
   );
 }
 
-function LeakRow({ row }: { row: ComputedRow }) {
-  const low = row.monthlyLow ?? 0;
-  const high = row.monthlyHigh ?? 0;
+function LeakRow({ row, priced }: { row: ComputedRow; priced: boolean }) {
   return (
     <div className="lgp-row">
       <div className="lgp-row-head">
@@ -211,7 +287,9 @@ function LeakRow({ row }: { row: ComputedRow }) {
           {row.label}
           {row.assumed && <span className="lgp-tag">Assumed</span>}
         </span>
-        <span className="lgp-cost">{cadRange(low, high)}/mo</span>
+        {priced && row.monthlyLow !== null && row.monthlyHigh !== null && (
+          <span className="lgp-cost">{cadRange(row.monthlyLow, row.monthlyHigh)}/mo</span>
+        )}
       </div>
       {row.answerText && <p className="lgp-said">You said: {row.answerText}</p>}
       {row.consequence && <p>{row.consequence}</p>}
@@ -221,8 +299,12 @@ function LeakRow({ row }: { row: ComputedRow }) {
 
 // The genuinely-clean outcome. NOT an error state and not an empty state: they
 // answered every question and every answer was good. Saying so plainly is worth
-// more than padding the page with a leak we did not find.
-function AllClean() {
+// more than padding the page with a leak we did not find. The areas are named
+// from the rows themselves, so the sentence can never list a question that was
+// not asked.
+function AllClean({ rows }: { rows: ComputedRow[] }) {
+  const areas = rows.map((r) => r.label.toLowerCase());
+  const list = areas.length > 1 ? `${areas.slice(0, -1).join(", ")} and ${areas[areas.length - 1]}` : areas[0];
   return (
     <section className="lgp-sec">
       <div className="lgp-sec-head">
@@ -233,9 +315,8 @@ function AllClean() {
         <div className="lgp-clean-v">No leak found</div>
       </div>
       <p style={{ marginTop: 12 }}>
-        Every area we asked about came back covered — after-hours, missed calls, response
-        speed, quote follow-up, no-shows, and past customers. On these questions there is
-        nothing leaking, so nothing here is priced.
+        Every area we asked about came back covered{list ? ` — ${list}` : ""}. On these questions there
+        is nothing leaking, so nothing here is priced.
       </p>
       <p>
         The build below still applies: it makes the coverage you already have run
@@ -256,16 +337,9 @@ function Build({ offer, n }: { offer: Offer; n: string }) {
       </div>
       <p className="lgp-note">
         {offer.installedCount} automations, built inside your own account and handed over
-        working. Everything below is included in the one-time build.
+        working. Everything below is included in the one-time build. Tap any one to watch it run.
       </p>
-      <div className="lgp-build">
-        {offer.installed.map((w) => (
-          <div key={w.id} className="lgp-item">
-            <div className="lgp-item-t">{w.name}</div>
-            <p>{w.whatItDoes}</p>
-          </div>
-        ))}
-      </div>
+      <WorkflowDemos items={offer.installed} />
 
       {/* Every omission is named with its reason. A list of what we skipped, with
           no reason beside it, reads as something we forgot. */}
@@ -324,37 +398,36 @@ function Investment({ offer, n }: { offer: Offer; n: string }) {
 
 // ── Sign, then pay ───────────────────────────────────────────────────────────
 
+/** FAILS CLOSED. Only a configured link is on the offer at all, so an unset one
+ *  renders nothing — no dead button and no placeholder. The section itself goes
+ *  when neither is set. What is missing is said to the operator instead, by the
+ *  pre-send check (preSendProblems in src/lib/share-link.ts). */
 function Close({ offer }: { offer: Offer }) {
+  const { agreement, payment } = offer;
+  if (!agreement && !payment) return null;
+  const note =
+    agreement && payment
+      ? "Sign the agreement first, then the payment link opens the build. Kickoff is the same week."
+      : agreement
+        ? "Sign the agreement to start the build. Kickoff is the same week."
+        : "The payment link opens the build. Kickoff is the same week.";
   return (
     <section className="lgp-sec">
       <div className="lgp-sec-head">
         <h2>Ready to start</h2>
       </div>
       <p className="lgp-note" style={{ marginBottom: 14 }}>
-        Sign the agreement first, then the payment link opens the build. Kickoff is the
-        same week.
+        {note}
       </p>
       <div className="lgp-close">
-        <CloseButton link={offer.agreement} />
-        <CloseButton link={offer.payment} second />
+        {agreement && <CloseButton link={agreement} />}
+        {payment && <CloseButton link={payment} second={Boolean(agreement)} />}
       </div>
     </section>
   );
 }
 
-/** A configured link renders as a button. An unconfigured one renders as a loud,
- *  unmissable placeholder naming the variable to set — never as a blank button
- *  and never as a button that goes nowhere, because a client only has to be let
- *  down by one of those once. */
 function CloseButton({ link, second }: { link: OfferLink; second?: boolean }) {
-  if (!link.href) {
-    return (
-      <div className="lgp-btn-todo">
-        {link.label} — LINK NOT SET
-        <span>Set {link.missingEnvVar} to enable this button</span>
-      </div>
-    );
-  }
   return (
     <a
       className={second ? "lgp-btn is-second" : "lgp-btn"}

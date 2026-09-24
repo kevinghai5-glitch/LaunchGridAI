@@ -18,7 +18,7 @@ import {
 import { TopBar } from "@/components/dashboard/TopBar";
 import { KpiCard } from "@/components/dashboard/os";
 import { LgButton } from "@/components/ui/lg-button";
-import { formatCurrency } from "@/lib/utils";
+import { cityFromAddress, formatCurrency } from "@/lib/utils";
 import type { BusinessResult } from "@/types";
 import {
   CRM_STAGES,
@@ -1057,7 +1057,7 @@ function AddBookedBar({ onAdded }: { onAdded: () => void }) {
           description: hit.description,
           photoUrl: hit.photoUrl,
           industry: hit.category || "",
-          city: city.trim() || (hit.address?.split(",").slice(-2, -1)[0]?.trim() ?? ""),
+          city: city.trim() || cityFromAddress(hit.address) || "",
           status: "BOOKED_ZOOM",
         }),
       });

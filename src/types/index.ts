@@ -278,7 +278,7 @@ export interface LeadQualificationFile {
 
 // ── The 60-day nurture sequence, as one workflow ─────────────────────────────
 // File 3 (the emails) and file 4 (the texts) are NOT two sequences. They are the
-// two halves of ONE workflow in the build — "Lead Nurture — No Booking",
+// two halves of ONE workflow in the build — "60-Day Nurture",
 // workflow 8 in src/lib/workflow-catalogue.ts: 60 days, 7 emails and 6 texts
 // interleaved, ending by moving the deal to Lost so the pipeline shows what is
 // real.
@@ -592,7 +592,7 @@ export interface CrmPipeline {
 }
 
 // ── What the one-time build actually is ──────────────────────────────────────
-// Fourteen GoHighLevel workflows and one six-stage pipeline. Every field below
+// Fifteen GoHighLevel workflows and one seven-stage pipeline. Every field below
 // except `whyForThisBusiness` is STAMPED from src/lib/workflow-catalogue.ts, so
 // a document can never describe a workflow that is not in the build, and a
 // workflow added to the build cannot go undescribed.
@@ -900,7 +900,7 @@ export interface WorkflowCopyCoverage {
   workflowName: string;
   /** False when this client's answers took the workflow out of the build. */
   inThisBuild: boolean;
-  /** Plain-English pointer: "Workflow copy — Owner Hot-Lead Notification",
+  /** Plain-English pointer: "Workflow copy — Owner Hot-Lead Alert",
    *  "Booking & reminder assets", "The 60-day nurture sequence". */
   copyLivesIn: string;
 }

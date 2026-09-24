@@ -53,7 +53,8 @@ import { buildClientOffer } from "@/lib/client-offer";
 import { ClientOffer } from "@/components/client/ClientOffer";
 // Aliased: leak-taxonomy also exports LEAKS, and they are different lists — the
 // taxonomy's detection catalogue versus the calculator's six questions.
-import { computeAssessment, emptyInputs, LEAKS as CALC_LEAKS } from "@/lib/leak-calculator";
+import { computeAssessment, emptyInputs } from "@/lib/leak-calculator";
+import { QUESTIONS as CALC_LEAKS } from "@/lib/workflow-catalogue";
 import type { AuditIntelligence } from "@/lib/audit-intelligence";
 import type { FirecrawlScrape } from "@/lib/firecrawl";
 
@@ -343,27 +344,33 @@ check("H4 · RUNTIME — an omitted workflow is named WITH its reason, never lis
   }
 });
 
-check("H5 · RUNTIME — an unconfigured closing link renders a loud placeholder, never a dead button", () => {
+check("H5 · RUNTIME — an unconfigured closing link FAILS CLOSED: no button, no placeholder, nothing for a client to see", () => {
   // Both links come from env vars the owner supplies. Unset is the DEFAULT state
-  // of a fresh clone, so the unset rendering is the one that has to be safe: a
-  // button a client can click that goes nowhere costs a signature.
+  // of a fresh clone, so the unset rendering is the one that has to be safe. It
+  // used to be a red "LINK NOT SET" box naming the variable — shown to the one
+  // person who should never see it, on the page where he decides whether to
+  // sign. An unset link is now simply absent from the offer, and the operator
+  // hears about it from the pre-send check instead.
   const offer = syntheticOffer(true);
   const html = renderOffer(offer);
   const visible = visibleText(html);
   const hrefs = Array.from(html.matchAll(/<a[^>]+href="([^"]*)"/g)).map((m) => m[1]);
-  show("agreement", offer.agreement);
-  show("payment  ", offer.payment);
+  show("agreement", offer.agreement ?? "(unset — absent)");
+  show("payment  ", offer.payment ?? "(unset — absent)");
   show("hrefs    ", hrefs);
+  assert(!/LINK NOT SET|NEXT_PUBLIC_/.test(visible), "the client page names an unset link or an env var");
   for (const link of [offer.agreement, offer.payment]) {
-    if (link.href) continue;
-    assert(link.missingEnvVar, "an unconfigured link names no variable to set");
-    assert(visible.includes(link.missingEnvVar), `${link.label} is unset but the page does not say what to set`);
-    assert(visible.includes("LINK NOT SET"), "an unset link does not announce itself");
+    if (!link) continue;
+    assert(link.href && hrefs.includes(link.href), `${link.label} is configured but has no button`);
   }
   assert(
     !hrefs.some((h) => h === "" || h === "#" || h === "undefined"),
     `a closing button points nowhere: ${hrefs.join(" ")}`
   );
+  // The unset branch is asserted directly, whatever this machine's env says.
+  const bare = renderOffer({ ...offer, agreement: undefined, payment: undefined });
+  assert(!/Ready to start/.test(visibleText(bare)), "with neither link set, the closing section still renders");
+  assert(!/<a[^>]+href/.test(bare.split("What we install")[1] ?? ""), "with neither link set, a closing button still renders");
 });
 
 
@@ -825,6 +832,29 @@ check("J1 · every rendered dollar figure a prospect can see carries the CAD mar
       .slice(0, 8)
       .join("\n  ")}\nRoute it through formatCurrency (src/lib/utils.ts). The marker goes BEFORE the figure.`
   );
+});
+
+check("J1b · no leak figure is formatted WITHOUT the marker by calling the bare range formatter", () => {
+  // J1 reads typed "$" signs. It cannot see a figure whose "$" is produced at
+  // run time, and that is how the Zoom runner's pivot printed "LEAK · $1,400–2,100/MO"
+  // straight to a screen the prospect watches: rangeText() returns "$1,400–2,100",
+  // no marker. Every surface that prints a leak figure has to go through cad() /
+  // cadRange(), which put CAD in front.
+  const FILES = [
+    "src/components/client/ClientOffer.tsx",
+    "src/app/(present)/library/[id]/calculator/page.tsx",
+    "src/components/call/ZoomRunner.tsx",
+    "src/components/client/WorkflowDemo.tsx",
+  ];
+  const offenders: string[] = [];
+  for (const rel of FILES) {
+    const code = readFileSync(resolve(REPO, rel), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+    if (/\brangeText\(|\bmoney\(/.test(code)) offenders.push(rel);
+  }
+  show("surfaces calling the bare formatter", offenders.length ? offenders : "(none)");
+  assert.equal(offenders.length, 0, `these format a leak figure without the CAD marker: ${offenders.join(", ")}`);
 });
 
 check("J2 · the scan is not vacuous — it CATCHES an unmarked figure", () => {

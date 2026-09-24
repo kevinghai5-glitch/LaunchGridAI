@@ -975,6 +975,10 @@ const CRM_STAGE_OPERATIONS: Record<PipelineStage, { ownership: string; reviewPro
     ownership: "Office, working from the score and the answers behind it.",
     reviewProcess: "Reviewed daily; anything over two days without a quote gets chased.",
   },
+  "Quote Sent": {
+    ownership: "Automation — the estimate follow-up runs from here, and a reply goes straight to the office.",
+    reviewProcess: "Checked weekly for quotes sixteen days out with no answer, which the nurture then picks up.",
+  },
   Booked: {
     ownership: "Automation for the reminders, dispatch for the scheduling.",
     reviewProcess: "Checked each morning against the day's route.",
@@ -1547,6 +1551,50 @@ const WORKFLOW_MESSAGES: Record<string, WorkflowMessage[]> = {
         "{{location.name}}",
         "{{custom_values.booking_link}}",
       ],
+    },
+  ],
+
+  // Four chases over sixteen days, and any reply stops them. Each one asks a
+  // single question and carries the one next step; none of them re-sells.
+  "estimate-follow-up": [
+    {
+      step: "Chase 1 · text",
+      channel: "Text",
+      timing: "Two days after the quote goes out",
+      body:
+        "Hi {{contact.first_name}}, it is {{location.name}}. Any questions on the quote we sent over? Happy to go through it on the phone, or you can lock in a time here: {{custom_values.booking_link}}",
+      mergeFields: ["{{contact.first_name}}", "{{location.name}}", "{{custom_values.booking_link}}"],
+    },
+    {
+      step: "Chase 2 · email, quote attached again",
+      channel: "Email",
+      timing: "Five days after the quote goes out",
+      subject: "Your quote from {{location.name}}, attached again",
+      body:
+        "Hi {{contact.first_name}},\n\nYour quote is attached again in case it got buried. If anything in it is unclear, or you want to talk through options, reply here or call {{location.phone}}.\n\nWhen you are ready, the calendar is here: {{custom_values.booking_link}}\n\n{{location.name}}",
+      mergeFields: [
+        "{{contact.first_name}}",
+        "{{location.name}}",
+        "{{location.phone}}",
+        "{{custom_values.booking_link}}",
+      ],
+    },
+    {
+      step: "Chase 3 · text",
+      channel: "Text",
+      timing: "Nine days after the quote goes out",
+      body:
+        "Hi {{contact.first_name}}, still happy to walk you through the quote whenever suits. Reply with a good time to call, or pick one here: {{custom_values.booking_link}}",
+      mergeFields: ["{{contact.first_name}}", "{{custom_values.booking_link}}"],
+    },
+    {
+      step: "Chase 4 · final email",
+      channel: "Email",
+      timing: "Sixteen days after the quote goes out — then the 60-day nurture takes over",
+      subject: "Last note on your quote",
+      body:
+        "Hi {{contact.first_name}},\n\nThis is the last note from us about the quote, so it is not sitting in your inbox as a reminder. If the timing is not right, no problem at all; the quote stands and you can pick it back up whenever you like.\n\nThe calendar is here if you want it: {{custom_values.booking_link}}\n\n{{location.name}}",
+      mergeFields: ["{{contact.first_name}}", "{{location.name}}", "{{custom_values.booking_link}}"],
     },
   ],
 

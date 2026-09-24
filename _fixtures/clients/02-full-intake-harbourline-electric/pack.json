@@ -399,8 +399,8 @@
     },
     "sequence": {
       "workflowId": "lead-nurture-no-booking",
-      "workflowName": "Lead Nurture — No Booking",
-      "where": "GoHighLevel → Automation → Workflows → Lead Nurture — No Booking (the email steps, sent from your business email address)",
+      "workflowName": "60-Day Nurture",
+      "where": "GoHighLevel → Automation → Workflows → 60-Day Nurture (the email steps, sent from your business email address)",
       "lengthDays": 60,
       "totalSteps": 13,
       "emailCount": 7,
@@ -502,8 +502,8 @@
     },
     "sequence": {
       "workflowId": "lead-nurture-no-booking",
-      "workflowName": "Lead Nurture — No Booking",
-      "where": "GoHighLevel → Automation → Workflows → Lead Nurture — No Booking (the text steps, sent from your business number)",
+      "workflowName": "60-Day Nurture",
+      "where": "GoHighLevel → Automation → Workflows → 60-Day Nurture (the text steps, sent from your business number)",
       "lengthDays": 60,
       "totalSteps": 13,
       "emailCount": 7,
@@ -1119,9 +1119,16 @@
         {
           "stage": "Qualified",
           "entryCriteria": "The qualifying questions come back with an answer worth your time, or you talk to them and decide it is worth pursuing.",
-          "exitCriteria": "They take a time on the calendar, or they go quiet and drop into follow-up.",
+          "exitCriteria": "You send them a quote, they take a time on the calendar, or they go quiet and drop into follow-up.",
           "ownership": "Office, working from the score and the answers behind it.",
           "reviewProcess": "Reviewed daily; anything over two days without a quote gets chased."
+        },
+        {
+          "stage": "Quote Sent",
+          "entryCriteria": "You send the quote and move the card here — which is what starts the estimate follow-up.",
+          "exitCriteria": "They book the [job], or the follow-up runs its sixteen days and hands them to the 60-day nurture, which ends in Lost if they never come back.",
+          "ownership": "Automation — the estimate follow-up runs from here, and a reply goes straight to the office.",
+          "reviewProcess": "Checked weekly for quotes sixteen days out with no answer, which the nurture then picks up."
         },
         {
           "stage": "Booked",
@@ -1368,7 +1375,7 @@
       {
         "workflowId": "instant-lead-response",
         "workflowName": "Instant Lead Response",
-        "trigger": "A form is submitted — on your website, on your booking page, or anywhere else the form is placed.",
+        "trigger": "a contact form is submitted on your website.",
         "where": "GoHighLevel → Automation → Workflows → Instant Lead Response",
         "messages": [
           {
@@ -1397,7 +1404,7 @@
       {
         "workflowId": "missed-call-text-back",
         "workflowName": "Missed Call Text-Back",
-        "trigger": "A call to your business number rings out unanswered, or lands in voicemail.",
+        "trigger": "a call to your business rings out unanswered.",
         "where": "GoHighLevel → Automation → Workflows → Missed Call Text-Back",
         "messages": [
           {
@@ -1412,7 +1419,7 @@
       {
         "workflowId": "after-hours-auto-reply",
         "workflowName": "After-Hours Auto-Reply",
-        "trigger": "A call or a message arrives outside your opening hours — an evening, a weekend, a holiday.",
+        "trigger": "anyone contacts you outside your business hours.",
         "where": "GoHighLevel → Automation → Workflows → After-Hours Auto-Reply",
         "messages": [
           {
@@ -1435,25 +1442,10 @@
         ]
       },
       {
-        "workflowId": "appointment-cancelled-stop-reminders",
-        "workflowName": "Appointment Cancelled — Stop Reminders",
-        "trigger": "An appointment is cancelled or rescheduled, by the customer or by you.",
-        "where": "GoHighLevel → Automation → Workflows → Appointment Cancelled — Stop Reminders",
-        "messages": [
-          {
-            "step": "Step 1 · text, on cancellation",
-            "channel": "Text",
-            "timing": "The moment an appointment is cancelled",
-            "body": "That is cancelled and no more reminders will come through. Whenever it suits, you can pick a new slot here: {{custom_values.booking_link}} — Harbourline Reply STOP to opt out.",
-            "mergeFields": []
-          }
-        ]
-      },
-      {
         "workflowId": "owner-hot-lead-notification",
-        "workflowName": "Owner Hot-Lead Notification",
-        "trigger": "A new enquiry scores as high intent — the [job] type, the urgency or the size crosses the line you set with us.",
-        "where": "GoHighLevel → Automation → Workflows → Owner Hot-Lead Notification — this one goes to the owner's phone, never to the customer",
+        "workflowName": "Owner Hot-Lead Alert",
+        "trigger": "a card reaches Qualified — or someone replies to an estimate chase.",
+        "where": "GoHighLevel → Automation → Workflows → Owner Hot-Lead Alert — this one goes to the owner's phone, never to the customer",
         "messages": [
           {
             "step": "The alert, the moment a lead scores hot",
@@ -1470,9 +1462,70 @@
         ]
       },
       {
+        "workflowId": "appointment-cancelled-stop-reminders",
+        "workflowName": "Cancellation Guard",
+        "trigger": "a booked visit is cancelled.",
+        "where": "GoHighLevel → Automation → Workflows → Cancellation Guard",
+        "messages": [
+          {
+            "step": "Step 1 · text, on cancellation",
+            "channel": "Text",
+            "timing": "The moment an appointment is cancelled",
+            "body": "That is cancelled and no more reminders will come through. Whenever it suits, you can pick a new slot here: {{custom_values.booking_link}} — Harbourline Reply STOP to opt out.",
+            "mergeFields": []
+          }
+        ]
+      },
+      {
+        "workflowId": "estimate-follow-up",
+        "workflowName": "Estimate Follow-Up",
+        "trigger": "you move the card into the Quote Sent stage.",
+        "where": "GoHighLevel → Automation → Workflows → Estimate Follow-Up",
+        "messages": [
+          {
+            "step": "Chase 1 · text",
+            "channel": "Text",
+            "timing": "Two days after the quote goes out",
+            "body": "Hi {{contact.first_name}}, it is Harbourline. Any questions on the quote we sent over? Reply here, or pick a time and we will talk it through: {{custom_values.booking_link}} Reply STOP to opt out.",
+            "mergeFields": [
+              "First name"
+            ]
+          },
+          {
+            "step": "Chase 2 · email, quote attached again",
+            "channel": "Email",
+            "timing": "Five days after the quote goes out",
+            "subject": "Your quote from Harbourline, attached again",
+            "body": "Hi {{contact.first_name}},\n\nYour quote is attached again in case it got buried. If anything in it is unclear, reply here and the electrician who wrote it will answer.\n\nWhen you are ready, the calendar is here: {{custom_values.booking_link}}\n\n— The team at Harbourline",
+            "mergeFields": [
+              "First name"
+            ]
+          },
+          {
+            "step": "Chase 3 · text",
+            "channel": "Text",
+            "timing": "Nine days after the quote goes out",
+            "body": "Hi {{contact.first_name}}, still happy to walk you through the quote whenever suits. Reply with a good time, or pick one here: {{custom_values.booking_link}}",
+            "mergeFields": [
+              "First name"
+            ]
+          },
+          {
+            "step": "Chase 4 · final email",
+            "channel": "Email",
+            "timing": "Sixteen days after the quote goes out — then the 60-day nurture takes over",
+            "subject": "Last note on your quote",
+            "body": "Hi {{contact.first_name}},\n\nThis is the last note from us about the quote. If the timing is not right, no problem at all — the quote stands and you can pick it back up whenever you like.\n\nThe calendar is here if you want it: {{custom_values.booking_link}}\n\n— The team at Harbourline",
+            "mergeFields": [
+              "First name"
+            ]
+          }
+        ]
+      },
+      {
         "workflowId": "social-dm-capture",
         "workflowName": "Social DM Capture",
-        "trigger": "Somebody sends a message to your Facebook page or your Instagram account.",
+        "trigger": "a message arrives on your Instagram or Facebook.",
         "where": "GoHighLevel → Automation → Workflows → Social DM Capture — the first reply, sent inside Facebook or Instagram",
         "messages": [
           {
@@ -1488,9 +1541,9 @@
       },
       {
         "workflowId": "text-to-pay",
-        "workflowName": "Text-to-Pay",
-        "trigger": "A lead is marked as agreed, or a booking needs a deposit before the slot is held.",
-        "where": "GoHighLevel → Automation → Workflows → Text-to-Pay",
+        "workflowName": "Deposit by Text",
+        "trigger": "you mark a deposit as due.",
+        "where": "GoHighLevel → Automation → Workflows → Deposit by Text",
         "messages": [
           {
             "step": "Step 1 · text with the deposit link",
@@ -1508,7 +1561,7 @@
       {
         "workflowId": "database-reactivation",
         "workflowName": "Database Reactivation",
-        "trigger": "You hand the list over once and we send it in batches, then it runs again on whatever rhythm you agree — usually seasonal.",
+        "trigger": "a list of people you already quoted is loaded, once.",
         "where": "GoHighLevel → Automation → Workflows → Database Reactivation",
         "messages": [
           {
@@ -1545,7 +1598,7 @@
       {
         "workflowId": "review-response",
         "workflowName": "Review Response",
-        "trigger": "A new Google review is posted about your business.",
+        "trigger": "a new review lands on your Google listing.",
         "where": "GoHighLevel → Reputation → Reviews → the reply posted publicly under each new review",
         "messages": [
           {
@@ -1598,40 +1651,46 @@
         "copyLivesIn": "Written in this pack, under \"After-Hours Auto-Reply\""
       },
       {
+        "workflowId": "owner-hot-lead-notification",
+        "workflowName": "Owner Hot-Lead Alert",
+        "inThisBuild": true,
+        "copyLivesIn": "Written in this pack, under \"Owner Hot-Lead Alert\""
+      },
+      {
         "workflowId": "booking-confirmation-reminders",
-        "workflowName": "Booking Confirmation + Reminders",
+        "workflowName": "Arrival Confirmation + Reminders",
         "inThisBuild": true,
         "copyLivesIn": "Booking & reminder assets — the confirmation email, the 24-hour reminder and the day-of text"
       },
       {
         "workflowId": "appointment-cancelled-stop-reminders",
-        "workflowName": "Appointment Cancelled — Stop Reminders",
+        "workflowName": "Cancellation Guard",
         "inThisBuild": true,
-        "copyLivesIn": "Written in this pack, under \"Appointment Cancelled — Stop Reminders\""
+        "copyLivesIn": "Written in this pack, under \"Cancellation Guard\""
       },
       {
         "workflowId": "no-show-recovery",
-        "workflowName": "No-Show Recovery",
+        "workflowName": "Missed Visit Recovery",
         "inThisBuild": true,
         "copyLivesIn": "Booking & reminder assets — the no-show recovery email and its two follow-up texts"
+      },
+      {
+        "workflowId": "estimate-follow-up",
+        "workflowName": "Estimate Follow-Up",
+        "inThisBuild": true,
+        "copyLivesIn": "Written in this pack, under \"Estimate Follow-Up\""
+      },
+      {
+        "workflowId": "lead-nurture-no-booking",
+        "workflowName": "60-Day Nurture",
+        "inThisBuild": true,
+        "copyLivesIn": "The 60-day nurture sequence — seven emails and six texts, numbered onto this workflow's steps"
       },
       {
         "workflowId": "review-request",
         "workflowName": "Review Request",
         "inThisBuild": true,
         "copyLivesIn": "Thank-you & post-job assets — the single review request that fires when a job is marked complete"
-      },
-      {
-        "workflowId": "lead-nurture-no-booking",
-        "workflowName": "Lead Nurture — No Booking",
-        "inThisBuild": true,
-        "copyLivesIn": "The 60-day nurture sequence — seven emails and six texts, numbered onto this workflow's steps"
-      },
-      {
-        "workflowId": "owner-hot-lead-notification",
-        "workflowName": "Owner Hot-Lead Notification",
-        "inThisBuild": true,
-        "copyLivesIn": "Written in this pack, under \"Owner Hot-Lead Notification\""
       },
       {
         "workflowId": "webchat-capture",
@@ -1647,9 +1706,9 @@
       },
       {
         "workflowId": "text-to-pay",
-        "workflowName": "Text-to-Pay",
+        "workflowName": "Deposit by Text",
         "inThisBuild": true,
-        "copyLivesIn": "Written in this pack, under \"Text-to-Pay\""
+        "copyLivesIn": "Written in this pack, under \"Deposit by Text\""
       },
       {
         "workflowId": "database-reactivation",

@@ -24,7 +24,8 @@ import { STATUS_META, type LeadStatus, type ZoomOutcome } from "@/lib/call-queue
 // Type-only: the server page computes the four values and ships the small object.
 import type { ObservedFacts } from "@/lib/observed-facts";
 import type { ClientOffer as Offer } from "@/lib/client-offer";
-import { rangeText } from "@/lib/leak-calculator";
+import { cadRange } from "@/lib/leak-calculator";
+import { preSendProblems } from "@/lib/share-link";
 
 interface RunnerBusiness {
   name: string;
@@ -352,7 +353,10 @@ function PivotPhase({ offer }: { offer: Offer }) {
           >
             <div style={{ flex: 1, padding: "14px 16px", background: "rgba(255,80,80,0.04)" }}>
               <div className="lg-mono" style={{ fontSize: 10.5, color: "oklch(0.62 0.2 25)", marginBottom: 4 }}>
-                LEAK · {rangeText(row.monthlyLow ?? 0, row.monthlyHigh ?? 0)}/MO
+                LEAK
+                {row.monthlyLow !== null && row.monthlyHigh !== null
+                  ? ` · ${cadRange(row.monthlyLow, row.monthlyHigh)}/MO`
+                  : ""}
                 {row.assumed ? " · ASSUMED" : ""}
               </div>
               <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{row.label}</div>
@@ -406,6 +410,7 @@ function OfferPhase({ offer }: { offer: Offer }) {
     <div>
       <div className="panel" style={{ padding: 20, borderRadius: 14, marginBottom: 14 }}>
         <ScriptCue text="Present the investment, then make the verbal ask: “That's the setup plus the monthly to keep it running — want me to get you started?” Then stop talking." />
+        <PreSendCheck />
       </div>
       <div
         style={{
@@ -460,6 +465,33 @@ function NoAssessment({ businessId }: { businessId: string }) {
         Open the calculator
         <ArrowRight size={14} strokeWidth={2.2} />
       </a>
+    </div>
+  );
+}
+
+// What the client page is hiding because it is not configured yet. Operator-only:
+// the client page fails closed and says nothing, so this is the one place the
+// gap is visible before a client finds it by having no button to press.
+function PreSendCheck() {
+  const problems = preSendProblems();
+  if (!problems.length) return null;
+  return (
+    <div
+      style={{
+        marginTop: 10,
+        padding: "10px 14px",
+        borderRadius: 10,
+        border: "1px solid oklch(0.62 0.2 25 / 0.45)",
+        background: "rgba(255,80,80,0.05)",
+        fontSize: 12.5,
+        color: "var(--text-2)",
+        lineHeight: 1.55,
+      }}
+    >
+      <div style={{ fontWeight: 700, color: "oklch(0.62 0.2 25)", marginBottom: 4 }}>Before you send</div>
+      {problems.map((p) => (
+        <div key={p}>· {p}</div>
+      ))}
     </div>
   );
 }

@@ -95,9 +95,11 @@ export const FIRST_YEAR_VALUE_CAD = SETUP_FEE_CAD + MONTHLY_RETAINER_CAD * 12;
 // Both are external — the agreement lives with the e-sign provider, the payment
 // with Stripe — so this app stores no contract and touches no card.
 //
-// Undefined until configured. The offer page renders an unset link as a LOUD
-// PLACEHOLDER naming the variable to set, never as a blank or dead button: a
-// button a client can click that goes nowhere costs a signature.
+// Undefined until configured, and the offer page FAILS CLOSED on an unset one:
+// the button is simply not there — never a dead button, and never a placeholder
+// naming the variable, because the only person who would read it is the client.
+// The operator sees what is missing in the pre-send check (preSendProblems in
+// src/lib/share-link.ts) on the Library row and the Zoom runner.
 export const AGREEMENT_URL = process.env.NEXT_PUBLIC_AGREEMENT_URL?.trim() || undefined;
 export const PAYMENT_URL = process.env.NEXT_PUBLIC_PAYMENT_URL?.trim() || undefined;
 
