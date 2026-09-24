@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { updateBusinessSchema } from "@/lib/validations";
 import { observedFactsFor } from "@/lib/observed-facts";
+import { AGREEMENT_URL_INVALID, parseAgreementUrl } from "@/lib/share-link";
 
 export const dynamic = "force-dynamic";
 
@@ -77,10 +78,22 @@ export async function PATCH(
       );
     }
 
+    // The client's own agreement link, saved on its own from the intake screen
+    // the moment it is pasted — the same gate as the intake route, before
+    // anything is written: https:// only, trimmed; blank → NULL, never "". It
+    // is not in updateBusinessSchema, so the raw value can never ride along in
+    // parsed.data; an absent key leaves the stored link alone.
+    const agreement = body?.agreementUrl !== undefined ? parseAgreementUrl(body.agreementUrl) : null;
+    if (agreement && !agreement.ok) {
+      return NextResponse.json({ error: AGREEMENT_URL_INVALID }, { status: 400 });
+    }
+
     // A manual status move (board drag / record control) counts as a touch.
-    const data = parsed.data.status
-      ? { ...parsed.data, lastActivityAt: new Date() }
-      : parsed.data;
+    const data = {
+      ...parsed.data,
+      ...(parsed.data.status ? { lastActivityAt: new Date() } : {}),
+      ...(agreement ? { agreementUrl: agreement.url } : {}),
+    };
 
     const business = await prisma.business.updateMany({
       where: { id: params.id, userId: session.user.id, deletedAt: null },

@@ -2,6 +2,10 @@
 
 // Intake — one screen, four groups, fourteen inputs, one button.
 //
+// One exception to the one button: the agreement link saves by itself the moment
+// it is pasted. It is pasted in minutes before a Zoom, straight out of GHL, and
+// has nothing to do with the documents — so it must not cost a regenerate.
+//
 // This replaces a three-tab drawer with roughly thirty controls and two thousand
 // words of explanation. What it deliberately does NOT contain:
 //
@@ -15,11 +19,12 @@
 // confirms them; it is not where they are first typed. Saving writes back to the
 // same assessment, so a correction here is a correction to the money.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Check, Loader2, Sparkles } from "lucide-react";
 import { TopBar } from "@/components/dashboard/TopBar";
+import { parseAgreementUrl, resolveAgreementUrl } from "@/lib/share-link";
 import { QUESTIONS, SIZING } from "@/lib/workflow-catalogue";
 import {
   DECIDABLE_WORKFLOWS,
@@ -76,6 +81,8 @@ export default function IntakePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  /** The agreement link as loaded — leaving the field unchanged saves nothing. */
+  const loadedLink = useRef("");
 
   useEffect(() => {
     let alive = true;
@@ -84,7 +91,10 @@ export default function IntakePage() {
         const res = await fetch(`/api/intake/${businessId}`, { cache: "no-store" });
         if (!res.ok || !alive) return;
         const d = (await res.json()) as Loaded;
-        if (alive) setData(d);
+        if (alive) {
+          loadedLink.current = d.agreementUrl ?? "";
+          setData(d);
+        }
       } finally {
         if (alive) setLoading(false);
       }
@@ -92,8 +102,48 @@ export default function IntakePage() {
     return () => { alive = false; };
   }, [businessId]);
 
+  // ── The agreement link saves on its own ───────────────────────────────────
+  // Only that field, through the business PATCH (same https-only gate as the
+  // intake route). A paste saves at once; typing saves when the field is left.
+  // Saves run ONE AT A TIME, in edit order, so a slow older save can never land
+  // after a newer one and leave the wrong contract behind the client's button.
+  // A link that is not a full https:// address is caught here and never sent;
+  // the server checks again anyway.
+  const [linkState, setLinkState] = useState<"idle" | "editing" | "saving" | "saved" | "invalid" | "failed">("idle");
+  const linkSeq = useRef(0);
+  const linkQueue = useRef<Promise<void>>(Promise.resolve());
+  const linkSent = useRef<string | null>(null);
+  const saveLink = useCallback(
+    (value: string) => {
+      const seq = ++linkSeq.current; // every edit, valid or not, makes older replies stale
+      linkSent.current = value;
+      if (!parseAgreementUrl(value).ok) {
+        setLinkState("invalid");
+        return;
+      }
+      setLinkState("saving");
+      linkQueue.current = linkQueue.current.then(async () => {
+        if (seq !== linkSeq.current) return; // a newer edit supersedes this one
+        try {
+          const res = await fetch(`/api/businesses/${businessId}`, {
+            method: "PATCH",
+            keepalive: true,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ agreementUrl: value }),
+          });
+          if (seq === linkSeq.current) setLinkState(res.ok ? "saved" : "failed");
+        } catch {
+          if (seq === linkSeq.current) setLinkState("failed");
+        }
+      });
+    },
+    [businessId]
+  );
+
   const save = useCallback(async (): Promise<boolean> => {
     if (!data) return false;
+    // A link save still in flight must land before this write, not after it.
+    await linkQueue.current;
     setSaving(true);
     try {
       const res = await fetch(`/api/intake/${businessId}`, {
@@ -273,15 +323,50 @@ export default function IntakePage() {
         </Group>
 
         {/* ── 4 · the agreement — 1 input ──────────────────────────────────── */}
-        <Group title="The agreement" hint="Leave blank to use the default agreement.">
+        <Group title="The agreement" hint="Paste the link and it saves by itself. Leave blank to use the default agreement.">
           <label>
             <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>Agreement link for this client</span>
             <input
               type="url" placeholder="https://" style={inputStyle}
               value={data.agreementUrl ?? ""}
-              onChange={(e) => set({ agreementUrl: e.target.value })}
+              onChange={(e) => {
+                const value = e.target.value;
+                set({ agreementUrl: value });
+                const how = (e.nativeEvent as InputEvent).inputType;
+                if (how === "insertFromPaste" || how === "insertFromDrop") saveLink(value);
+                else setLinkState("editing");
+              }}
+              onBlur={(e) => {
+                const value = e.target.value;
+                if (value !== (linkSent.current ?? loadedLink.current)) saveLink(value);
+              }}
             />
           </label>
+          {linkState !== "idle" && (
+            <p style={{ fontSize: 12, margin: "6px 0 0", color: linkState === "invalid" || linkState === "failed" ? "var(--danger, #f87171)" : "var(--text-3)" }}>
+              {linkState === "editing" && "Saves when you click out of the box."}
+              {linkState === "saving" && "Saving…"}
+              {linkState === "saved" &&
+                ((data.agreementUrl ?? "").trim()
+                  ? "Saved. It's on the proposal now."
+                  : resolveAgreementUrl(null)
+                    ? "Cleared. The proposal uses the default agreement."
+                    : "Cleared. The proposal has no Sign button until you paste a link.")}
+              {linkState === "invalid" && "Needs a full https:// link."}
+              {linkState === "failed" && (
+                <>
+                  Couldn&apos;t save the link.{" "}
+                  <button
+                    type="button"
+                    onClick={() => saveLink(data.agreementUrl ?? "")}
+                    style={{ background: "none", border: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}
+                  >
+                    Try again
+                  </button>
+                </>
+              )}
+            </p>
+          )}
         </Group>
 
         {/* ── the one button ───────────────────────────────────────────────── */}

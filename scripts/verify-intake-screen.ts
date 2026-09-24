@@ -228,6 +228,60 @@ check(
     /agreementUrl: true/.test(route) && /agreementUrl: business\.agreementUrl/.test(route));
 }
 
+// ── H · The agreement link saves on its own, without a regenerate ──────────
+// It is pasted in minutes before a Zoom, straight out of GHL. Routing it through
+// "Save & generate" made a link paste cost a full document rebuild.
+{
+  const strip = (x: string) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+  const page = strip(read("src/app/(dashboard)/library/[id]/intake/page.tsx"));
+  const saver = page.slice(page.indexOf("const saveLink = useCallback("), page.indexOf("const save = useCallback("));
+  const field = page.slice(page.indexOf('title="The agreement"'), page.indexOf("</Group>", page.indexOf('title="The agreement"')));
+  check("H1 the link saves itself — a PATCH of the business carrying only the link",
+    /fetch\(`\/api\/businesses\/\$\{businessId\}`/.test(saver) && /method: "PATCH"/.test(saver) &&
+      /body: JSON\.stringify\(\{ agreementUrl: value \}\)/.test(saver));
+  check("H2 …and never through generation or the full intake save",
+    saver.length > 0 && !/generate/i.test(saver) && !/\bsave\(\)/.test(saver) && !/api\/intake/.test(saver));
+  check("H3 a link that is not https stops before anything is queued — nothing is sent",
+    /if \(!parseAgreementUrl\(value\)\.ok\) \{\s*setLinkState\("invalid"\);\s*return;\s*\}/.test(saver) &&
+      saver.indexOf("parseAgreementUrl(value)") < saver.indexOf("fetch("));
+  // Nothing may call saveLink except the operator touching the field: no effect,
+  // so opening the page for a client writes nothing.
+  check("H4 loading the page writes nothing — only the field's own handlers and the retry save",
+    // no effect anywhere in the component calls it: every useEffect body is saveLink-free
+    page.split("useEffect(").slice(1).every((e) => !/saveLink/.test(e.slice(0, e.indexOf("}, [")))) &&
+      (page.match(/saveLink\(/g) ?? []).length === 3 &&
+      /onBlur=\{/.test(field) && /Try again/.test(field));
+  check("H5 the link's hooks sit above the page's early returns",
+    page.indexOf("const saveLink = useCallback(") > -1 && page.indexOf("const saveLink = useCallback(") < page.indexOf("if (loading) {"));
+  // One at a time, in edit order: a slow older save must not land after a newer one.
+  check("H10 saves are chained, never sent side by side",
+    /linkQueue\.current = linkQueue\.current\.then\(async \(\) => \{/.test(saver));
+  check("H11 every edit — valid or not — makes older saves and replies stale",
+    saver.indexOf("++linkSeq.current") > -1 && saver.indexOf("++linkSeq.current") < saver.indexOf("parseAgreementUrl(value)") &&
+      /if \(seq !== linkSeq\.current\) return;/.test(saver) &&
+      (saver.match(/if \(seq === linkSeq\.current\) setLinkState/g) ?? []).length === 2);
+  check("H12 a failed save says so",
+    /setLinkState\(res\.ok \? "saved" : "failed"\)/.test(saver));
+  check("H13 a paste saves at once; typing waits for the field to be left",
+    /inputType;\s*if \(how === "insertFromPaste" \|\| how === "insertFromDrop"\) saveLink\(value\);/.test(field) &&
+      /onBlur=\{\(e\) => \{[^}]*saveLink\(value\)/.test(field));
+  check("H14 a save survives the tab closing",
+    /keepalive: true/.test(saver));
+  check("H15 Save & generate waits for a link save in flight before its own write",
+    /await linkQueue\.current;/.test(page.slice(page.indexOf("const save = useCallback("), page.indexOf("method: \"PUT\""))));
+
+  const patch = strip(read("src/app/api/businesses/[id]/route.ts"));
+  check("H6 the business PATCH validates through parseAgreementUrl and refuses with a 400",
+    /body\?\.agreementUrl !== undefined \? parseAgreementUrl\(body\.agreementUrl\)/.test(patch) &&
+      /\{ error: AGREEMENT_URL_INVALID \}, \{ status: 400 \}/.test(patch));
+  check("H7 …before anything is written",
+    patch.indexOf("AGREEMENT_URL_INVALID }") > -1 && patch.indexOf("AGREEMENT_URL_INVALID }") < patch.indexOf("updateMany("));
+  check("H8 …stores the parsed value (blank → null), and only when the key was sent",
+    /\.\.\.\(agreement \? \{ agreementUrl: agreement\.url \} : \{\}\)/.test(patch) && !/agreementUrl: body/.test(patch));
+  check("H9 the raw value cannot ride in through the schema",
+    !/agreementUrl/.test(read("src/lib/validations.ts")));
+}
+
 // ── Report ──────────────────────────────────────────────────────────────────
 if (failures.length > 0) {
   console.error(`\n✗ verify-intake-screen: ${failures.length} FAILED, ${pass} passed\n`);
