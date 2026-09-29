@@ -38,6 +38,7 @@ import { LocalWindow } from "@/components/ui/local-window";
 // the client bundle (see ObservedFactsRow.tsx).
 import type { ObservedFacts } from "@/lib/observed-facts";
 import type { CityCallWindow } from "@/lib/call-timing";
+import type { ReviewBand } from "@/lib/crm";
 
 // Row shape returned by GET /api/call-queue (dates are ISO strings).
 interface QueueLead {
@@ -64,6 +65,7 @@ interface QueueLead {
   enrichment: {
     rating: number | null;
     reviewCount: number | null;
+    reviewBand: ReviewBand | null;
     mapsUrl: string | null;
     painPoint: string | null;
     outreachAngle: string | null;
@@ -1091,6 +1093,12 @@ function QueueDetailModal({
                 <>
                   <span style={{ color: "var(--text-4)" }}>·</span>
                   <span>{e.reviewCount} reviews</span>
+                </>
+              )}
+              {e.reviewBand && (
+                <>
+                  <span style={{ color: "var(--text-4)" }}>·</span>
+                  <span className="lg-mono tnum">{e.reviewBand}</span>
                 </>
               )}
             </div>

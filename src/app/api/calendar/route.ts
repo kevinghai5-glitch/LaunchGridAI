@@ -13,6 +13,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isInQueue } from "@/lib/call-queue";
+import { isCallableProspect } from "@/lib/crm";
 // The audit peek this route used to compute off the latest COLD_AUDIT row was
 // replaced by the observed-facts row when the cold audit was deleted (owner
 // ruling, 2026-08-01). Computed HERE, server-side, off the snapshot columns the
@@ -94,12 +95,16 @@ export async function GET(req: Request) {
   // Per-day cold-call counts: untimed leads that are callable now feed the
   // all-day lane. Cold calls have no individual time slot, so they all attribute
   // to "today" (the only day they're actionable from the burn-down list).
+  // Under the review floor (crm.ts MIN_REVIEWS) is not a call, the same rule as
+  // selectQueueLeads, so this count matches today's queue.
   const callable = await prisma.business.findMany({
     where: { userId: session.user.id, deletedAt: null },
-    select: { status: true, nextActionAt: true, followUpUntil: true },
+    select: { status: true, nextActionAt: true, followUpUntil: true, reviewCount: true },
   });
-  const coldCount = callable.filter((b) =>
-    isInQueue({ status: b.status, nextActionAt: b.nextActionAt, followUpUntil: b.followUpUntil }, now)
+  const coldCount = callable.filter(
+    (b) =>
+      isCallableProspect(b.reviewCount) &&
+      isInQueue({ status: b.status, nextActionAt: b.nextActionAt, followUpUntil: b.followUpUntil }, now)
   ).length;
 
   const coldCalls: Record<string, number> = {};

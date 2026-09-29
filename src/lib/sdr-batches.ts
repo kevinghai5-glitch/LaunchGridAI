@@ -26,7 +26,7 @@
 
 import { z } from "zod";
 import { REGIONS, REGION_LABEL, regionOfMetro, METRO_SIZE, type Region } from "@/lib/call-timing";
-import { opportunityScore } from "@/lib/crm";
+import { compareProspects, isCallableProspect } from "@/lib/crm";
 import { normalizePhone } from "@/lib/call-queue-csv";
 
 // ---------------------------------------------------------------------------
@@ -113,6 +113,11 @@ const ALL_REGIONS: Region[] = [...REGIONS];
  *  14k at 300 a week and 23k at 450 a week are both ~48 weeks. Water at 750 is
  *  ~34 weeks. 3,750 a week across five people; 115k combined is ~31 weeks.
  *
+ *  NOTE: those counts are every place the sweep found, BEFORE the review floor
+ *  (crm.ts MIN_REVIEWS). pickForAssignment skips anything under it, so every
+ *  runway figure above is now an upper bound; the share under the floor was
+ *  not measured.
+ *
  *  Names are placeholders — the operator types the real ones in. */
 export const DEFAULT_SDR_ASSIGNMENTS: SdrAssignment[] = [
   { sdr: "SDR 1", niche: "Roofing", regions: ["east"], size: DEFAULT_SDR_BATCH_SIZE },
@@ -176,7 +181,6 @@ export interface PoolPick {
   id: string;
   metro: string;
   phone: string;
-  website: string | null;
   rating: number | null;
   reviewCount: number | null;
   name: string;
@@ -189,10 +193,12 @@ export interface PoolPick {
  *
  *   1. only its regions — a metro outside the line's regions is not offered
  *   2. only rows with a dialable phone (normalizePhone), since a row the CSV
- *      builder would skip must not be claimed
- *   3. ordered EAST → WEST, then biggest market first, then by need (the same
- *      opportunityScore the daily generator ranks by), then by name so ties
- *      cannot reorder between runs
+ *      builder would skip must not be claimed, and only rows at or over the
+ *      review floor (isCallableProspect) — a setter file is a call list too
+ *   3. ordered EAST → WEST, then biggest market first, then established
+ *      businesses first (compareProspects: most reviews, then rating — the
+ *      same order the daily generator ranks by), then by name so ties cannot
+ *      reorder between runs
  *   4. capped at the line's weekly size
  *
  * East first because a setter works a file top to bottom starting in the
@@ -206,19 +212,24 @@ export function pickForAssignment<T extends PoolPick>(pool: readonly T[], a: Sdr
     .map((row) => ({ row, region: regionOfMetro(row.metro) }))
     .filter(
       (x): x is { row: T; region: Region } =>
-        x.region !== null && want.has(x.region) && normalizePhone(x.row.phone) !== null
+        x.region !== null &&
+        want.has(x.region) &&
+        normalizePhone(x.row.phone) !== null &&
+        isCallableProspect(x.row.reviewCount)
     )
     .map(({ row, region }) => ({
       row,
       region: regionOrder(region),
       band: METRO_SIZE[row.metro] ?? 3,
-      score: opportunityScore(row.rating ?? 0, row.reviewCount ?? 0, Boolean(row.website)),
     }));
   keyed.sort(
     (x, y) =>
       x.region - y.region ||
       x.band - y.band ||
-      y.score - x.score ||
+      compareProspects(
+        { reviews: x.row.reviewCount, rating: x.row.rating },
+        { reviews: y.row.reviewCount, rating: y.row.rating }
+      ) ||
       x.row.name.localeCompare(y.row.name) ||
       x.row.id.localeCompare(y.row.id)
   );

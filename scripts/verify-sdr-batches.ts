@@ -7,9 +7,9 @@
 //   A  regions partition the rotation — every metro in exactly one, none lost
 //   B  the roster schema accepts the spec'd split and rejects every bad shape
 //   C  the filename is the one he asked for, byte for byte
-//   D  the pick is deterministic, region-bound, dialable-only, ordered
-//      east → west → biggest market → need, and two lines that split a niche
-//      by region never touch the same row
+//   D  the pick is deterministic, region-bound, dialable-only, never under the
+//      review floor, ordered east → west → biggest market → most reviews, and
+//      two lines that split a niche by region never touch the same row
 //   E  the routes carry the guards (source scans, the same way verify-dial-
 //      status pins the generator) and the resurface predicate refuses an
 //      assigned business
@@ -168,8 +168,9 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
 // ── D · The pick ─────────────────────────────────────────────────────────────
 {
   // A synthetic pool: two metros per region across bands, five businesses each,
-  // one of which has no dialable phone. Ratings/reviews/website vary so the
-  // need-score ordering is exercised.
+  // one of which has no dialable phone and one of which (k=2, 0 reviews) is
+  // under the review floor. Ratings/reviews/website vary so the floor and the
+  // most-reviews ordering are exercised — and website must not matter.
   const metros: string[] = [
     "New York, NY", "Halifax, NS", // east: band 1, band 3
     "Chicago, IL", "Fargo, ND", // central
@@ -177,7 +178,7 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
     "Los Angeles, CA", "Spokane, WA", // pacific
   ];
   for (const m of metros) check(`D0 fixture metro ${m} is in the rotation`, regionOfMetro(m) !== null);
-  type Row = PoolPick & { assignedTo: null };
+  type Row = PoolPick & { assignedTo: null; website: string | null };
   const pool: Row[] = [];
   let n = 0;
   for (const metro of metros) {
@@ -196,12 +197,17 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
     }
   }
   const dialable = pool.filter((r) => !r.phone.startsWith("555-01"));
+  // What a line may take: dialable AND at or over the review floor (crm.ts).
+  const eligible = dialable.filter((r) => (r.reviewCount ?? 0) >= 5);
+  check("D0b the fixture has rows under the floor to exclude", eligible.length < dialable.length);
   const line = (patch: Partial<SdrAssignment>): SdrAssignment => ({ sdr: "T", niche: "Roofing", regions: ["east"], size: 750, ...patch });
 
   const eastPick = pickForAssignment(pool, line({ regions: ["east"] }));
   check("D1 only the line's regions", eastPick.every((r) => regionOfMetro(r.metro) === "east"));
-  eq("D1b and all of them that are dialable", eastPick.length, dialable.filter((r) => regionOfMetro(r.metro) === "east").length);
+  eq("D1b and all of them that are dialable and over the review floor", eastPick.length, eligible.filter((r) => regionOfMetro(r.metro) === "east").length);
   check("D2 no undialable phone is ever picked", pickForAssignment(pool, line({ regions: [...REGIONS] })).every((r) => !r.phone.startsWith("555-01")));
+  check("D2b no row under 5 reviews is ever picked", pickForAssignment(pool, line({ regions: [...REGIONS] })).every((r) => (r.reviewCount ?? 0) >= 5));
+  check("D2c a missing website does not disqualify", eastPick.some((r) => r.website === null));
 
   const allPick = pickForAssignment(pool, line({ regions: [...REGIONS] }));
   const regionIdx = (r: PoolPick) => REGIONS.indexOf(regionOfMetro(r.metro)!);
@@ -215,13 +221,13 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
   check("D3b inside a region, biggest market first", bandOrdered);
   eq("D3c the file opens in New York", allPick[0].metro, "New York, NY");
   eq("D3d and closes in the Pacific", regionOfMetro(allPick[allPick.length - 1].metro), "pacific");
-  // Need-score inside one metro: no website + few reviews (k=1: 3.8★, 12 reviews,
-  // no site) outranks the 4.9★/300-review business with a site (k=0).
+  // Inside one metro, established businesses first: 300 reviews (k=0), then 60
+  // (k=3), then 12 (k=1). The 0-review business (k=2) is not in the file at all.
   const ny = allPick.filter((r) => r.metro === "New York, NY").map((r) => r.name);
-  check("D3e inside a metro the neediest business comes first", ny.indexOf("New York Biz 1") < ny.indexOf("New York Biz 0"), ny.join(" | "));
+  eq("D3e inside a metro the most-reviewed business comes first", ny, ["New York Biz 0", "New York Biz 3", "New York Biz 1"]);
 
   eq("D4 the weekly size caps the pick", pickForAssignment(pool, line({ regions: [...REGIONS], size: 7 })).length, 7);
-  eq("D4b a size larger than the pool returns the pool", pickForAssignment(pool, line({ regions: [...REGIONS], size: 9999 })).length, dialable.length);
+  eq("D4b a size larger than the pool returns every eligible row", pickForAssignment(pool, line({ regions: [...REGIONS], size: 9999 })).length, eligible.length);
 
   const shuffled = [...pool].sort(() => (Math.random() < 0.5 ? -1 : 1));
   eq("D5 deterministic: a shuffled pool picks the same rows in the same order",
@@ -233,7 +239,7 @@ const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
   const west = pickForAssignment(pool, line({ sdr: "SDR 2", regions: ["central", "mountain", "pacific"] }));
   const eastIds = new Set(east.map((r) => r.id));
   check("D6 east and west lines never share a row", west.every((r) => !eastIds.has(r.id)));
-  eq("D6b and together they take every dialable row", east.length + west.length, dialable.length);
+  eq("D6b and together they take every eligible row", east.length + west.length, eligible.length);
 
   eq("D7 an empty pool picks nothing", pickForAssignment([], line({})).length, 0);
 }

@@ -1,7 +1,7 @@
 // CRM configuration — the single source of truth for the full lead lifecycle
 // (cold → closed), niche prospecting recommendations, the North-American metro
-// rotation the daily generator searches, and the opportunity-scoring used to
-// rank prospects. Mirrors the project convention: String DB columns + TS unions
+// rotation the daily generator searches, and the review floor + ordering used
+// to rank prospects. Mirrors the project convention: String DB columns + TS unions
 // + a constants module (see src/lib/stages.ts and src/lib/call-queue.ts).
 //
 // The lead's lifecycle is driven by a SINGLE field — Business.status (the
@@ -104,35 +104,52 @@ export function stageForStatus(status: string): CrmStageId {
 }
 
 // ---------------------------------------------------------------------------
-// Opportunity scoring — ranks prospects by how much they NEED the service.
-// Weaker online presence = more measurable upside = higher score. Identical
-// weighting to the legacy Opportunities cards so scores stay consistent.
+// Prospect ranking — established businesses are called first.
+//
+// ONE floor: a business needs at least MIN_REVIEWS Google reviews to be a cold-
+// call prospect at all (0 or a missing count included). NOTHING ELSE
+// disqualifies — not rating, not a missing website, not size. Everyone over the
+// floor is ranked most reviews first, then higher rating. This replaced a score
+// that ranked by how WEAK a business looked, which floated the smallest
+// operators to the top of every list.
 // ---------------------------------------------------------------------------
 
-export function opportunityScore(
-  rating: number,
-  reviews: number,
-  hasWebsite: boolean
+export const MIN_REVIEWS = 5;
+
+/** Size band a lead is tagged with, so results can be compared by size later. */
+export type ReviewBand = "5-24" | "25-74" | "75+";
+
+/** True iff the review count is a real number at or over the floor. */
+export function isCallableProspect(reviews: number | null | undefined): boolean {
+  return typeof reviews === "number" && Number.isFinite(reviews) && reviews >= MIN_REVIEWS;
+}
+
+/** The lead's band, or null below the floor / when the count is missing. */
+export function reviewBand(reviews: number | null | undefined): ReviewBand | null {
+  if (!isCallableProspect(reviews)) return null;
+  const n = reviews as number;
+  return n >= 75 ? "75+" : n >= 25 ? "25-74" : "5-24";
+}
+
+const orZero = (n: number | null | undefined): number =>
+  typeof n === "number" && Number.isFinite(n) ? n : 0;
+
+/** Most reviews first, then higher rating. Missing values count as 0. Returns 0
+ *  on a full tie, so callers add their own deterministic tiebreak. */
+export function compareProspects(
+  a: { reviews: number | null | undefined; rating: number | null | undefined },
+  b: { reviews: number | null | undefined; rating: number | null | undefined }
 ): number {
-  let score = 55;
-  if (!hasWebsite) score += 25;
-  if (rating > 0 && rating < 4.2) score += 15;
-  else if (rating === 0) score += 8; // unknown reputation = unmanaged
-  if (reviews === 0) score += 12;
-  else if (reviews < 25) score += 15;
-  else if (reviews < 75) score += 7;
-  return Math.min(98, score);
+  return orZero(b.reviews) - orZero(a.reviews) || orZero(b.rating) - orZero(a.rating);
 }
 
 // Observable funnel gaps — derived only from real Places signals, never invented.
-export function gapsFor(rating: number, reviews: number, hasWebsite: boolean): string[] {
+// Review volume is deliberately NOT a gap: the review band is the size signal,
+// and an empty list is a valid answer (render nothing for it).
+export function gapsFor(rating: number, hasWebsite: boolean): string[] {
   const gaps: string[] = [];
   if (!hasWebsite) gaps.push("No website detected");
   if (rating > 0 && rating < 4.2) gaps.push(`${rating.toFixed(1)}★ reputation gap`);
-  if (reviews === 0) gaps.push("No reviews yet");
-  else if (reviews < 25) gaps.push("Thin review volume");
-  else if (reviews < 75) gaps.push("Modest review volume");
-  if (gaps.length === 0) gaps.push("Strong presence · upsell candidate");
   return gaps;
 }
 
@@ -287,7 +304,9 @@ export const DAILY_BATCH_SIZE = 30;
 // during a tight calling window only ~8 of the 20 metros are open — so ~480 raw
 // results is the real ceiling at the worst hour, and that erodes further as the
 // dedup set grows. 150 stays inside that even on a bad afternoon; asking for
-// more would quietly return short rather than fail, which is worse.
+// more would quietly return short rather than fail, which is worse. NOTE: the
+// review floor (MIN_REVIEWS) now also drops raw results, so that ~480 is an
+// upper bound on callable ones; the share it drops has not been measured.
 export const MIN_BATCH_SIZE = 1;
 export const MAX_BATCH_SIZE = 150;
 

@@ -32,7 +32,8 @@ import { LocalWindow } from "@/components/ui/local-window";
 import { cityFromAddress } from "@/lib/utils";
 import { callWindowForCity } from "@/lib/call-timing";
 import {
-  opportunityScore,
+  compareProspects,
+  reviewBand,
   gapsFor,
   NICHE_RECOMMENDATIONS,
   NICHE_VISIBLE_COUNT,
@@ -126,7 +127,7 @@ export default function BusinessesPage() {
   const [view, setView] = useState<"results" | "saved">("results");
   const [searching, setSearching] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(true);
-  const [sort, setSort] = useState<"score" | "rating">("score");
+  const [sort, setSort] = useState<"reviews" | "rating">("reviews");
   const [detail, setDetail] = useState<BusinessResult | null>(null);
 
   // Only the Saved-businesses list loads on mount. The daily prospect list does
@@ -443,17 +444,14 @@ export default function BusinessesPage() {
 
   const sortedCards = [...cards].sort((a, b) => {
     if (sort === "rating") return b.rating - a.rating;
-    return (
-      opportunityScore(b.rating, b.reviews, b.hasWebsite) -
-      opportunityScore(a.rating, a.reviews, a.hasWebsite)
-    );
+    return compareProspects(a, b);
   });
 
   const sortedSaved = [...convertedSaved].sort((a, b) => {
     if (sort === "rating") return (b.rating ?? 0) - (a.rating ?? 0);
-    return (
-      opportunityScore(b.rating ?? 0, b.reviewCount ?? 0, Boolean(b.website)) -
-      opportunityScore(a.rating ?? 0, a.reviewCount ?? 0, Boolean(a.website))
+    return compareProspects(
+      { reviews: a.reviewCount, rating: a.rating },
+      { reviews: b.reviewCount, rating: b.rating }
     );
   });
 
@@ -582,8 +580,8 @@ export default function BusinessesPage() {
               </Tab>
               <span style={{ flex: 1 }} />
               <span style={{ fontSize: 12, color: "var(--text-3)", marginRight: 6 }}>Sort</span>
-              <SortBtn active={sort === "score"} onClick={() => setSort("score")}>
-                Score
+              <SortBtn active={sort === "reviews"} onClick={() => setSort("reviews")}>
+                Reviews
               </SortBtn>
               <SortBtn active={sort === "rating"} onClick={() => setSort("rating")}>
                 Rating
@@ -1196,7 +1194,7 @@ function DailyView({
                   <ThCell>Location</ThCell>
                   <ThCell style={{ textAlign: "right", width: 90 }}>Rating</ThCell>
                   <ThCell style={{ textAlign: "right", width: 80 }}>Reviews</ThCell>
-                  <ThCell style={{ textAlign: "right", width: 64 }}>Score</ThCell>
+                  <ThCell style={{ textAlign: "right", width: 64 }}>Band</ThCell>
                   <ThCell style={{ width: 150 }} />
                 </tr>
               </thead>
@@ -1327,7 +1325,7 @@ function SuggestionRow({
   onDecline: () => void;
   disabled: boolean;
 }) {
-  const score = opportunityScore(s.rating ?? 0, s.reviewCount ?? 0, Boolean(s.website));
+  const band = reviewBand(s.reviewCount);
   return (
     <tr
       style={{
@@ -1413,9 +1411,9 @@ function SuggestionRow({
       <TdCell style={{ textAlign: "right" }}>
         <span
           className="lg-mono tnum"
-          style={{ fontWeight: 600, color: score >= 90 ? "var(--text)" : "var(--text-2)" }}
+          style={{ fontWeight: 600, whiteSpace: "nowrap", color: band ? "var(--text-2)" : "var(--text-4)" }}
         >
-          {score}
+          {band ?? "under 5"}
         </span>
       </TdCell>
       <TdCell>
@@ -1498,8 +1496,8 @@ function SuggestionDetailModal({
   onDecline: () => void;
   disabled: boolean;
 }) {
-  const score = opportunityScore(s.rating ?? 0, s.reviewCount ?? 0, Boolean(s.website));
-  const gaps = gapsFor(s.rating ?? 0, s.reviewCount ?? 0, Boolean(s.website));
+  const band = reviewBand(s.reviewCount);
+  const gaps = gapsFor(s.rating ?? 0, Boolean(s.website));
 
   // Owner/decision-maker resolves on open (not at generation, which stays fast).
   // One free site read for the single business being viewed; cached to the row so
@@ -1644,12 +1642,12 @@ function SuggestionDetailModal({
               </>
             )}
             <span style={{ color: "var(--text-4)" }}>·</span>
-            <span style={{ color: "var(--text-3)" }}>Score</span>
+            <span style={{ color: "var(--text-3)" }}>Band</span>
             <span
               className="lg-mono tnum"
-              style={{ fontWeight: 600, color: score >= 90 ? "var(--text)" : "var(--text-2)" }}
+              style={{ fontWeight: 600, color: band ? "var(--text-2)" : "var(--text-4)" }}
             >
-              {score}
+              {band ?? "under 5"}
             </span>
           </div>
 
@@ -1725,26 +1723,28 @@ function SuggestionDetailModal({
             </p>
           )}
 
-          <div style={{ marginTop: 16 }}>
-            <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>Likely funnel gaps</div>
-            <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
-              {gaps.map((g) => (
-                <span
-                  key={g}
-                  style={{
-                    fontSize: 12,
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    background: "rgba(255,255,255,0.04)",
-                    border: "1px solid var(--line)",
-                    color: "var(--text-2)",
-                  }}
-                >
-                  {g}
-                </span>
-              ))}
+          {gaps.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>Likely funnel gaps</div>
+              <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
+                {gaps.map((g) => (
+                  <span
+                    key={g}
+                    style={{
+                      fontSize: 12,
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px solid var(--line)",
+                      color: "var(--text-2)",
+                    }}
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div
             className="flex items-center"
@@ -2129,8 +2129,8 @@ function OpportunityCard({
   onOpen?: () => void;
   onDelete?: () => void;
 }) {
-  const score = opportunityScore(rating, reviews, hasWebsite);
-  const gaps = gapsFor(rating, reviews, hasWebsite);
+  const band = reviewBand(reviews);
+  const gaps = gapsFor(rating, hasWebsite);
   const [busy, setBusy] = useState(false);
 
   const handleGenerate = async () => {
@@ -2197,7 +2197,7 @@ function OpportunityCard({
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 2 }}>Score</div>
+          <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 2 }}>Band</div>
           <div
             className="lg-display tnum"
             style={{
@@ -2205,18 +2205,21 @@ function OpportunityCard({
               fontWeight: 500,
               letterSpacing: "-0.025em",
               lineHeight: 1,
-              color: score >= 90 ? "var(--text)" : "var(--text-2)",
+              whiteSpace: "nowrap",
+              color: band ? "var(--text-2)" : "var(--text-4)",
             }}
           >
-            {score}
+            {band ?? "under 5"}
           </div>
         </div>
       </div>
 
-      <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.6, marginBottom: 12 }}>
-        <span style={{ color: "var(--text-3)" }}>Gaps · </span>
-        {gaps.join(" · ")}
-      </div>
+      {gaps.length > 0 && (
+        <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.6, marginBottom: 12 }}>
+          <span style={{ color: "var(--text-3)" }}>Gaps · </span>
+          {gaps.join(" · ")}
+        </div>
+      )}
 
       <div
         className="flex items-center justify-end"
@@ -2278,8 +2281,8 @@ function BusinessDetailModal({
   onSave: () => Promise<void>;
   onGenerate: () => Promise<void>;
 }) {
-  const score = opportunityScore(result.rating, result.userRatingsTotal, Boolean(result.website));
-  const gaps = gapsFor(result.rating, result.userRatingsTotal, Boolean(result.website));
+  const band = reviewBand(result.userRatingsTotal);
+  const gaps = gapsFor(result.rating, Boolean(result.website));
   const [savingBusy, setSavingBusy] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
 
@@ -2403,13 +2406,13 @@ function BusinessDetailModal({
           <div className="flex" style={{ gap: 12, marginTop: 18 }}>
             <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: 10 }}>
               <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 3 }}>
-                Opportunity score
+                Review band
               </div>
               <div
                 className="lg-display tnum"
-                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: "var(--text)" }}
+                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: band ? "var(--text)" : "var(--text-4)" }}
               >
-                {score}
+                {band ?? "under 5"}
               </div>
             </div>
           </div>
@@ -2445,28 +2448,30 @@ function BusinessDetailModal({
             </p>
           )}
 
-          <div style={{ marginTop: 16 }}>
-            <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
-              Likely funnel gaps
+          {gaps.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
+                Likely funnel gaps
+              </div>
+              <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
+                {gaps.map((g) => (
+                  <span
+                    key={g}
+                    style={{
+                      fontSize: 12,
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px solid var(--line)",
+                      color: "var(--text-2)",
+                    }}
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
-              {gaps.map((g) => (
-                <span
-                  key={g}
-                  style={{
-                    fontSize: 12,
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    background: "rgba(255,255,255,0.04)",
-                    border: "1px solid var(--line)",
-                    color: "var(--text-2)",
-                  }}
-                >
-                  {g}
-                </span>
-              ))}
-            </div>
-          </div>
+          )}
 
           <div
             className="flex items-center"

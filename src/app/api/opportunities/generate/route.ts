@@ -2,8 +2,9 @@
 //
 // POST { niche, count? } — sources a fresh batch of REAL prospects in that niche
 // from Google Places (rotated across NA metros), dedups against everything this
-// operator has already seen or recently declined, scores by need, writes a call
-// angle for each, and persists them as SUGGESTED leads awaiting approve/decline.
+// operator has already seen or recently declined, drops anything under the
+// review floor (crm.ts MIN_REVIEWS), ranks the rest most-reviews-first, writes a
+// call angle for each, and persists them as SUGGESTED leads awaiting approve/decline.
 //
 // count is operator-chosen (the box beside Filter/Shuffle) and clamped to
 // [MIN_BATCH_SIZE, MAX_BATCH_SIZE]. It is a TARGET, not a promise: the metro
@@ -108,6 +109,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       leads: [],
       requested,
+      excludedUnderMinReviews: batch.excludedUnderMinReviews,
       message: "No fresh prospects found for this niche right now. Try another niche.",
     });
   }
@@ -176,7 +178,11 @@ export async function POST(req: Request) {
       deletedAt: null,
       googlePlaceId: { in: createdPlaceIds },
     },
-    orderBy: { reviewCount: "asc" },
+    // Established businesses first — the same order gatherProspects ranked by.
+    orderBy: [
+      { reviewCount: { sort: "desc", nulls: "last" } },
+      { rating: { sort: "desc", nulls: "last" } },
+    ],
   });
 
   // outsideCallingHours = true only when it's off-hours across ALL metros (late
@@ -196,6 +202,7 @@ export async function POST(req: Request) {
     requested,
     sourced: prospects.length,
     metrosOpen: batch.metrosOpen,
+    excludedUnderMinReviews: batch.excludedUnderMinReviews,
     outsideCallingHours: !anyMetroCallableNow(NA_METROS, new Date()),
   });
 }

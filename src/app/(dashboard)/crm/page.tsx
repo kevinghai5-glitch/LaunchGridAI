@@ -24,7 +24,7 @@ import {
   CRM_STAGES,
   CRM_BOARD_STAGES,
   type CrmStageId,
-  opportunityScore,
+  reviewBand,
   gapsFor,
 } from "@/lib/crm";
 
@@ -517,8 +517,8 @@ function CrmLeadModal({
   onStageChange: (toStage: CrmStageId) => void;
   onGenerate: () => void;
 }) {
-  const score = opportunityScore(lead.rating ?? 0, lead.reviewCount ?? 0, Boolean(lead.website));
-  const gaps = gapsFor(lead.rating ?? 0, lead.reviewCount ?? 0, Boolean(lead.website));
+  const band = reviewBand(lead.reviewCount);
+  const gaps = gapsFor(lead.rating ?? 0, Boolean(lead.website));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -619,13 +619,13 @@ function CrmLeadModal({
           <div className="flex" style={{ gap: 12, marginTop: 18 }}>
             <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: 10 }}>
               <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 3 }}>
-                Opportunity score
+                Review band
               </div>
               <div
                 className="lg-display tnum"
-                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: "var(--text)" }}
+                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: band ? "var(--text)" : "var(--text-4)" }}
               >
-                {score}
+                {band ?? "under 5"}
               </div>
             </div>
             <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: 10 }}>
@@ -669,28 +669,30 @@ function CrmLeadModal({
             </div>
           )}
 
-          <div style={{ marginTop: 16 }}>
-            <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
-              Likely funnel gaps
+          {gaps.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
+                Likely funnel gaps
+              </div>
+              <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
+                {gaps.map((g) => (
+                  <span
+                    key={g}
+                    style={{
+                      fontSize: 12,
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      background: "var(--surface-2)",
+                      border: "1px solid var(--line)",
+                      color: "var(--text-2)",
+                    }}
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
-              {gaps.map((g) => (
-                <span
-                  key={g}
-                  style={{
-                    fontSize: 12,
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    background: "var(--surface-2)",
-                    border: "1px solid var(--line)",
-                    color: "var(--text-2)",
-                  }}
-                >
-                  {g}
-                </span>
-              ))}
-            </div>
-          </div>
+          )}
 
           <div style={{ marginTop: 18 }}>
             <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>

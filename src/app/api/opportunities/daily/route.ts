@@ -30,7 +30,12 @@ export async function GET(req: Request) {
   const leads = niche
     ? await prisma.business.findMany({
         where: { userId: session.user.id, status: "SUGGESTED", source: "DAILY", industry: niche, deletedAt: null },
-        orderBy: [{ reviewCount: "asc" }, { createdAt: "desc" }],
+        // Established businesses first: most reviews, then rating (crm.ts).
+        orderBy: [
+          { reviewCount: { sort: "desc", nulls: "last" } },
+          { rating: { sort: "desc", nulls: "last" } },
+          { createdAt: "desc" },
+        ],
       })
     : [];
 

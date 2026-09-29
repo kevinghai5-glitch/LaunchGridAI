@@ -27,6 +27,7 @@ import {
   type ExportLead,
 } from "@/lib/call-queue-csv";
 import { isGeneratable, recordDialStatusBulk } from "@/lib/dial-status";
+import { isCallableProspect } from "@/lib/crm";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,14 @@ export async function POST(req: Request) {
 
   const now = new Date();
   const query = parseQueueParams(new URL(req.url).searchParams, now);
-  const selected = await selectQueueLeads(session.user.id, query, now);
+  // The file is a dial list on every view: a past day's re-export is a second
+  // pass through the dialer (call-queue page). So the review floor (crm.ts
+  // MIN_REVIEWS) applies here even though the on-screen past view, which is
+  // history, still lists everyone who was called. Filtered rows are not written,
+  // so they are neither stamped dialed nor cleared.
+  const selected = (await selectQueueLeads(session.user.id, query, now)).filter((b) =>
+    isCallableProspect(b.reviewCount)
+  );
 
   // Which included businesses may be flipped to "dialed". Only fresh and
   // already-dialed qualify: a permanent status (booked / not_interested /

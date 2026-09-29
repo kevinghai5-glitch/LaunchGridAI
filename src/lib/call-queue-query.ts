@@ -7,7 +7,8 @@
 // he approved from. One function, two callers, no drift.
 
 import { prisma } from "@/lib/prisma";
-import { compareQueue, isInQueue, QUEUE_LIMIT } from "@/lib/call-queue";
+import { compareQueue, isInQueue, QUEUE_LIMIT, type QueueLeadCore } from "@/lib/call-queue";
+import { compareProspects, isCallableProspect } from "@/lib/crm";
 
 // Which slice of the queue to return:
 //   today    — due now (the callable list): default.
@@ -67,6 +68,34 @@ export function parseQueueParams(
   return { view, dayStart, dayEnd, dateKey: dayStart ? dateKeyOf(dayStart) : dateKeyOf(now) };
 }
 
+type TodayLead = QueueLeadCore & { id: string; reviewCount: number | null; rating: number | null };
+
+/**
+ * Today's order. Due and overdue callbacks and follow-ups first (compareQueue):
+ * a promised call outranks a bigger business. Then the cold calls, most reviews
+ * first (compareProspects), id last so the list and its CSV are stable.
+ *
+ * A QUEUED lead is a cold call with no promise behind it: its nextActionAt only
+ * records when it was approved or sent back to the queue. So it gets no due time
+ * here, and every cold call lands in compareQueue's "queued" bucket together.
+ * Membership (isInQueue) still reads the real dates, so a skip still defers.
+ */
+export function compareTodayLeads(a: TodayLead, b: TodayLead, now: Date): number {
+  return (
+    compareQueue(todayCore(a), todayCore(b), now) ||
+    compareProspects({ reviews: a.reviewCount, rating: a.rating }, { reviews: b.reviewCount, rating: b.rating }) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** A lead as today's list ranks AND colours it: a cold call (QUEUED) has no due
+ *  time, so it is never shown "overdue" just because it was approved yesterday. */
+export function todayCore(l: QueueLeadCore): QueueLeadCore {
+  return l.status === "QUEUED"
+    ? { status: l.status, nextActionAt: null, followUpUntil: null }
+    : { status: l.status, nextActionAt: l.nextActionAt, followUpUntil: l.followUpUntil };
+}
+
 /**
  * The operator's leads for this query, filtered/sorted/capped. Mirrors
  * /api/assets/library: the DB read is scoped to the user and the shaping is done
@@ -98,6 +127,9 @@ export async function selectQueueLeads(
     d.getTime() <= q.dayEnd.getTime();
 
   const filtered = businesses.filter((b) => {
+    // Under the review floor (crm.ts MIN_REVIEWS) is not a call at all — out of
+    // today and upcoming, and so out of the CSV. Past is history: unchanged.
+    if (q.view !== "past" && !isCallableProspect(b.reviewCount)) return false;
     const core = {
       status: b.status,
       nextActionAt: b.nextActionAt,
@@ -134,21 +166,7 @@ export async function selectQueueLeads(
             const db = (b.nextActionAt ?? b.followUpUntil)?.getTime() ?? Infinity;
             return da - db;
           })
-        : filtered.sort((a, b) =>
-            compareQueue(
-              {
-                status: a.status,
-                nextActionAt: a.nextActionAt,
-                followUpUntil: a.followUpUntil,
-              },
-              {
-                status: b.status,
-                nextActionAt: b.nextActionAt,
-                followUpUntil: b.followUpUntil,
-              },
-              now
-            )
-          );
+        : filtered.sort((a, b) => compareTodayLeads(a, b, now));
 
   return sorted.slice(0, QUEUE_LIMIT);
 }

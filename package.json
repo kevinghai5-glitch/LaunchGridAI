@@ -39,8 +39,9 @@
     "verify:owner-name": "tsx scripts/verify-owner-name.ts",
     "verify:theme": "tsx scripts/verify-theme.ts",
     "verify:sdr": "tsx scripts/verify-sdr-batches.ts",
+    "verify:ranking": "tsx scripts/verify-prospect-ranking.ts",
     "scan:baseline": "tsx scripts/scan-baseline.ts",
-    "verify:all": "npm run typecheck && npm run test && npm run verify:phase05 && npm run verify:phase06 && npm run verify:phase1 && npm run verify:phase2 && npm run verify:phase3 && npm run verify:phase4 && npm run verify:fabrication && npm run verify:facts && npm run verify:intake && npm run check:pack:sample && npm run verify:call-timing && npm run verify:export && npm run verify:dial-status && npm run verify:calculator && npm run verify:intake-screen && npm run verify:offer && npm run verify:build-plan && npm run verify:deliverable-ui && npm run verify:metros && npm run verify:screenshots && npm run verify:finding && npm run verify:owner-name && npm run verify:theme && npm run verify:sdr",
+    "verify:all": "npm run typecheck && npm run test && npm run verify:phase05 && npm run verify:phase06 && npm run verify:phase1 && npm run verify:phase2 && npm run verify:phase3 && npm run verify:phase4 && npm run verify:fabrication && npm run verify:facts && npm run verify:intake && npm run check:pack:sample && npm run verify:call-timing && npm run verify:export && npm run verify:dial-status && npm run verify:calculator && npm run verify:intake-screen && npm run verify:offer && npm run verify:build-plan && npm run verify:deliverable-ui && npm run verify:metros && npm run verify:screenshots && npm run verify:finding && npm run verify:owner-name && npm run verify:theme && npm run verify:sdr && npm run verify:ranking",
     "postinstall": "prisma generate"
   },
   "dependencies": {

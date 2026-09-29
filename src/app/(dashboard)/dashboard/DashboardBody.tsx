@@ -25,7 +25,7 @@ interface ActivityRow {
 }
 
 interface OpportunityRow {
-  score: number;
+  band: string;
   name: string;
   city: string;
   weakness: string;
@@ -268,14 +268,15 @@ export function DashboardBody({
                     border: "1px solid var(--line)",
                   }}
                 >
-                  <span className="lg-mono tnum" style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
-                    {o.score}
+                  <span className="lg-mono tnum" style={{ fontSize: 11, fontWeight: 600, color: "var(--text)" }}>
+                    {o.band}
                   </span>
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>{o.name}</div>
                   <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>
-                    {o.city} · {o.weakness}
+                    {o.city}
+                    {o.weakness ? ` · ${o.weakness}` : ""}
                   </div>
                 </div>
                 <ArrowUpRight size={13} strokeWidth={1.75} style={{ color: "var(--text-3)" }} />

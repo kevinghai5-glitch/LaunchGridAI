@@ -3,7 +3,8 @@
  *  POST → sdr-batches-YYYY-MM-DD.zip
  *    For each roster line, in roster order:
  *      1. pick — the line's share of its niche's UNCLAIMED pool, in its regions,
- *         east → west, biggest market first, by need (pickForAssignment)
+ *         east → west, biggest market first, most reviews first, under the
+ *         review floor never (pickForAssignment)
  *      2. drop any place that has since grown a Business row of ANY kind (a
  *         business Kevin hand-added as booked while it sat in the pool must not
  *         reach a setter; cleared rows count too — that is a business already
@@ -17,7 +18,7 @@
  *         existing dial-status writer, and clear them — the same end state the
  *         daily export leaves, because to this software an exported business
  *         IS a dialed business
- *      5. the existing CSV builder, the existing twelve columns
+ *      5. the existing CSV builder, the existing thirteen columns
  *    Nothing is claimed unless its file is built; a failure mid-line rolls the
  *    line's claims back and the earlier lines' files still come down.
  *
@@ -37,7 +38,7 @@ import { recordDialStatusBulk } from "@/lib/dial-status";
 import { metrosInRegions } from "@/lib/call-timing";
 import { selectFinding, type Benchmark, type FindingSignals } from "@/lib/prospect-finding";
 import { writeAngles, type ScoredProspect } from "@/lib/daily-prospects";
-import { opportunityScore } from "@/lib/crm";
+import { isCallableProspect } from "@/lib/crm";
 import {
   DEFAULT_SDR_ASSIGNMENTS,
   batchZipName,
@@ -57,7 +58,8 @@ interface BatchFile {
   niche: string;
   file: string;
   rows: number;
-  /** Unclaimed rows in the line's niche+regions BEFORE this pick — the runway. */
+  /** Callable unclaimed rows (at or above the review floor) in the line's
+   *  niche+regions BEFORE this pick — the runway. */
   available: number;
 }
 
@@ -135,7 +137,9 @@ async function generateLine(
     },
   });
   const unclaimed = pool.filter((r) => r.assignedTo === null);
-  const available = unclaimed.length;
+  // The runway counts only rows the pick can take (at or above the review
+  // floor); the pick and the benchmarks still see every row.
+  const available = unclaimed.filter((r) => isCallableProspect(r.reviewCount)).length;
   const picked0 = pickForAssignment(unclaimed, line);
   if (picked0.length === 0) {
     return { file: { sdr: line.sdr, niche: line.niche, file: sdrFilename(line.sdr, line.niche, dateKey), rows: 0, available }, csv: "" };
@@ -182,7 +186,6 @@ async function generateLine(
       photoUrl: "",
       photoName: "",
       location: { lat: 0, lng: 0 },
-      score: opportunityScore(r.rating ?? 0, r.reviewCount ?? 0, Boolean(r.website)),
       metro: r.metro,
       finding: selectFinding(signals, benchmarks.get(r.metro) ?? []),
     };

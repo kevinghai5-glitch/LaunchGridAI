@@ -23,7 +23,8 @@ import {
 } from "@/lib/call-queue";
 // Selection (which leads, in what order, capped) lives in one place so this
 // route and the CSV export can never disagree about what "today's queue" is.
-import { parseQueueParams, selectQueueLeads } from "@/lib/call-queue-query";
+import { parseQueueParams, selectQueueLeads, todayCore } from "@/lib/call-queue-query";
+import { reviewBand } from "@/lib/crm";
 // The audit peek this route used to compute off the latest COLD_AUDIT row was
 // replaced by the observed-facts row when the cold audit was deleted (owner
 // ruling, 2026-08-01). Computed HERE, server-side, off the snapshot columns the
@@ -64,8 +65,9 @@ export async function GET(req: Request) {
         nextActionAt: b.nextActionAt?.toISOString() ?? null,
         followUpUntil: b.followUpUntil?.toISOString() ?? null,
         attemptCount: b.attemptCount,
+        // Coloured by the same rule the list is ordered by (todayCore).
         urgency: urgency(
-          { status: b.status, nextActionAt: b.nextActionAt, followUpUntil: b.followUpUntil },
+          todayCore({ status: b.status, nextActionAt: b.nextActionAt, followUpUntil: b.followUpUntil }),
           now
         ),
         // The four pre-dial values, computed after selectQueueLeads has already
@@ -78,6 +80,8 @@ export async function GET(req: Request) {
         enrichment: {
           rating: b.rating,
           reviewCount: b.reviewCount,
+          // Derived from the count stored at creation — never a second column.
+          reviewBand: reviewBand(b.reviewCount),
           mapsUrl: b.mapsUrl,
           painPoint: b.painPoint,
           outreachAngle: b.outreachAngle,

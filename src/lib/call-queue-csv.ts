@@ -8,6 +8,7 @@
 // verifiable offline (scripts/verify-export.ts) rather than only observable by
 // downloading a file and squinting at it.
 
+import { reviewBand } from "@/lib/crm";
 
 // ---------------------------------------------------------------------------
 // Phone normalization
@@ -139,7 +140,7 @@ interface Column {
 // import screen auto-maps them instead of making him pair columns by hand. The
 // rest land as custom fields and show up beside the number while he dials.
 //
-// TWELVE COLUMNS, and the count is the point. This carried twenty. Nine came out
+// THIRTEEN COLUMNS, and the count is the point. This carried twenty. Nine came out
 // because they duplicated state that already lives in this software — status,
 // dial status, attempts, next action — or rode along unread: the maps link, the
 // internal lead id, and a time zone GHL derives from the number itself. Each one
@@ -155,6 +156,11 @@ interface Column {
 //
 // Pain Point came out for a different reason. It is a GUESS, and a guess does not
 // belong on screen during a live call: the script asks, it never asserts.
+//
+// Review Band is the thirteenth, appended after Tags for the same reason Tags
+// was: GHL matches by header name, so the saved mapping for the twelve before it
+// is untouched. It tags every lead with its size band (crm.ts reviewBand) so
+// results can be compared by business size later.
 const COLUMNS: Column[] = [
   { header: "First Name", value: (l) => splitOwnerName(l.ownerName).first },
   { header: "Last Name", value: (l) => splitOwnerName(l.ownerName).last },
@@ -182,6 +188,8 @@ const COLUMNS: Column[] = [
   //   the niche    already lands in the Niche custom field
   // A tag that only adds a row to a picker is worse than no tag.
   { header: "Tags", untrusted: false, value: () => "cold-call" },
+  // Built by reviewBand to one of three fixed strings — not formula-neutralized.
+  { header: "Review Band", untrusted: false, value: (l) => reviewBand(l.reviewCount) ?? "" },
 ];
 
 /** The header row, exported so verification can assert against it. */

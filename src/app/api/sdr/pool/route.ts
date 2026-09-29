@@ -2,7 +2,8 @@
  *
  *  GET → per niche: how many unclaimed businesses sit in each region, how many
  *        have been handed out, and how many of the rotation's places have been
- *        pulled.
+ *        pulled. "Available" counts only unclaimed rows at or above the review
+ *        floor (crm.ts MIN_REVIEWS): the rows a batch can actually pick.
  *        This is what the roster panel prints beside each line, so the operator
  *        sees the runway BEFORE he clicks generate.
  *
@@ -32,6 +33,7 @@ import { queriesForNiche } from "@/lib/niche-variants";
 import { normalizePhone } from "@/lib/call-queue-csv";
 import { metrosInRegions, regionOfMetro, REGIONS, type Region } from "@/lib/call-timing";
 import { SDR_NICHES, pullCostUsd, type SdrNiche } from "@/lib/sdr-batches";
+import { MIN_REVIEWS } from "@/lib/crm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -55,11 +57,20 @@ export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const rows = await prisma.sdrProspect.groupBy({
-    by: ["niche", "metro", "assignedTo"],
-    where: { userId: session.user.id },
-    _count: { _all: true },
-  });
+  const [rows, callable] = await Promise.all([
+    prisma.sdrProspect.groupBy({
+      by: ["niche", "metro", "assignedTo"],
+      where: { userId: session.user.id },
+      _count: { _all: true },
+    }),
+    // Only rows a batch can actually pick: unclaimed and at or above the review
+    // floor (the same rule as isCallableProspect; a null count is excluded).
+    prisma.sdrProspect.groupBy({
+      by: ["niche", "metro"],
+      where: { userId: session.user.id, assignedTo: null, reviewCount: { gte: MIN_REVIEWS } },
+      _count: { _all: true },
+    }),
+  ]);
 
   const empty = () => ({
     available: 0,
@@ -77,15 +88,18 @@ export async function GET() {
   for (const r of rows) {
     const bucket = out[r.niche];
     if (!bucket) continue; // a niche no longer on the list — its rows stay, invisible here
-    const n = r._count._all;
-    if (r.assignedTo) bucket.claimed += n;
-    else {
-      bucket.available += n;
-      const region = regionOfMetro(r.metro);
-      if (region) bucket.byRegion[region] += n;
-    }
+    if (r.assignedTo) bucket.claimed += r._count._all;
+    // Under-floor rows still mark a metro as pulled: they were fetched.
     if (!pulled.has(r.niche)) pulled.set(r.niche, new Set());
     pulled.get(r.niche)!.add(r.metro);
+  }
+  for (const r of callable) {
+    const bucket = out[r.niche];
+    if (!bucket) continue;
+    const n = r._count._all;
+    bucket.available += n;
+    const region = regionOfMetro(r.metro);
+    if (region) bucket.byRegion[region] += n;
   }
   for (const n of SDR_NICHES) {
     out[n].metrosPulled = pulled.get(n)?.size ?? 0;

@@ -3,8 +3,9 @@
 // a company, it only writes the call angle for a real one.
 //
 // Flow: rotate through NA metros searching the chosen niche → dedup against
-// everything this operator has already seen (and recently-declined) → score by
-// how much they NEED the service → take the top N → batch-write a call angle →
+// everything this operator has already seen (and recently-declined) → drop any
+// business under MIN_REVIEWS Google reviews → rank established businesses first
+// (most reviews, then rating) → take the top N → batch-write a call angle →
 // caller persists them as SUGGESTED leads for approve/decline triage.
 
 import {
@@ -13,7 +14,7 @@ import {
   type PlaceResult,
 } from "@/lib/google-places";
 import { openai, DEFAULT_MODEL } from "@/lib/openai";
-import { opportunityScore, NA_METROS, DAILY_BATCH_SIZE } from "@/lib/crm";
+import { compareProspects, isCallableProspect, NA_METROS, DAILY_BATCH_SIZE } from "@/lib/crm";
 import { queriesForNiche } from "@/lib/niche-variants";
 import { orderMetrosByCallTime } from "@/lib/call-timing";
 import {
@@ -25,7 +26,6 @@ import {
 } from "@/lib/prospect-finding";
 
 export interface ScoredProspect extends PlaceResult {
-  score: number;
   metro: string; // the NA metro this prospect was found in (used for the city field)
   // The ONE finding this row is allowed to open with — chosen deterministically
   // from verifiable Places data (never by the LLM). See prospect-finding.ts.
@@ -50,6 +50,8 @@ export interface ProspectBatch {
   metrosSearched: number;
   /** False = off-hours everywhere; the metro list is a soonest-to-open fallback. */
   anyCallable: boolean;
+  /** Unique places dropped for having under MIN_REVIEWS Google reviews. */
+  excludedUnderMinReviews: number;
 }
 
 // How many metros are searched concurrently. The metro loop used to be strictly
@@ -67,13 +69,13 @@ const METRO_WAVE = 4;
 const MIN_PER_METRO = 20;
 const MAX_PER_METRO = 60;
 
-// Raw results to search for per prospect wanted. Scoring keeps the top `count`,
-// and the dedup set removes everything this operator has already seen — which
+// Raw results to search for per prospect wanted. Ranking keeps the top `count`,
+// the review floor and the dedup set remove everything this operator has already seen — which
 // grows every single day — so the multiplier is headroom, not waste: the wave
 // loop exits as soon as it has enough.
 const OVERSAMPLE = 2.5;
 
-// Pull real prospects for a niche across the metro rotation, dedup, score, rank.
+// Pull real prospects for a niche across the metro rotation, dedup, floor, rank.
 //  - excludePlaceIds: Places already saved/declined for this operator (skip them).
 //  - count: how many to return (defaults to a full daily batch).
 //  - metroOffset: rotate the starting metro so repeat runs surface fresh cities.
@@ -113,6 +115,7 @@ export async function gatherProspects(
   );
 
   let metrosSearched = 0;
+  let excludedUnderMinReviews = 0;
   for (let i = 0; i < orderedMetros.length && collected.length < target; i += METRO_WAVE) {
     const wave = orderedMetros.slice(i, i + METRO_WAVE);
     const batches = await Promise.all(
@@ -126,7 +129,7 @@ export async function gatherProspects(
         // shouldn't sink the whole run.
         //
         // Photos are NOT resolved here: Place Photo is billed per place and most
-        // of these rows are about to lose the scoring cut. The survivors get
+        // of these rows are about to lose the ranking cut. The survivors get
         // hydrated once, below.
         const perQuery = await Promise.all(
           queriesForNiche(niche).map((q) =>
@@ -165,6 +168,15 @@ export async function gatherProspects(
         if (!p.phone || !p.phone.trim()) continue;
         if (!p.placeId || seen.has(p.placeId)) continue;
         seen.add(p.placeId);
+        // UNDER THE REVIEW FLOOR, NOT A PROSPECT (crm.ts MIN_REVIEWS). Dropped
+        // here, inside the loop, so the waves keep walking until the batch is
+        // full of CALLABLE businesses; after the seen-dedup, so a place two
+        // metros or phrasings both return is counted once. It already counted
+        // toward the metro's review benchmark above.
+        if (!isCallableProspect(p.userRatingsTotal)) {
+          excludedUnderMinReviews++;
+          continue;
+        }
         collected.push({ place: p, metro });
       }
       metroPools.set(metro, pool);
@@ -188,11 +200,16 @@ export async function gatherProspects(
         // unique; with localities it is not, and the zone lookup on the row
         // (timezoneForCity) needs the state to be exact.
         metro,
-        score: opportunityScore(place.rating, place.userRatingsTotal, Boolean(place.website)),
         finding,
       };
     })
-    .sort((a, b) => b.score - a.score)
+    .sort(
+      (a, b) =>
+        compareProspects(
+          { reviews: a.userRatingsTotal, rating: a.rating },
+          { reviews: b.userRatingsTotal, rating: b.rating }
+        ) || a.placeId.localeCompare(b.placeId)
+    )
     .slice(0, count);
 
   // Photos LAST, on the survivors only — one billed Place Photo call per row the
@@ -205,6 +222,7 @@ export async function gatherProspects(
     metrosOpen: ordering.anyCallable ? orderedMetros.length : 0,
     metrosSearched,
     anyCallable: ordering.anyCallable,
+    excludedUnderMinReviews,
   };
 }
 

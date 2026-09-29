@@ -158,10 +158,10 @@ eq("E11 owner first name", at("First Name"), "Dana");
 eq("E12 owner last name", at("Last Name"), "Whitfield");
 eq("E13 business name", at("Business Name"), "Northside Plumbing");
 // The export was trimmed from twenty columns to eleven, then Tags was restored,
-// so it is twelve. Time Zone, Lead ID and Dial Status are gone for good, and a
+// so it was twelve; Review Band was appended after Tags, so it is thirteen. Time Zone, Lead ID and Dial Status are gone for good, and a
 // check asserting their VALUES could now only pass vacuously or fail. What
-// replaces them is the SHAPE check below: exactly these twelve headers, in this
-// order, and nothing else — plus E16, which asserts what Tags actually carries.
+// replaces them is the SHAPE check below: exactly these thirteen headers, in
+// this order, and nothing else — plus E16, which asserts what Tags actually carries.
 //
 // WORTH KNOWING, because it is the one thing the cut gave up: the retired E16c
 // proved a do_not_call which leaked into an export was VISIBLE in the file. The
@@ -180,12 +180,13 @@ const HEADERS = [
   "Reviews",
   "Call Angle",
   "Tags",
+  "Review Band",
 ];
 {
   // Split on CRLF: the file is written with \r\n so Excel and GHL both read it,
   // and splitting on \n alone leaves a \r stuck to the last header.
   const got = buildCallQueueCsv([lead({})], "2026-08-05").csv.split("\r\n")[0].split(",");
-  eq("E14 the file carries exactly the twelve agreed headers, in order", got.join(" | "), HEADERS.join(" | "));
+  eq("E14 the file carries exactly the thirteen agreed headers, in order", got.join(" | "), HEADERS.join(" | "));
   check(
     "E15 none of the eight permanently-dropped columns came back",
     !["Time Zone", "Status", "Dial Status", "Attempts", "Next Action", "Google Maps", "Lead ID", "Pain Point"]

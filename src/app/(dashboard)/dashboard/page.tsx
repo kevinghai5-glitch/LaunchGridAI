@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { TopBar } from "@/components/dashboard/TopBar";
 import { DashboardBody } from "./DashboardBody";
 import { computeCrmRollup } from "@/lib/crm-rollup";
+import { compareProspects, gapsFor, isCallableProspect, reviewBand } from "@/lib/crm";
 
 export const dynamic = "force-dynamic";
 
@@ -147,40 +148,20 @@ export default async function DashboardPage() {
     .slice(0, 6)
     .map(({ at, ...rest }) => rest);
 
-  // ---- Real opportunities (scored from actual signals) ----
+  // ---- Top opportunities: callable leads, established businesses first ----
+  // The same floor and order the generator and the queue use (crm.ts).
   const opportunities = opportunityPool
-    .map((b) => {
-      const rating = b.rating ?? 0;
-      const reviewCount = b.reviewCount ?? 0;
-      let score = 50;
-      const gaps: string[] = [];
-      if (!b.website) {
-        score += 30;
-        gaps.push("No website detected");
-      }
-      if (rating > 0 && rating < 4.2) {
-        score += 18;
-        gaps.push(`${rating.toFixed(1)}★ rating`);
-      }
-      if (reviewCount === 0) {
-        score += 12;
-        gaps.push("No reviews yet");
-      } else if (reviewCount < 25) {
-        score += 16;
-        gaps.push("Thin review volume");
-      } else if (reviewCount < 75) {
-        score += 8;
-        gaps.push("Modest review volume");
-      }
-      return {
-        score: Math.min(99, score),
-        name: b.name,
-        city: b.city ?? b.address ?? "—",
-        weakness: gaps.slice(0, 2).join(", ") || "Strong presence · upsell candidate",
-      };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
+    .filter((b) => isCallableProspect(b.reviewCount))
+    .sort((a, b) =>
+      compareProspects({ reviews: a.reviewCount, rating: a.rating }, { reviews: b.reviewCount, rating: b.rating })
+    )
+    .slice(0, 3)
+    .map((b) => ({
+      band: reviewBand(b.reviewCount)!,
+      name: b.name,
+      city: b.city ?? b.address ?? "—",
+      weakness: gapsFor(b.rating ?? 0, Boolean(b.website)).join(", "),
+    }));
 
   // ---- Real recent generations list ----
   const wonBizIds = rollup.wonBizIds;
