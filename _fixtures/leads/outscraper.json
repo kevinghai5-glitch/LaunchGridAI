@@ -1,0 +1,972 @@
+{
+ "_about": "SYNTHETIC Outscraper responses for scripts/verify-lead-generator.ts. No real business, person, phone, email or place id: names are 'Fixture Roofing NN', domains are fx-roof-NN.example, phones are 555-01xx. Shapes copied from live probes of /maps/search-v3, /phones-enricher, /leads-and-contacts and /email-validator (Oct 2026). 'pages' stands in for the free website fetch.",
+ "maps": {
+  "New York, NY|0": [
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 01 LLC - New York",
+    "place_id": "fx-place-01",
+    "address": "1 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0101",
+    "website": "https://fx-roof-01.example/",
+    "rating": 4.8,
+    "reviews": 300,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-01"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 02 Inc. | Since 1990",
+    "place_id": "fx-place-02",
+    "address": "2 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0102",
+    "website": "https://fx-roof-02.example/",
+    "rating": 4.6,
+    "reviews": 250,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-02"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roof Co.",
+    "place_id": "fx-place-03",
+    "address": "3 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0103",
+    "website": "https://fx-roof-03.example/",
+    "rating": 4.9,
+    "reviews": 200,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-03"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 04",
+    "place_id": "fx-place-04",
+    "address": "4 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0104",
+    "website": "https://fx-roof-04.example/",
+    "rating": 4.5,
+    "reviews": 180,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-04"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 05 (closed)",
+    "place_id": "fx-place-05",
+    "address": "5 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0105",
+    "website": "https://fx-roof-05.example/",
+    "rating": 4.9,
+    "reviews": 500,
+    "business_status": "CLOSED_PERMANENTLY",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-05"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 06 (four reviews)",
+    "place_id": "fx-place-06",
+    "address": "6 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0106",
+    "website": "https://fx-roof-06.example/",
+    "rating": 5.0,
+    "reviews": 4,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-06"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 07 (no phone)",
+    "place_id": "fx-place-07",
+    "address": "7 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": null,
+    "website": "https://fx-roof-07.example/",
+    "rating": 4.4,
+    "reviews": 170,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-07"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 08 (Central time)",
+    "place_id": "fx-place-08",
+    "address": "8 Example Street, Chicago",
+    "city": "Chicago",
+    "state": "Illinois",
+    "state_code": "IL",
+    "country_code": "US",
+    "phone": "+1 312-555-0108",
+    "website": "https://fx-roof-08.example/",
+    "rating": 4.3,
+    "reviews": 160,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/Chicago",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-08"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Toiture 09 (Quebec)",
+    "place_id": "fx-place-09",
+    "address": "9 Example Street, Gatineau",
+    "city": "Gatineau",
+    "state": "Quebec",
+    "state_code": null,
+    "country_code": "CA",
+    "phone": "+1 819-555-0109",
+    "website": "https://fx-roof-09.example/",
+    "rating": 4.7,
+    "reviews": 155,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/Toronto",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-09"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 10 (Atlantic time)",
+    "place_id": "fx-place-10",
+    "address": "10 Example Street, Halifax",
+    "city": "Halifax",
+    "state": "Nova Scotia",
+    "state_code": null,
+    "country_code": "CA",
+    "phone": "+1 902-555-0110",
+    "website": "https://fx-roof-10.example/",
+    "rating": 4.2,
+    "reviews": 150,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/Halifax",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-10"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 11 (already a Business)",
+    "place_id": "fx-place-11",
+    "address": "11 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0111",
+    "website": "https://fx-roof-11.example/",
+    "rating": 4.6,
+    "reviews": 145,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-11"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 12 (already in the SDR pool)",
+    "place_id": "fx-place-12",
+    "address": "12 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0112",
+    "website": "https://fx-roof-12.example/",
+    "rating": 4.6,
+    "reviews": 140,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-12"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 13 (Ontario)",
+    "place_id": "fx-place-13",
+    "address": "13 Example Street, Toronto",
+    "city": "Toronto",
+    "state": "Ontario",
+    "state_code": null,
+    "country_code": "CA",
+    "phone": "+1 416-555-0113",
+    "website": "https://fx-roof-13.example/",
+    "rating": 4.4,
+    "reviews": 135,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/Toronto",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-13"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 14 (Facebook site)",
+    "place_id": "fx-place-14",
+    "address": "14 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0114",
+    "website": "https://www.facebook.com/fx-roof-14",
+    "rating": 4.1,
+    "reviews": 130,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-14"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 15",
+    "place_id": "fx-place-15",
+    "address": "15 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0115",
+    "website": "https://fx-roof-15.example/",
+    "rating": 4.5,
+    "reviews": 120,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-15"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 16",
+    "place_id": "fx-place-16",
+    "address": "16 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0116",
+    "website": "https://fx-roof-16.example/",
+    "rating": 4.5,
+    "reviews": 110,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-16"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 17",
+    "place_id": "fx-place-17",
+    "address": "17 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0117",
+    "website": "https://fx-roof-17.example/",
+    "rating": 4.5,
+    "reviews": 100,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-17"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 18",
+    "place_id": "fx-place-18",
+    "address": "18 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0118",
+    "website": "https://fx-roof-18.example/",
+    "rating": 4.0,
+    "reviews": 90,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-18"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 19",
+    "place_id": "fx-place-19",
+    "address": "19 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0119",
+    "website": "https://fx-roof-19.example/",
+    "rating": 4.7,
+    "reviews": 90,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-19"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 20 (no site)",
+    "place_id": "fx-place-20",
+    "address": "20 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0120",
+    "website": null,
+    "rating": 4.0,
+    "reviews": 25,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-20"
+   }
+  ],
+  "New York, NY|20": [
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 21",
+    "place_id": "fx-place-21",
+    "address": "21 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0121",
+    "website": "https://fx-roof-21.example/",
+    "rating": 4.5,
+    "reviews": 80,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-21"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 22",
+    "place_id": "fx-place-22",
+    "address": "22 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0122",
+    "website": "https://fx-roof-22.example/",
+    "rating": 4.5,
+    "reviews": 70,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-22"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 23",
+    "place_id": "fx-place-23",
+    "address": "23 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0123",
+    "website": "https://fx-roof-23.example/",
+    "rating": 4.5,
+    "reviews": 60,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-23"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 24",
+    "place_id": "fx-place-24",
+    "address": "24 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0124",
+    "website": "https://fx-roof-24.example/",
+    "rating": 4.5,
+    "reviews": 5,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-24"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 25",
+    "place_id": "fx-place-25",
+    "address": "25 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0125",
+    "website": "https://fx-roof-25.example/",
+    "rating": 4.5,
+    "reviews": 30,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-25"
+   },
+   {
+    "query": "Roofing contractor, New York, NY, USA",
+    "name": "Fixture Roofing 26",
+    "place_id": "fx-place-26",
+    "address": "26 Example Street, New York",
+    "city": "New York",
+    "state": "New York",
+    "state_code": "NY",
+    "country_code": "US",
+    "phone": "+1 212-555-0126",
+    "website": "https://fx-roof-26.example/",
+    "rating": 4.5,
+    "reviews": 26,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-26"
+   }
+  ],
+  "Philadelphia, PA|0": [
+   {
+    "query": "Roofing contractor, Philadelphia, PA, USA",
+    "name": "Fixture Roofing 31 (Philadelphia)",
+    "place_id": "fx-place-31",
+    "address": "31 Example Street, Philadelphia",
+    "city": "Philadelphia",
+    "state": "Pennsylvania",
+    "state_code": "PA",
+    "country_code": "US",
+    "phone": "+1 215-555-0131",
+    "website": "https://fx-roof-31.example/",
+    "rating": 4.5,
+    "reviews": 400,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-31"
+   },
+   {
+    "query": "Roofing contractor, Philadelphia, PA, USA",
+    "name": "Fixture Roofing 32 (Philadelphia)",
+    "place_id": "fx-place-32",
+    "address": "32 Example Street, Philadelphia",
+    "city": "Philadelphia",
+    "state": "Pennsylvania",
+    "state_code": "PA",
+    "country_code": "US",
+    "phone": "+1 215-555-0132",
+    "website": "https://fx-roof-32.example/",
+    "rating": 4.5,
+    "reviews": 50,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-32"
+   },
+   {
+    "query": "Roofing contractor, Philadelphia, PA, USA",
+    "name": "Fixture Roofing 33 (Philadelphia)",
+    "place_id": "fx-place-33",
+    "address": "33 Example Street, Philadelphia",
+    "city": "Philadelphia",
+    "state": "Pennsylvania",
+    "state_code": "PA",
+    "country_code": "US",
+    "phone": "+1 215-555-0133",
+    "website": "https://fx-roof-33.example/",
+    "rating": 4.5,
+    "reviews": 10,
+    "business_status": "OPERATIONAL",
+    "time_zone": "America/New_York",
+    "type": "Roofing contractor",
+    "category": "Roofing contractor",
+    "location_link": "https://maps.example/place/fx-place-33"
+   }
+  ]
+ },
+ "phones": [
+  {
+   "query": "+12125550101",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550102",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550103",
+   "carrier_type": "mobile",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550104",
+   "carrier_type": null,
+   "carrier_name": "See available results"
+  },
+  {
+   "query": "+14165550113",
+   "carrier_type": "mobile",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550114",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550115",
+   "carrier_type": "voip",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550116",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550117",
+   "carrier_type": "mobile",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550118",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550119",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550120",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550121",
+   "carrier_type": "mobile",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550122",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550123",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550124",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550125",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550126",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550131",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550132",
+   "carrier_type": "mobile",
+   "carrier_name": "Fixture Carrier"
+  },
+  {
+   "query": "+12125550133",
+   "carrier_type": "landline",
+   "carrier_name": "Fixture Carrier"
+  }
+ ],
+ "contacts": [
+  {
+   "query": "fx-roof-01.example",
+   "domain": "fx-roof-01.example",
+   "emails": [
+    {
+     "value": "info@fx-roof-01.example",
+     "source": "https://fx-roof-01.example/contact/",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    }
+   ],
+   "contacts": [
+    {
+     "full_name": "jane doe",
+     "title": "Owner",
+     "socials": {
+      "linkedin": "fx-jane-doe"
+     },
+     "emails": [
+      {
+       "value": "jane@fx-roof-01.example",
+       "source": "linkedin"
+      }
+     ],
+     "categories": [
+      "decision makers"
+     ]
+    }
+   ],
+   "socials": {
+    "facebook": "https://www.facebook.com/fx-roof-01"
+   },
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-02.example",
+   "domain": "fx-roof-02.example",
+   "emails": [
+    {
+     "value": "office@fx-roof-02.example",
+     "source": "yahoo",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    }
+   ],
+   "contacts": [
+    {
+     "full_name": "Bob Stone",
+     "title": "Estimator",
+     "emails": [
+      {
+       "value": "bob@fx-roof-02.example",
+       "source": "smtp"
+      }
+     ]
+    }
+   ],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-03.example",
+   "domain": "fx-roof-03.example",
+   "emails": [
+    {
+     "value": "sales@fx-roof-03.example",
+     "source": "https://fx-roof-03.example/",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    },
+    {
+     "value": "help@fx-roof-03.example",
+     "source": "https://fx-roof-03.example/contact",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    }
+   ],
+   "contacts": [],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-04.example",
+   "domain": "fx-roof-04.example",
+   "emails": [
+    {
+     "value": "contact@fx-roof-04.example",
+     "source": "fb",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    }
+   ],
+   "contacts": [],
+   "socials": {
+    "facebook": "https://www.facebook.com/fx-roof-04"
+   },
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-07.example",
+   "domain": "fx-roof-07.example",
+   "emails": [
+    {
+     "value": "hello@fx-roof-07.example",
+     "source": "https://fx-roof-07.example/contact-us/",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    }
+   ],
+   "contacts": [
+    {
+     "full_name": "Rita Moss",
+     "title": "Founder",
+     "emails": []
+    }
+   ],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-13.example",
+   "domain": "fx-roof-13.example",
+   "emails": [
+    {
+     "value": "fx13@mailhost.test",
+     "source": "duckduckgo",
+     "first_seen": "10/01/2026 09:00:00",
+     "last_seen": "10/01/2026 09:00:00"
+    }
+   ],
+   "contacts": [],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-15.example",
+   "domain": "fx-roof-15.example",
+   "emails": [],
+   "contacts": [
+    {
+     "name": "Ann Lee",
+     "position": "President & CEO",
+     "linkedin": "https://www.linkedin.com/in/fx-ann-lee"
+    }
+   ],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-16.example",
+   "domain": "fx-roof-16.example",
+   "emails": [],
+   "contacts": [
+    {
+     "first_name": "Tom",
+     "last_name": "Hill",
+     "job_title": "Vice President"
+    }
+   ],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  },
+  {
+   "query": "fx-roof-17.example",
+   "domain": "fx-roof-17.example",
+   "emails": [],
+   "contacts": [
+    {
+     "full_name": "Sue Park",
+     "title": "Office Manager"
+    }
+   ],
+   "socials": {},
+   "phones": [],
+   "site_data": {
+    "has_fb_pixel": false,
+    "has_google_tag": false
+   }
+  }
+ ],
+ "validator": [
+  {
+   "query": "jane@fx-roof-01.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "info@fx-roof-01.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "office@fx-roof-02.example",
+   "status": "INVALID",
+   "status_details": "Mailbox not found"
+  },
+  {
+   "query": "bob@fx-roof-02.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "carl@fx-roof-02.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "sales@fx-roof-03.example",
+   "status": "INVALID",
+   "status_details": "Mailbox not found"
+  },
+  {
+   "query": "help@fx-roof-03.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "contact@fx-roof-04.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "hello@fx-roof-07.example",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  },
+  {
+   "query": "fx13@mailhost.test",
+   "status": "RECEIVING",
+   "status_details": "SMTP validated"
+  }
+ ],
+ "pages": {
+  "https://fx-roof-01.example/": {
+   "html": "<a href=\"/contact/\">Contact us</a><a href=\"/services/\">Services</a>",
+   "text": "Fixture Roofing 01 serves New York."
+  },
+  "https://fx-roof-01.example/contact/": {
+   "html": "<a href=\"mailto:jane@fx-roof-01.example\">Email Jane</a> or info&#64;fx-roof-01.example",
+   "text": "Email Jane jane@fx-roof-01.example or info@fx-roof-01.example"
+  },
+  "https://fx-roof-02.example/": {
+   "html": "<a href=\"/contact/\">Contact</a> <a href=\"/about-us/\">About</a>",
+   "text": "Fixture Roofing 02 serves New York."
+  },
+  "https://fx-roof-02.example/contact/": {
+   "html": "<p>office@fx-roof-02.example</p>",
+   "text": "office@fx-roof-02.example"
+  },
+  "https://fx-roof-02.example/about-us/": {
+   "html": "<p>Owner: Carl Rivers. Reach Carl at carl@fx-roof-02.example.</p>",
+   "text": "Owner: Carl Rivers. Reach Carl at carl@fx-roof-02.example."
+  },
+  "https://fx-roof-03.example/": {
+   "html": "<p>Quality roofs.</p>",
+   "text": "Fixture Roof Co. quality roofs."
+  },
+  "https://fx-roof-04.example/": {
+   "html": "<p>Call us.</p>",
+   "text": "Call us."
+  },
+  "https://fx-roof-08.example/": {
+   "html": "<p>Meet the owner, Dana Cruz, who started it.</p>",
+   "text": "Meet the owner, Dana Cruz, who started it."
+  },
+  "https://fx-roof-13.example/": {
+   "html": "<p>Roofing in Toronto.</p>",
+   "text": "Roofing in Toronto."
+  }
+ }
+}

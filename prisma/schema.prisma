@@ -48,6 +48,10 @@ model User {
   storedScreenshots StoredScreenshot[]
   leakAssessments   LeakAssessment[]
   sdrProspects      SdrProspect[]
+  leadPlaces        LeadPlace[]
+  leadSearches      LeadSearch[]
+  leadRuns          LeadRun[]
+  leadExports       LeadExport[]
 }
 
 model Account {
@@ -575,6 +579,11 @@ model SdrProspect {
   userId        String
   niche         String   // one of SDR_NICHES — also the Business.industry it becomes
   metro         String   // the FULL rotation key, "Chicago, IL" — region is derived from it
+  // The next three were added by the Outscraper pull kept on the branch
+  // archive/outscraper-sdr-pool (migration 20260929120000). That migration is
+  // applied to the database, so they stay declared here even though the Places
+  // pull on main never writes them: schema and database must not drift.
+  locality      String?  // rotation locality a row was searched under
   googlePlaceId String
   name          String
   address       String?
@@ -584,6 +593,8 @@ model SdrProspect {
   reviewCount   Int?
   mapsUrl       String?
   category      String?
+  phoneType     String?  // "mobile" | "landline" | "voip" | "unknown"
+  reviewBand    String?  // "5-24" | "25-74" | "75+"
   pulledAt      DateTime @default(now())
   // The claim. Set once when the row is written into a setter's CSV; the claim
   // UPDATE carries `assignedTo IS NULL` in its WHERE so two batches racing for
@@ -597,4 +608,127 @@ model SdrProspect {
   // re-pull, which is what makes a refill cheap and idempotent.
   @@unique([userId, googlePlaceId])
   @@index([userId, niche, assignedTo])
+}
+
+// ─── The Lead generator (Outscraper) ────────────────────────────────────────
+// See src/lib/lead-gen.ts. Four tables, all additive (20261028120000):
+//
+//   LeadPlace   the cache — every Maps place Outscraper returned, and every
+//               enrichment paid for since, each with its own timestamp. Stored
+//               BEFORE it is used (Outscraper keeps a result for two hours), so a
+//               cut-off run resumes and a later run reuses it without paying again.
+//   LeadSearch  which (locality, skipPlaces) pages were searched — never paid twice
+//   LeadRun     one Generate press: channel, target, progress and spend, the file
+//   LeadExport  THE LEDGER: a place exported in a channel never goes out again in
+//               that channel. Unique per (operator, channel, place), written in the
+//               same transaction that finishes the run, so a race or a replay
+//               cannot export twice. Channels do not block each other.
+//
+// Their own tables for the same reason as SdrProspect: thousands of cached
+// places must never surface in the queue, the CRM, search or the counts.
+// String unions, not enums, like every other vocabulary in this schema.
+
+model LeadPlace {
+  id             String    @id @default(cuid())
+  userId         String
+  googlePlaceId  String
+  locality       String    // the rotation locality it was searched under, "Toronto, ON"
+  name           String
+  address        String?
+  city           String?
+  state          String?   // two-letter code, "ON"
+  countryCode    String?   // "US" | "CA"
+  phone          String?   // as Outscraper returned it
+  website        String?
+  domain         String?   // website host without www; null for a shared host (a Facebook page)
+  rating         Float?
+  reviewCount    Int?
+  businessStatus String?   // "OPERATIONAL" | "CLOSED_TEMPORARILY" | "CLOSED_PERMANENTLY"
+  timeZone       String?   // the record's own IANA zone
+  category       String?
+  mapsUrl        String?
+  facebookUrl    String?   // socials.facebook from Emails & Contacts
+  createdAt      DateTime  @default(now())
+  // Phone Enricher: "mobile" | "landline" | "voip" | "unknown"
+  phoneType      String?
+  phoneTypeAt    DateTime?
+  // Emails & Contacts: the raw record for the domain ({} = nothing found)
+  contacts       Json?
+  contactsAt     DateTime?
+  // Every address found: [{ email, source, fromOwner, sourceUrl, status, validatedAt }]
+  emails         Json?
+  emailsAt       DateTime?
+  // The owner, derived from the two sources above
+  ownerName      String?
+  ownerTitle     String?
+  linkedinUrl    String?
+  ownerSource    String?   // "outscraper" | "website"
+  // The free website scan: { emails: [{ email, url }], owner, pages }
+  siteScan       Json?
+  siteScanAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, googlePlaceId])
+  @@index([userId, reviewCount])
+}
+
+model LeadSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  locality  String   // "Toronto, ON"
+  skip      Int      // skipPlaces: 0, 20, 40 … 380
+  status    String   // "pending" | "done" | "failed"
+  records   Int?     // records the page returned; under 20 = the query is exhausted
+  taskId    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, locality, skip])
+}
+
+model LeadRun {
+  id          String    @id @default(cuid())
+  userId      String
+  channel     String    // "calls" | "linkedin" | "email"
+  target      Int
+  status      String    // "running" | "done" | "failed"
+  state       Json      // lead-gen.ts runStateSchema: pending tasks, caps, spend, progress, error
+  // A step holds this lease while it works, so two tabs polling one run can
+  // never submit the same Outscraper task twice.
+  lockedUntil DateTime?
+  fileName    String?
+  csv         String?   // the exact file, so every run re-downloads byte for byte
+  rowCount    Int?
+  batchNo     Int?      // email only: this operator's email batch number, 1, 2, 3 …
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exports LeadExport[]
+
+  @@unique([userId, channel, batchNo])
+  @@index([userId, channel, createdAt])
+}
+
+model LeadExport {
+  id            String   @id @default(cuid())
+  userId        String
+  channel       String   // "calls" | "linkedin" | "email"
+  googlePlaceId String
+  // Email only: the address the row went to. Several listings can share one
+  // website, so one address — unique per channel, it is never sent twice.
+  // Null on calls and LinkedIn rows (NULLs never collide). 20261028130000.
+  email         String?
+  runId         String
+  createdAt     DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  LeadRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel, googlePlaceId])
+  @@unique([userId, channel, email])
+  @@index([runId])
 }

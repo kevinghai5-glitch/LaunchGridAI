@@ -177,16 +177,27 @@ const stripComments = (src: string): string =>
   eq("5c the GHL CSVs: the call-queue export and the SDR batch files, both via buildCallQueueCsv", builders,
     ["src/app/api/call-queue/export/route.ts", "src/app/api/sdr/batches/route.ts", "src/lib/call-queue-csv.ts"]);
   const csvish = srcFiles.filter((p) => /text\/csv|\.csv\b/.test(readFileSync(p, "utf8"))).map(rel).sort();
+  // The Lead generator's three files are NOT GHL imports of the queue: they
+  // are built in their own module (lead-csv.ts, pinned by verify-lead-generator)
+  // and carry the same Review Band column from the same reviewBand().
   eq("5d no other file produces a CSV", csvish, [
     "src/app/(dashboard)/call-queue/page.tsx", // downloads the export route's file
     "src/app/api/call-queue/export/route.ts",
+    "src/app/api/leads/runs/[id]/csv/route.ts", // serves a lead run's stored file
     "src/app/api/sdr/batches/route.ts",
     "src/lib/call-queue-csv.ts",
+    "src/lib/lead-csv.ts", // the Lead generator's builders
+    "src/lib/lead-io.ts", // stores a finished run's file on the run
     "src/lib/sdr-batches.ts", // filenames only
   ]);
 
   // The band is DERIVED from the count stored at creation — no column to drift.
-  check("5e no reviewBand column in the schema", !/reviewBand/.test(read("prisma/schema.prisma")));
+  // SdrProspect still DECLARES a reviewBand column: migration 20260929120000
+  // (the Outscraper pool kept on archive/outscraper-sdr-pool) is applied to the
+  // database, so the schema keeps it to avoid drift. Nothing on main writes it.
+  const model = (name: string) => new RegExp(`model ${name} \\{[\\s\\S]*?\\n\\}`).exec(read("prisma/schema.prisma"))?.[0] ?? "";
+  check("5e no reviewBand column on Business", model("Business").length > 0 && !/reviewBand/.test(model("Business")));
+  check("5e' the SdrProspect column is never written on main", srcFiles.every((p) => !/reviewBand:\s*reviewBand\(/.test(readFileSync(p, "utf8")) || /call-queue\/route\.ts$/.test(p)));
   const upd = /export const updateBusinessSchema = z\.object\(\{[\s\S]*?\n\}\);/.exec(read("src/lib/validations.ts"))?.[0] ?? "";
   check("5f the edit path cannot rewrite the stored review count", upd.length > 0 && !/reviewCount|rating:/.test(upd));
   check("5g the call-queue API carries the band on every lead", /reviewBand: reviewBand\(b\.reviewCount\)/.test(read("src/app/api/call-queue/route.ts")));

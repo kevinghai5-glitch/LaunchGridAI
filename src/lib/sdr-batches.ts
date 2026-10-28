@@ -29,6 +29,15 @@ import { REGIONS, REGION_LABEL, regionOfMetro, METRO_SIZE, type Region } from "@
 import { compareProspects, isCallableProspect } from "@/lib/crm";
 import { normalizePhone } from "@/lib/call-queue-csv";
 
+/**
+ * THE SDR PROGRAM IS PAUSED. With this false, the call-queue page's toggle
+ * opens the Lead generator card instead of the SDR panel and is labelled
+ * "Lead generator". Flip it to true and the toggle, its label and the SdrPanel
+ * come back exactly as they were. Nothing SDR is deleted while it is off: the
+ * panel, its routes, the roster and the pool are all still here.
+ */
+export const SDR_PANEL_ENABLED = false;
+
 // ---------------------------------------------------------------------------
 // The four niches. These four only — the roster's niche picker offers nothing
 // else, and the pool is pulled for nothing else.

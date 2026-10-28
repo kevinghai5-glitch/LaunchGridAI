@@ -23,6 +23,8 @@ import {
 import { TopBar } from "@/components/dashboard/TopBar";
 import { DateNav, isSameDay, startOfDay } from "@/components/dashboard/DateNav";
 import { SdrPanel } from "./sdr-panel";
+import { LeadGeneratorCard } from "./lead-generator-card";
+import { SDR_PANEL_ENABLED } from "@/lib/sdr-batches";
 import {
   QUICK_DISPOSITIONS,
   SECONDARY_DISPOSITIONS,
@@ -474,7 +476,7 @@ export default function CallQueuePage() {
               type="button"
               onClick={() => setSdrOpen((o) => !o)}
               aria-expanded={sdrOpen}
-              title="Weekly per-setter CSVs"
+              title={SDR_PANEL_ENABLED ? "Weekly per-setter CSVs" : "Call, LinkedIn and email lead lists"}
               className="flex items-center"
               style={{
                 gap: 7,
@@ -491,7 +493,7 @@ export default function CallQueuePage() {
               }}
             >
               {sdrOpen ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
-              SDR batches
+              {SDR_PANEL_ENABLED ? "SDR batches" : "Lead generator"}
             </button>
             {/* Denominator is the REAL day: calls already logged plus what's
                 still queued. It used to be QUEUE_LIMIT, which only matched
@@ -502,7 +504,9 @@ export default function CallQueuePage() {
           </div>
         </div>
 
-        {sdrOpen && <SdrPanel />}
+        {/* The SDR program is paused (sdr-batches.ts SDR_PANEL_ENABLED): the
+            same toggle opens the Lead generator in the panel's slot. */}
+        {sdrOpen && (SDR_PANEL_ENABLED ? <SdrPanel /> : <LeadGeneratorCard />)}
 
         {/* legend */}
         {!loading && leads.length > 0 && (
