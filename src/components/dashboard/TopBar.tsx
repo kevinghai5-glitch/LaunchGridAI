@@ -1,6 +1,6 @@
 "use client";
 
-// The dashboard's top bar. Three controls, all of them REAL:
+// The dashboard's top bar. Four controls, all of them REAL:
 //
 //   · Search field — a button that opens the ⌘K command palette
 //     (CommandPalette.tsx owns the actual input; this stays dumb).
@@ -9,12 +9,14 @@
 //     fabricated; see /api/notifications for exactly where each line comes from.
 //   · Settings — a menu of three honest items: who's signed in, whether the
 //     booking link env var is configured, and sign out. Nothing decorative.
+//   · Theme — dark / light, kept in a cookie (ThemeShell.tsx).
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Search, Bell, Settings, LogOut, Link2 } from "lucide-react";
+import { Search, Bell, Settings, LogOut, Link2, Moon, Sun } from "lucide-react";
 import { CommandPalette } from "@/components/dashboard/CommandPalette";
+import { useTheme } from "@/components/dashboard/ThemeShell";
 import { BOOKING_URL } from "@/lib/constants";
 
 interface TopBarProps {
@@ -207,6 +209,7 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
     }
   };
 
+  const { theme, toggle: toggleTheme } = useTheme();
   const email = session?.user?.email ?? "…";
 
   return (
@@ -216,23 +219,21 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
         height: 64,
         padding: "0 40px",
         gap: 24,
-        background: "var(--glass)",
+        background: "var(--bg)",
         borderBottom: "1px solid var(--line)",
-        backdropFilter: "blur(32px) saturate(180%)",
-        WebkitBackdropFilter: "blur(32px) saturate(180%)",
       }}
     >
       <div className="flex items-center" style={{ gap: 10, minWidth: 220 }}>
         <div
           className="lg-display"
-          style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.022em", color: "var(--text)" }}
+          style={{ fontSize: 14, fontWeight: 500, color: "var(--text)", whiteSpace: "nowrap" }}
         >
           {title}
         </div>
         {subtitle && (
           <>
-            <span style={{ fontSize: 13, color: "var(--text-4)", fontWeight: 400 }}>›</span>
-            <div style={{ fontSize: 13, color: "var(--text-3)" }}>{subtitle}</div>
+            <span style={{ fontSize: 14, color: "var(--text-4)", fontWeight: 500 }}>›</span>
+            <div style={{ fontSize: 14, color: "var(--text-3)" }}>{subtitle}</div>
           </>
         )}
       </div>
@@ -249,37 +250,17 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
             setSettingsOpen(false);
             setPaletteOpen(true);
           }}
-          className="flex items-center text-left"
-          style={{
-            width: "min(540px, 100%)",
-            gap: 10,
-            height: 38,
-            padding: "0 14px",
-            background: "var(--surface-2)",
-            border: "1px solid var(--line-strong)",
-            borderRadius: 999,
-            cursor: "pointer",
-            fontFamily: "inherit",
-            transition: "background var(--t), border-color var(--t)",
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.background = "var(--surface-hi)";
-            (e.currentTarget as HTMLElement).style.borderColor = "var(--line-bright)";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.background = "var(--surface-2)";
-            (e.currentTarget as HTMLElement).style.borderColor = "var(--line-strong)";
-          }}
+          className="lg-btn lg-btn-outline text-left"
+          style={{ width: "min(420px, 100%)", justifyContent: "flex-start", padding: "0 6px 0 8px" }}
         >
-          <Search size={15} strokeWidth={1.85} style={{ color: "var(--text-3)" }} />
-          <span style={{ fontSize: 13, color: "var(--text-3)" }}>Search</span>
+          <Search size={14} strokeWidth={1.75} />
+          <span>Search</span>
           <span style={{ flex: 1 }} />
-          <Kbd>⌘</Kbd>
-          <Kbd>K</Kbd>
+          <span className="lg-kbd">⌘K</span>
         </button>
       </div>
 
-      <div className="flex items-center justify-end" style={{ gap: 8, minWidth: 220 }}>
+      <div className="flex items-center justify-end" style={{ gap: 4, minWidth: 220 }}>
         {/* ── Bell ── */}
         <div ref={bellWrapRef} className="relative">
           <IconButton
@@ -292,7 +273,7 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
             onClick={toggleBell}
             badge={unreadCount}
           >
-            <Bell size={15} strokeWidth={1.85} />
+            <Bell size={16} strokeWidth={1.75} />
           </IconButton>
           {bellOpen && (
             <Menu width={340} label="Notifications">
@@ -315,34 +296,17 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
                         setBellOpen(false);
                         router.push(e.href);
                       }}
-                      className="flex w-full text-left"
-                      style={{
-                        gap: 10,
-                        alignItems: "flex-start",
-                        padding: "9px 10px",
-                        background: "transparent",
-                        border: "none",
-                        borderRadius: 8,
-                        cursor: "pointer",
-                        fontFamily: "inherit",
-                        transition: "background var(--t)",
-                      }}
-                      onMouseEnter={(ev) =>
-                        ((ev.currentTarget as HTMLElement).style.background =
-                          "var(--surface-2)")
-                      }
-                      onMouseLeave={(ev) =>
-                        ((ev.currentTarget as HTMLElement).style.background = "transparent")
-                      }
+                      className="lg-menu-item"
+                      style={{ alignItems: "flex-start", padding: "8px" }}
                     >
                       <span
                         aria-hidden
                         style={{
                           flex: "none",
-                          marginTop: 5,
-                          width: 7,
-                          height: 7,
-                          borderRadius: 99,
+                          marginTop: 6,
+                          width: 6,
+                          height: 6,
+                          borderRadius: 1,
                           background: KIND_COLOR[e.kind],
                         }}
                       />
@@ -352,7 +316,7 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
                             style={{
                               flex: 1,
                               minWidth: 0,
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: 500,
                               color: "var(--text)",
                               whiteSpace: "nowrap",
@@ -364,7 +328,7 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
                           </span>
                           <span
                             className="lg-mono"
-                            style={{ flex: "none", fontSize: 10.5, color: "var(--text-4)" }}
+                            style={{ flex: "none", fontSize: 12, color: "var(--text-4)" }}
                           >
                             {timeAgo(e.at)}
                           </span>
@@ -373,7 +337,7 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
                           style={{
                             display: "block",
                             marginTop: 2,
-                            fontSize: 11.5,
+                            fontSize: 12,
                             color: "var(--text-3)",
                             whiteSpace: "nowrap",
                             overflow: "hidden",
@@ -403,7 +367,7 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
               setSettingsOpen((v) => !v);
             }}
           >
-            <Settings size={15} strokeWidth={1.85} />
+            <Settings size={16} strokeWidth={1.75} />
           </IconButton>
           {settingsOpen && (
             <Menu width={300} label="Settings">
@@ -411,10 +375,8 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
               <div style={{ padding: "8px 10px 7px" }}>
                 <div
                   style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
+                    fontSize: 12,
+                    fontWeight: 500,
                     color: "var(--text-4)",
                   }}
                 >
@@ -423,8 +385,8 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
                 <div
                   style={{
                     marginTop: 2,
-                    fontSize: 12.5,
-                    fontWeight: 600,
+                    fontSize: 13,
+                    fontWeight: 500,
                     color: "var(--text)",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
@@ -449,13 +411,13 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
                   }}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-2)" }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>
                     {BOOKING_URL ? "Booking link: set" : "Booking link: not set"}
                   </div>
                   <div
                     style={{
                       marginTop: 1,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: "var(--text-4)",
                       wordBreak: "break-all",
                     }}
@@ -472,56 +434,26 @@ export function TopBar({ title, subtitle = "Today" }: TopBarProps) {
               <button
                 role="menuitem"
                 onClick={() => signOut({ callbackUrl: "/login" })}
-                className="flex items-center w-full text-left"
-                style={{
-                  gap: 10,
-                  padding: "8px 10px",
-                  background: "transparent",
-                  border: "none",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  color: "var(--danger)",
-                  transition: "background var(--t)",
-                }}
-                onMouseEnter={(e) =>
-                  ((e.currentTarget as HTMLElement).style.background = "var(--danger-soft)")
-                }
-                onMouseLeave={(e) =>
-                  ((e.currentTarget as HTMLElement).style.background = "transparent")
-                }
+                className="lg-menu-item lg-menu-item-danger"
               >
                 <LogOut size={14} strokeWidth={1.75} style={{ flex: "none" }} />
-                <span style={{ fontSize: 12.5, fontWeight: 600 }}>Sign out</span>
+                Sign out
               </button>
             </Menu>
           )}
         </div>
+
+        {/* ── Theme ── last, so it sits in the corner */}
+        <IconButton
+          ariaLabel={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          onClick={toggleTheme}
+        >
+          {theme === "dark" ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+        </IconButton>
       </div>
 
       <CommandPalette open={paletteOpen} onClose={closePalette} />
     </div>
-  );
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <span
-      className="lg-mono grid place-items-center"
-      style={{
-        minWidth: 18,
-        height: 18,
-        padding: "0 4px",
-        fontSize: 10.5,
-        color: "var(--text-3)",
-        // sits inside the --surface-2 search field, so one ladder step above it
-        background: "var(--surface-hi)",
-        border: "1px solid var(--line-strong)",
-        borderRadius: 4,
-      }}
-    >
-      {children}
-    </span>
   );
 }
 
@@ -539,17 +471,13 @@ function Menu({
     <div
       role="menu"
       aria-label={label}
+      className="lg-menu"
       style={{
         position: "absolute",
         top: "calc(100% + 8px)",
         right: 0,
         width,
         zIndex: 60,
-        background: "var(--surface)",
-        border: "1px solid var(--line)",
-        borderRadius: 10,
-        boxShadow: "var(--shadow-lg)",
-        padding: 5,
         animation: "lg-menu-in 0.12s ease-out",
       }}
     >
@@ -562,12 +490,10 @@ function MenuLabel({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        fontSize: 10,
-        fontWeight: 700,
-        letterSpacing: "0.06em",
-        textTransform: "uppercase",
-        color: "var(--text-4)",
-        padding: "8px 10px 4px",
+        fontSize: 13,
+        fontWeight: 500,
+        color: "var(--text-3)",
+        padding: "6px 8px",
       }}
     >
       {children}
@@ -578,14 +504,14 @@ function MenuLabel({ children }: { children: React.ReactNode }) {
 // One quiet line inside a menu — empty states and load notes, never a spinner.
 function MenuNote({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ padding: "14px 10px 12px", fontSize: 12, lineHeight: 1.5, color: "var(--text-3)" }}>
+    <div style={{ padding: "14px 10px 12px", fontSize: 13, lineHeight: 1.5, color: "var(--text-3)" }}>
       {children}
     </div>
   );
 }
 
 function Divider() {
-  return <div style={{ height: 1, background: "var(--line)", margin: "4px 0" }} />;
+  return <div style={{ height: 1, background: "var(--line)", margin: "4px -4px" }} />;
 }
 
 const IconButton = forwardRef<
@@ -607,49 +533,12 @@ const IconButton = forwardRef<
       aria-expanded={ariaExpanded}
       aria-haspopup={ariaHasPopup}
       onClick={onClick}
-      className="grid place-items-center cursor-pointer relative"
-      style={{
-        width: 36,
-        height: 36,
-        padding: 0,
-        lineHeight: 1,
-        background: "var(--surface-2)",
-        border: "1px solid var(--line-strong)",
-        borderRadius: 10,
-        color: "var(--text-2)",
-        transition: "background var(--t), border-color var(--t), color var(--t)",
-      }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.background = "var(--surface-hi)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--line-bright)";
-        (e.currentTarget as HTMLElement).style.color = "var(--text)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.background = "var(--surface-2)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--line-strong)";
-        (e.currentTarget as HTMLElement).style.color = "var(--text-2)";
-      }}
+      title={ariaLabel}
+      className="lg-icon-btn"
     >
       {children}
       {typeof badge === "number" && badge > 0 && (
-        <span
-          aria-hidden
-          className="lg-mono grid place-items-center"
-          style={{
-            position: "absolute",
-            top: -5,
-            right: -5,
-            minWidth: 16,
-            height: 16,
-            padding: "0 4px",
-            borderRadius: 99,
-            fontSize: 9.5,
-            fontWeight: 700,
-            background: "var(--accent-fill)",
-            color: "var(--accent-fill-text)",
-            boxShadow: "0 0 0 2px var(--bg)",
-          }}
-        >
+        <span aria-hidden className="lg-tag" style={{ position: "absolute", top: -3, right: -3, minWidth: 16, height: 16, padding: "0 4px" }}>
           {badge}
         </span>
       )}

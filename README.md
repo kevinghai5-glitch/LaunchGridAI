@@ -88,15 +88,8 @@ Open [http://localhost:3000](http://localhost:3000).
 openssl rand -base64 32
 ```
 
-### Google OAuth (for sign in with Google)
-1. Go to [Google Cloud Console](https://console.cloud.google.com)
-2. Create a project → APIs & Services → Credentials
-3. Create OAuth 2.0 Client ID (Web application)
-4. Add authorized redirect URI: `http://localhost:3000/api/auth/callback/google`
-5. Copy Client ID → `GOOGLE_CLIENT_ID` and Client Secret → `GOOGLE_CLIENT_SECRET`
-
 ### Google Places API
-1. In the same Google Cloud project, enable the **Places API (New)**
+1. In a [Google Cloud](https://console.cloud.google.com) project, enable the **Places API (New)**
 2. Create an API Key → restrict to Places API
 3. Copy to `GOOGLE_PLACES_API_KEY`
 
@@ -170,7 +163,7 @@ launchgrid-ai/
 ├── prisma/schema.prisma         # Database models
 ├── src/
 │   ├── app/                     # Next.js App Router pages + API routes
-│   │   ├── (auth)/             # Login + Signup pages
+│   │   ├── (auth)/             # Login page (one password)
 │   │   ├── (dashboard)/        # Protected dashboard pages
 │   │   ├── p/[publicId]/       # Public proposal view
 │   │   └── api/                # API route handlers

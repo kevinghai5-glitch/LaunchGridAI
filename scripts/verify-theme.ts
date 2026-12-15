@@ -1,5 +1,5 @@
 /**
- * THEME PROOF — the dark operator theme is applied, complete and readable, and it
+ * THEME PROOF — the operator theme (dark and light) is applied, complete and readable, and it
  * CANNOT reach a client-facing document. Run offline: no network, no database, no
  * API key.
  *
@@ -46,17 +46,16 @@
  *                                falls back — usually to black on black, which is
  *                                how "half the text vanished" happens.
  *
- *   D. DARK IS THE SHIPPED     — the applied palette is the dark block, token by
- *      STATE                     token, against the values the owner supplied. Not
- *                                light, not an opt-in a user has to find, and not
- *                                conditional on prefers-color-scheme.
+ *   D. BOTH PALETTES ARE AS    — dark and light, token by token, against the values
+ *      MEASURED, DARK DEFAULT    measured from the reference site. Dark is what you
+ *                                get with no cookie; light only ever comes from the
+ *                                toggle, never from prefers-color-scheme.
  *
  *   E. CONTRAST, MECHANICALLY  — the WCAG ratio for every foreground/background
  *                                pairing the dashboard actually writes, computed
  *                                and PRINTED. The owner cannot check this himself
- *                                without opening every page, and unreadable muted
- *                                text on #262624 is the single most likely
- *                                regression in this whole change.
+ *                                without opening every page. Run once per palette,
+ *                                because light mode is where a grey quietly fails.
  *
  * READ THE LABELS. Some checks below prove a RUNTIME guarantee (the code renders
  * the right bytes), some are a SOURCE-LEVEL scan (the file does not contain a rule
@@ -77,6 +76,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { DELIVERABLES, renderDeliverableHtml } from "@/lib/exporters/deliverables";
+import { parseTheme } from "@/lib/theme";
 import type { AssetPack } from "@/types";
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -142,6 +142,10 @@ const codeOnly = (rel: string): string => blankComments(read(rel));
 const GLOBALS = "src/app/globals.css";
 const ROOT_LAYOUT = "src/app/layout.tsx";
 const DASH_LAYOUT = "src/app/(dashboard)/layout.tsx";
+const AUTH_LAYOUT = "src/app/(auth)/layout.tsx";
+/** The client component that renders `.lg-app` and data-theme, for both layouts. */
+const THEME_SHELL = "src/components/dashboard/ThemeShell.tsx";
+const THEME_LIB = "src/lib/theme.ts";
 // The teaser (src/app/a/[publicId]/page.tsx) was deleted with the cold audit on
 // 2026-07-29. The public proposal page is now the ONE client route under the
 // root layout, so it inherits the whole fence the teaser used to be measured by.
@@ -214,133 +218,88 @@ const BRAND_VALUES = Object.values(BRAND).map((v) => v.toLowerCase());
 const BRAND_SERIF_TOKENS = ["Source Serif 4", "Georgia", "Times New Roman", "serif"];
 
 /**
- * The owner's DARK palette, transcribed from his brief. This is the shipped set.
- * `--radius` is included because it came with the palette and D1 checks it too.
+ * THE TWO PALETTES, matched to spacexsi.com at the owner's request (2026-12-15):
+ * "match 1:1 this website … and make a toggle in the top corner for light mode".
+ * Both are live; the toggle picks one. Values not on the site, each on purpose:
+ *   · --radius 4px — the site is fully square; the owner asked for "very slightly
+ *     rounded", so this is his number and not the site's.
+ *   · the LIGHT green, amber and red — the site's own miss AA as text on white
+ *     (2.3–3.8:1), so they are darkened until they pass.
+ *   · --danger in dark — eased off the site's red for the same reason.
  */
 const OWNER_DARK: Record<string, string> = {
-  "--background": "#262624",
-  "--foreground": "#c3c0b6",
-  "--card": "#262624",
-  "--card-foreground": "#faf9f5",
-  "--popover": "#30302e",
-  "--popover-foreground": "#e5e5e2",
-  "--primary": "#d97757",
-  "--primary-foreground": "#ffffff",
-  "--secondary": "#faf9f5",
-  "--secondary-foreground": "#30302e",
-  "--muted": "#1b1b19",
-  "--muted-foreground": "#b7b5a9",
-  "--accent": "#1a1915",
-  "--accent-foreground": "#f5f4ee",
-  "--destructive": "#ef4444",
-  "--destructive-foreground": "#ffffff",
-  "--border": "#3e3e38",
-  "--input": "#52514a",
-  "--ring": "#d97757",
-  "--chart-1": "#b05730",
-  "--chart-2": "#9c87f5",
-  "--chart-3": "#1a1915",
-  "--chart-4": "#2f2b48",
-  "--chart-5": "#b4552d",
-  "--sidebar": "#1f1e1d",
-  "--sidebar-foreground": "#c3c0b6",
-  "--sidebar-primary": "#343434",
-  "--sidebar-primary-foreground": "#fbfbfb",
-  "--sidebar-accent": "#0f0f0e",
-  "--sidebar-accent-foreground": "#c3c0b6",
-  "--sidebar-border": "#ebebeb",
-  "--sidebar-ring": "#b5b5b5",
-  "--radius": "0.5rem",
+  "--bg": "#000000",
+  "--sidebar": "#000000",
+  "--surface": "#141414",
+  "--surface-2": "#1f1f1f",
+  "--surface-hi": "#272727",
+  "--soft": "#3a3a3a",
+  "--soft-hover": "#474747",
+  "--line": "#292929",
+  "--text": "#ffffff",
+  "--text-2": "#cccccc",
+  "--text-3": "#a1a1a1",
+  "--text-4": "#8f8f8f",
+  "--accent": "#ffffff",
+  "--accent-text": "#000000",
+  "--money": "#4ade80",
+  "--warn": "#f8c630",
+  "--danger": "#e66565",
+  "--cobalt": "#0055ff",
+  "--signal": "#ff1a1a",
+  "--radius": "4px",
+  // the shadcn names Tailwind reads have to land on the same values
+  "--background": "#000000",
+  "--foreground": "#ffffff",
+  "--card": "#141414",
+  "--popover": "#141414",
+  "--primary": "#ffffff",
+  "--primary-foreground": "#000000",
+  "--border": "#292929",
+  "--muted-foreground": "#a1a1a1",
 };
 
-/** The owner's LIGHT palette. Defined in globals.css, NOT the shipped state. */
 const OWNER_LIGHT: Record<string, string> = {
-  "--background": "#faf9f5",
-  "--foreground": "#3d3929",
-  "--card": "#faf9f5",
-  "--card-foreground": "#141413",
+  "--bg": "#f4f5f6",
+  "--sidebar": "#f4f5f6",
+  "--surface": "#ffffff",
+  "--surface-2": "#eaebeb",
+  "--surface-hi": "#e0e1e2",
+  "--soft": "#e0e1e2",
+  "--soft-hover": "#d2d4d5",
+  "--line": "#e0e1e2",
+  "--text": "#000000",
+  "--text-2": "#36383a",
+  "--text-3": "#5c5d5e",
+  "--text-4": "#676869",
+  "--accent": "#000000",
+  "--accent-text": "#ffffff",
+  "--money": "#0d7235",
+  "--warn": "#805300",
+  "--danger": "#bd1e1e",
+  "--cobalt": "#0055ff",
+  "--signal": "#ff1a1a",
+  "--radius": "4px",
+  "--background": "#f4f5f6",
+  "--foreground": "#000000",
+  "--card": "#ffffff",
   "--popover": "#ffffff",
-  "--popover-foreground": "#28261b",
-  "--primary": "#c96442",
-  "--secondary": "#e9e6dc",
-  "--secondary-foreground": "#535146",
-  "--muted": "#ede9de",
-  "--muted-foreground": "#83827d",
-  "--accent": "#e9e6dc",
-  "--accent-foreground": "#28261b",
-  "--border": "#dad9d4",
-  "--input": "#b4b2a7",
-  "--ring": "#c96442",
-  "--sidebar": "#f5f4ee",
-  "--sidebar-foreground": "#3d3d3a",
-  "--chart-3": "#ded8c4",
-  "--chart-4": "#dbd3f0",
+  "--primary": "#000000",
+  "--primary-foreground": "#ffffff",
+  "--border": "#e0e1e2",
+  "--muted-foreground": "#5c5d5e",
 };
 
 /**
- * THE THREE DEVIATIONS from the owner's literal names, each with the token that
- * preserves his supplied value and the reason. globals.css documents all three in
- * prose; D1 asserts the prose is true, which is the only version that survives an
- * edit. A deviation that is not in this table is an unexplained change and fails.
+ * Every dashboard value, from BOTH palettes, for the "did any of this leak into a
+ * client document" sweep in A4. #ffffff is left out on purpose: it is the client
+ * documents' own --surface as well, so searching for it would fail every document
+ * for a colour that was always theirs.
  */
-const DECLARED_DEVIATIONS: {
-  token: string;
-  ownerValue: string;
-  shippedValue: string;
-  preservedAt: string;
-  why: string;
-}[] = [
-  {
-    token: "--accent",
-    ownerValue: "#1a1915",
-    shippedValue: "#d97757",
-    preservedAt: "--accent-subtle",
-    why:
-      "in his palette --accent is shadcn's subtle hover SURFACE (a near-black); in this " +
-      "codebase --accent is the BRAND accent, read as text/icon/border colour at ~129 call " +
-      "sites. His literal would turn all of them near-black on a near-black surface.",
-  },
-  {
-    token: "--background",
-    ownerValue: "#262624",
-    shippedValue: "#1f1e1d",
-    preservedAt: "--card",
-    why:
-      "his --background and --card are the same colour; his #262624 sits on the CARD so " +
-      "cards stay distinguishable. The canvas was first mapped to his --muted (#1b1b19), " +
-      "then moved to his --sidebar (#1f1e1d) by OWNER RULING 2026-08-01: every page canvas " +
-      "matches the nav bar — 'that's Claude's real colour'. The canvas token references " +
-      "var(--sidebar), so the two cannot drift.",
-  },
-  {
-    token: "--primary-foreground",
-    ownerValue: "#ffffff",
-    shippedValue: "#1a1915",
-    preservedAt: "--accent-fill-text",
-    why:
-      "white on flat #d97757 measures 3.12:1 — below AA for normal text. His own #1a1915 on " +
-      "#d97757 measures 5.63:1. White is kept where it passes: on the gradient's deep end.",
-  },
-];
-
-/**
- * Every dark-palette value, for the "did any of this leak into a client document"
- * sweep in A4. Includes the derived --lgx-* steps, because a leak of a derived
- * value is exactly as visible as a leak of a supplied one.
- *
- * #ffffff IS DELIBERATELY ABSENT. It is in the dark palette (--primary-foreground,
- * --destructive-foreground) AND it is the client documents' --surface. It is the
- * one value the two palettes share, so searching for it would fail every document
- * for a colour that was always theirs. Named here rather than silently dropped.
- */
-const DARK_PALETTE_HEXES = [
-  "#262624", "#c3c0b6", "#faf9f5", "#30302e", "#e5e5e2", "#d97757", "#1b1b19",
-  "#b7b5a9", "#3e3e38", "#52514a", "#ef4444", "#b05730", "#9c87f5", "#1a1915",
-  "#2f2b48", "#b4552d", "#1f1e1d", "#343434", "#fbfbfb", "#0f0f0e", "#ebebeb",
-  "#b5b5b5", "#f5f4ee", "#6dbf95", "#d4b04a", "#a8a69b", "#939185", "#e89478",
-  "#3a3934", "#6b6961",
-];
 const SHARED_WITH_BRAND = ["#ffffff"];
+const DARK_PALETTE_HEXES = Array.from(
+  new Set([...Object.values(OWNER_DARK), ...Object.values(OWNER_LIGHT)])
+).filter((v) => v.startsWith("#") && !SHARED_WITH_BRAND.includes(v));
 
 /* ════════════════════════════════════════════════════════════════════════════
  * COLOUR ARITHMETIC — sRGB, alpha compositing, WCAG 2.1 relative luminance.
@@ -503,7 +462,8 @@ function parseCss(src: string): CssRule[] {
       }
       rules.push({
         selector: prelude.replace(/\s+/g, " "),
-        selectors: prelude.split(",").map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean),
+        // commas inside :is(a, b) are part of ONE selector, not a list
+        selectors: prelude.split(/,(?![^(]*\))/).map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean),
         at: [...at],
         decls: parseDecls(css.slice(i + 1, j - 1)),
         line: css.slice(0, i).split("\n").length,
@@ -528,11 +488,12 @@ const GLOBALS_SRC = read(GLOBALS);
 const GLOBAL_RULES = parseCss(GLOBALS_SRC);
 
 /**
- * THE APPLIED SELECTOR CHAIN — what is live when the dashboard shell is mounted.
- * `.lg-app` carries `data-theme="dark"`, and it is a descendant of <html>, so all
- * three of these contribute and the last declaration wins.
+ * THE APPLIED SELECTOR CHAINS — what is live on the shell in each mode. Later
+ * declarations win, except that the light palette's selector carries a class AND an
+ * attribute, so it also beats the structure block declared after it.
  */
-const APPLIED_CHAIN = [":root", ".lg-app", '[data-theme="dark"]'];
+const DARK_CHAIN = [":root", ".lg-app", '[data-theme="dark"]'];
+const LIGHT_SELECTOR = '.lg-app[data-theme="light"]';
 
 /** Custom-property declarations from a chosen set of selectors, in source order. */
 function collectTokens(selectors: string[]): Map<string, string> {
@@ -546,8 +507,21 @@ function collectTokens(selectors: string[]): Map<string, string> {
   return out;
 }
 
-const SHIPPED = collectTokens(APPLIED_CHAIN);
-const LIGHT_ONLY = collectTokens([".lg-theme-light"]);
+const SHIPPED = collectTokens(DARK_CHAIN);
+const LIGHT_ONLY = collectTokens([LIGHT_SELECTOR]);
+const LIGHT = new Map([...Array.from(SHIPPED), ...Array.from(LIGHT_ONLY)]);
+
+type Mode = "dark" | "light";
+const PALETTES: Record<Mode, Map<string, string>> = { dark: SHIPPED, light: LIGHT };
+/** Which palette shipped() and tokenColor() read. Section E runs once per mode. */
+let active: Map<string, string> = SHIPPED;
+function checkBothModes(name: string, fn: () => void): void {
+  for (const mode of ["dark", "light"] as const) {
+    active = PALETTES[mode];
+    check(`${name} [${mode}]`, fn);
+  }
+  active = SHIPPED;
+}
 
 /** Follow a var() chain to a literal. Honours an inline fallback. */
 function resolveIn(tokens: Map<string, string>, value: string, depth = 0): string {
@@ -561,7 +535,7 @@ function resolveIn(tokens: Map<string, string>, value: string, depth = 0): strin
   return resolveIn(tokens, next, depth + 1);
 }
 
-const shipped = (token: string): string => resolveIn(SHIPPED, `var(${token})`);
+const shipped = (token: string): string => resolveIn(active, `var(${token})`);
 
 /** Every --token named anywhere inside a value, including inside a font stack. */
 function referencedTokens(value: string): string[] {
@@ -618,34 +592,19 @@ const INK_TOKENS: { token: string; role: "body" | "secondary" | "status"; on: "d
   { token: "--warn", role: "status", on: "dark" },
   { token: "--warning", role: "status", on: "dark" },
   { token: "--danger", role: "status", on: "dark" },
-  // The ink for the --secondary BRIGHT fill (near-white chip), never for a dark
-  // surface. Sidebar.tsx names it SB_ON_BRIGHT for exactly that reason.
+  // Measured on its own fill, the secondary button.
   { token: "--secondary-foreground", role: "body", on: "bright" },
 ];
 
 /* ════════════════════════════════════════════════════════════════════════════
  * KNOWN CONTRAST DEBT — the logged, reasoned override.
  *
- * WHY THIS TABLE EXISTS AND NOT A BLOCK. Seven pairings in this design miss AA.
- * Every one of them lives in a file this workflow does not own, and none of them
- * is new to the theme change in the sense that matters: the pattern was already
- * written, and repointing a token moved the number. A gate that fails the whole
- * build for a 10px metadata chip would be commented out inside a week and then
- * nothing would be checked at all. So the gate stays, and the misses are LOGGED
- * with their measured ratio, the ratio under the OLD palette, an absolute floor,
- * and the exact edit that clears them.
- *
- * The table is self-cleaning. Each entry fails if:
- *   · the ratio drops below `floor`               — it got worse than tolerable
- *   · the ratio drops below `measured` at all     — it regressed since recorded
- *   · the ratio now clears `threshold`            — the entry is dead weight and
- *                                                   is hiding the next drift
- * And a pair that misses WITHOUT an entry here fails outright, so new debt cannot
- * be added silently.
- *
- * `was` is the ratio the same pairing measured under the PREVIOUS palette
- * (near-black surfaces, oklch blue accent), computed once by hand and recorded so
- * the owner can tell a regression from inherited debt at a glance.
+ * EMPTY since the 2026-12-15 restyle: the five entries it held were all about the
+ * terracotta palette and its gradient, and both are gone. The mechanism stays. A
+ * pairing that misses WITHOUT an entry fails outright; an entry fails if the ratio
+ * drops below `floor`, gets worse than `measured`, or now clears `threshold` (dead
+ * weight that would hide the next drift). `was` is the ratio before the change that
+ * caused the miss, so a regression can be told from inherited debt at a glance.
  * ══════════════════════════════════════════════════════════════════════════ */
 
 interface ContrastDebt {
@@ -663,117 +622,7 @@ interface ContrastDebt {
   sites: string[];
 }
 
-const KNOWN_CONTRAST_DEBT: ContrastDebt[] = [
-  {
-    id: "accent-soft-pill",
-    bg: "--accent-soft",
-    ink: "--accent",
-    over: "--surface",
-    measured: 3.72,
-    threshold: AA_BODY,
-    floor: AA_LARGE,
-    was: 5.73,
-    why:
-      "the accent pill: terracotta ink on an 18%-terracotta wash. REGRESSION — the old blue " +
-      "accent measured 5.73:1 on a near-black card. 10 call sites across studio, call-queue, " +
-      "playbook, calendar, library and AssetPackView, all at 10–14px, so none qualifies as " +
-      "WCAG large text.",
-    fix:
-      "globals.css block B: make the wash OPAQUE so its contrast stops depending on what is " +
-      "behind it — `--lgx-accent-soft: #38271f` (4.55:1 with --accent, 13.49:1 with --text) — " +
-      "and give the glow its own translucent token: add `--lgx-accent-glow: rgba(217,119,87,.18)` " +
-      "and point block D's `--accent-glow` at it instead of --lgx-accent-soft.",
-    sites: [
-      "src/app/(dashboard)/studio/page.tsx:684,1191,1262,1310,1638",
-      "src/app/(dashboard)/call-queue/page.tsx:864",
-      "src/app/(dashboard)/playbook/PlaybookBody.tsx:455",
-      "src/app/(dashboard)/calendar/page.tsx:777",
-      "src/app/(dashboard)/library/page.tsx:1228",
-      "src/components/businesses/AssetPackView.tsx:318",
-    ],
-  },
-      {
-    id: "danger-pill",
-    bg: "--danger-soft",
-    ink: "--danger",
-    over: "--surface",
-    measured: 3.53,
-    threshold: AA_BODY,
-    floor: AA_LARGE,
-    was: 6.1,
-    why:
-      ".lg-pill-danger — #ef4444 on a 13% wash of itself. REGRESSION from 6.10:1. Same root " +
-      "cause as danger-ink-on-card: the ink is too dark for a dark surface.",
-    fix:
-      "the --lgx-danger-ink edit above raises this to 4.28:1 on a card. To clear 4.5 as well, " +
-      "drop the wash to 0.10: `--lgx-danger-soft: rgba(239, 68, 68, 0.10)`.",
-    sites: ["src/app/globals.css:776 (.lg-pill-danger)"],
-  },
-  {
-    id: "gradient-light-stop",
-    bg: "--accent-grad",
-    ink: "#ffffff",
-    over: null,
-    measured: 2.35,
-    threshold: AA_BODY,
-    // Below AA-large, and deliberately recorded that way rather than dressed up.
-    // The floor is the measured value: this may not get one shade worse.
-    floor: 2.35,
-    was: 2.29,
-    why:
-      "INHERITED, NOT A REGRESSION — the old blue gradient's light stop measured 2.29:1 with " +
-      "the same white ink, so this has been shipping for as long as .lg-grad has existed. " +
-      "White text over the gradient reads 4.94:1 at the deep end (#b05730) and 2.35:1 at the " +
-      "light end (#e89478). The globals.css comment cites only the deep end, which is the half " +
-      "that passes. This is the worst number in the whole theme and the owner should see it.",
-    fix:
-      "use the FLAT accent fill for anything carrying a label: `.lg-pill-active`, `.lg-grad` → " +
-      "`background: var(--accent-fill)` (#b05730), white ink, a uniform 4.94:1. If the gradient " +
-      "stays, either cap its light stop at #b85a36 (white = 4.61:1) or switch the ink to " +
-      "`var(--lgx-accent-ink)` (#1a1915, min 3.56:1 across the stops — large text only).",
-    sites: [
-      "src/app/globals.css:772 (.lg-pill-active)",
-      "src/app/globals.css:779 (.lg-grad)",
-    ],
-  },
-  {
-    id: "accent-glyph-on-raised",
-    bg: "--surface-2",
-    ink: "--accent",
-    over: null,
-    measured: 4.24,
-    threshold: AA_BODY,
-    floor: AA_LARGE,
-    was: 6.74,
-    why:
-      "two icon tiles — a 38px box with a 16px glyph and a 44px icon container. As NON-TEXT " +
-      "content (WCAG 1.4.11) the requirement is 3:1 and this clears it; it is listed because " +
-      "the glyph in the 38px box is a text node, so the stricter reading applies.",
-    fix:
-      "use `var(--accent-hover)` for the glyph on a --surface-2 tile (5.63:1), or drop the tile " +
-      "to --surface (4.86:1).",
-    sites: [
-      "src/app/(dashboard)/playbook/PlaybookBody.tsx:888",
-      "src/app/(dashboard)/dashboard/DashboardBody.tsx:173",
-    ],
-  },
-  {
-    id: "text4-on-active",
-    bg: "--surface-hi",
-    ink: "--text-4",
-    over: null,
-    measured: 3.65,
-    threshold: AA_BODY,
-    floor: AA_LARGE,
-    was: 3.02,
-    why:
-      "INHERITED AND IMPROVED — the same pairing measured 3.02:1 under the old palette. One " +
-      "10px count chip. --text-4 is documented as the faintest step ON A CARD (4.79:1); this " +
-      "is its use one surface higher.",
-    fix: "use `var(--text-3)` at this one site — 4.73:1 on --surface-hi, and visually near-identical.",
-    sites: ["src/app/(dashboard)/call-queue/page.tsx:796"],
-  },
-];
+const KNOWN_CONTRAST_DEBT: ContrastDebt[] = [];
 
 /**
  * Debt keys are matched on a normalised form. Without this, `color: #fff` in
@@ -994,16 +843,15 @@ check("A5 · no fence class, theme marker or dashboard token reaches a client do
   const FORBIDDEN = [
     "lg-app",
     "lg-dashboard",
-    "lg-theme-dark",
-    "lg-theme-light",
+    "data-theme",
     'data-theme="dark"',
-    "--lgx-",
     "--surface-hi",
     "--text-2",
     "--text-3",
     "--text-4",
     "--line-strong",
-    "--accent-grad",
+    "--cobalt",
+    "--signal",
     "--sidebar",
     "--card-foreground",
     "prefers-color-scheme",
@@ -1044,13 +892,13 @@ check("A6 · the public proposal page carries no off-brand hex of its own", () =
 check("A7 · the sweep is not vacuous — it CATCHES a doctored document", () => {
   // Without this, A3/A4 would keep passing if the matcher silently stopped
   // matching anything at all.
-  const doctored = DELIVERABLE_DOCS[0].html.replace(BRAND.paper.toUpperCase(), "#262624");
+  const doctored = DELIVERABLE_DOCS[0].html.replace(BRAND.paper.toUpperCase(), "#141414");
   const darkHits = DARK_PALETTE_HEXES.filter((h) => doctored.toLowerCase().includes(h));
   const offBrand = hexesIn(doctored).filter((h) => !BRAND_VALUES.includes(h));
   show("A4 predicate on the doctored copy", darkHits);
   show("A3 predicate on the doctored copy", offBrand);
-  assert(darkHits.includes("#262624"), "the A4 dark-value sweep no longer catches a swapped background");
-  assert(offBrand.includes("#262624"), "the A3 exact-set check no longer catches an added colour");
+  assert(darkHits.includes("#141414"), "the A4 dark-value sweep no longer catches a swapped background");
+  assert(offBrand.includes("#141414"), "the A3 exact-set check no longer catches an added colour");
   assert(
     !DARK_PALETTE_HEXES.some((h) => DELIVERABLE_DOCS[0].html.toLowerCase().includes(h)),
     "the undoctored document already trips the sweep — the check would be meaningless"
@@ -1084,7 +932,7 @@ check("A7 · the sweep is not vacuous — it CATCHES a doctored document", () =>
 section("B · THE THEME CANNOT REACH A CLIENT ROUTE — every global rule, named");
 
 /** Markers that pin a rule inside the operator shell. */
-const FENCE_MARKERS = [".lg-app", ".lg-theme-dark", ".lg-theme-light", ".dark", '[data-theme="dark"]', ".lg-dashboard"];
+const FENCE_MARKERS = [".lg-app", '[data-theme="dark"]', ".lg-dashboard"];
 
 const isFenced = (sel: string): boolean => FENCE_MARKERS.some((m) => sel.includes(m));
 /** A selector with a class, id or attribute component. The proposal page renders
@@ -1183,26 +1031,40 @@ check("B1 · the ROOT layout puts no theme marker on <html> or <body>", () => {
   );
 });
 
-check("B2 · the DASHBOARD layout is where the theme is applied", () => {
-  const src = codeOnly(DASH_LAYOUT);
-  const hasApp = /className="[^"]*\blg-app\b[^"]*"/.test(src);
-  const hasDashboard = /className="[^"]*\blg-dashboard\b[^"]*"/.test(src);
-  const hasDataTheme = /data-theme="dark"/.test(src);
-  show("lg-app on the shell      ", hasApp);
-  show("lg-dashboard on the shell", hasDashboard);
-  show('data-theme="dark"        ', hasDataTheme);
-  assert(hasApp, `lg-app is not applied in ${DASH_LAYOUT} — the theme paints nothing`);
-  assert(hasDashboard, `lg-dashboard is not applied in ${DASH_LAYOUT} — the operator's tables lose their min-width`);
-  assert(hasDataTheme, `data-theme="dark" is not on the shell — Tailwind's dark: variant is dead`);
+check("B2 · the theme is applied by ThemeShell, and only the operator's layouts render it", () => {
+  const shell = codeOnly(THEME_SHELL);
+  const hasApp = /className=\{`lg-app\b/.test(shell);
+  const hasDataTheme = /data-theme=\{theme\}/.test(shell);
+  show("lg-app on the shell     ", hasApp);
+  show("data-theme on the shell ", hasDataTheme);
+  assert(hasApp, `lg-app is not applied in ${THEME_SHELL} — the theme paints nothing`);
+  assert(hasDataTheme, `data-theme is not on the shell in ${THEME_SHELL} — the light palette can never apply`);
 
-  // and nowhere else, so there is exactly one place to reason about.
-  const others: string[] = [];
-  for (const rel of [ROOT_LAYOUT, PUBLIC_PROPOSAL_PAGE, PUBLIC_PROPOSAL, "src/app/page.tsx", "src/app/providers.tsx"]) {
-    const s = codeOnly(rel);
-    if (/\blg-app\b|\blg-theme-(dark|light)\b|data-theme=/.test(s)) others.push(rel);
+  for (const rel of [DASH_LAYOUT, AUTH_LAYOUT]) {
+    const src = codeOnly(rel);
+    show(`${rel} renders <ThemeShell>`, /<ThemeShell\b/.test(src));
+    assert(/<ThemeShell\b/.test(src), `${rel} no longer renders <ThemeShell> — those pages are unstyled`);
   }
-  show("other files applying a theme marker", others.length ? others : "(none)");
-  assert.equal(others.length, 0, `a theme marker escaped the dashboard layout: ${others.join(" ")}`);
+  const hasDashboard = /<ThemeShell\s[^>]*className="[^"]*\blg-dashboard\b/.test(codeOnly(DASH_LAYOUT));
+  show("lg-dashboard on the dashboard shell", hasDashboard);
+  assert(hasDashboard, `lg-dashboard is not applied in ${DASH_LAYOUT} — the operator's tables lose their min-width`);
+
+  // and nowhere else: every file under src is walked, so a new route that mounts
+  // the shell (or types the class by hand) has to be added here on purpose.
+  const allowed = new Set([DASH_LAYOUT, AUTH_LAYOUT, THEME_SHELL]);
+  const others: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(resolve(REPO, dir))) {
+      const rel = `${dir}/${entry}`;
+      if (statSync(resolve(REPO, rel)).isDirectory()) walk(rel);
+      else if (/\.tsx?$/.test(entry) && !allowed.has(rel)) {
+        if (/<ThemeShell\b|["'`\s]lg-app["'`\s]|data-theme=/.test(codeOnly(rel))) others.push(rel);
+      }
+    }
+  };
+  walk("src");
+  show("other files applying the theme", others.length ? others : "(none)");
+  assert.equal(others.length, 0, `the theme escaped the operator's layouts: ${others.join(" ")}`);
 });
 
 check("B3 · Tailwind's dark: variant is keyed to the shell, not to <html>", () => {
@@ -1511,7 +1373,8 @@ const OTHER_DEFINITION_SOURCES = {
     // 'Source Serif 4' in its stack and NONE of them loaded it, so the calculator,
     // the offer page and the deliverable covers were all rendering in the Georgia
     // fallback. It is loaded by next/font now, which is why it belongs here.
-    tokens: ["--font-sans", "--font-mono", "--font-serif"],
+    // --font-app is the operator UI face (Hanken Grotesk), read by --font-ui.
+    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app"],
     why: "next/font generates these; the root layout names them via the `variable:` option.",
   },
   /** Supplied by Radix on the element it measures, at runtime. */
@@ -1647,20 +1510,20 @@ check("C3 · no token in the shipped block references a name that does not exist
   );
 });
 
-check("C4 · the light block defines no token the dark block leaves out", () => {
-  // A token defined only under .lg-theme-light would be UNDEFINED in the shipped
-  // state — the same silent-drop failure as C1, arriving through the back door of
-  // a palette the owner supplied but does not ship.
-  const orphans = Array.from(LIGHT_ONLY.keys()).filter((t) => !SHIPPED.has(t)).sort();
-  show("tokens in the light block", LIGHT_ONLY.size);
-  show("tokens on the applied chain", SHIPPED.size);
-  show("light-only orphans", orphans.length ? orphans : "(none)");
-  assert.equal(
-    orphans.length,
-    0,
-    `defined for light but not for the shipped dark state: ${orphans.join(" ")}. Any component reading ` +
-      `one gets an invalid value and drops the declaration.`
-  );
+check("C4 · the light palette re-declares the WHOLE dark palette, and nothing else", () => {
+  // A token left out of light keeps its dark value there: white text on a white
+  // card. A token only in light is undefined in dark. Both are silent.
+  const darkPalette = GLOBAL_RULES.find((r) => r.selectors.includes('[data-theme="dark"]'));
+  assert(darkPalette, "the dark palette block is gone from globals.css");
+  const dark = darkPalette.decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop);
+  const missing = dark.filter((t) => !LIGHT_ONLY.has(t));
+  const orphans = Array.from(LIGHT_ONLY.keys()).filter((t) => !SHIPPED.has(t));
+  show("tokens in the dark palette ", dark.length);
+  show("tokens in the light palette", LIGHT_ONLY.size);
+  show("missing from light", missing.length ? missing : "(none)");
+  show("only in light", orphans.length ? orphans : "(none)");
+  assert.equal(missing.length, 0, `light mode would keep the DARK value of: ${missing.join(" ")}`);
+  assert.equal(orphans.length, 0, `defined for light but not for dark: ${orphans.join(" ")}`);
 });
 
 check("C5 · the token scan is not vacuous — it CATCHES a renamed token", () => {
@@ -1678,153 +1541,88 @@ check("C5 · the token scan is not vacuous — it CATCHES a renamed token", () =
 });
 
 /* ════════════════════════════════════════════════════════════════════════════
- * D · DARK IS THE SHIPPED STATE.
+ * D · BOTH PALETTES ARE AS MEASURED, AND DARK IS THE DEFAULT.
  *
- * SOURCE-LEVEL + ARITHMETIC. The owner's words were "make sure its dark mode not
- * light mode". Light is in the stylesheet because his CSS defined both and a
- * :root/.dark pair is the shape he handed over — but it has to be INERT, and the
- * dark values have to be what an element actually resolves to.
+ * SOURCE-LEVEL + ARITHMETIC. The owner asked for a light mode behind a toggle, so
+ * light is live now, but only ever because he pressed the button.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-section("D · DARK IS THE SHIPPED STATE — token by token against the supplied palette");
+section("D · BOTH PALETTES ARE AS MEASURED, AND DARK IS THE DEFAULT");
 
-check("D1 · every supplied dark value is what the applied chain resolves to", () => {
-  const mismatches: string[] = [];
-  const deviations: string[] = [];
-  for (const [token, ownerValue] of Object.entries(OWNER_DARK)) {
-    const got = shipped(token).toLowerCase();
-    if (got === ownerValue.toLowerCase()) continue;
-    const declared = DECLARED_DEVIATIONS.find((d) => d.token === token);
-    if (!declared) {
-      mismatches.push(`${token}: shipped ${got}, owner supplied ${ownerValue}`);
-      continue;
+for (const [mode, expected] of [["dark", OWNER_DARK], ["light", OWNER_LIGHT]] as const) {
+  check(`D1 · every ${mode} value is what the applied chain resolves to`, () => {
+    const mismatches: string[] = [];
+    for (const [token, want] of Object.entries(expected)) {
+      const got = resolveIn(PALETTES[mode], `var(${token})`).toLowerCase();
+      if (got !== want.toLowerCase()) mismatches.push(`${token}: resolves to ${got}, recorded as ${want}`);
     }
-    if (declared.shippedValue.toLowerCase() !== got) {
-      mismatches.push(
-        `${token}: shipped ${got}, but the declared deviation says ${declared.shippedValue}`
-      );
-      continue;
-    }
-    const preserved = shipped(declared.preservedAt).toLowerCase();
-    if (preserved !== declared.ownerValue.toLowerCase()) {
-      mismatches.push(
-        `${token}: deviates to ${got}, and the value it claims to preserve at ${declared.preservedAt} ` +
-          `is ${preserved}, not ${declared.ownerValue}`
-      );
-      continue;
-    }
-    deviations.push(`${token} ${ownerValue} → ${got} (his value kept at ${declared.preservedAt})`);
-  }
-  show("tokens compared", Object.keys(OWNER_DARK).length);
-  show("exact matches", Object.keys(OWNER_DARK).length - deviations.length - mismatches.length);
-  console.log("          · declared deviations, each with the token that keeps his value:");
-  for (const d of DECLARED_DEVIATIONS) row(`${d.token}: ${d.ownerValue} → ${d.shippedValue}   kept at ${d.preservedAt}`);
-  show("undeclared mismatches", mismatches.length ? mismatches : "(none)");
-  assert.equal(
-    mismatches.length,
-    0,
-    `the shipped palette diverges from the one the owner supplied, with no reason on record:\n  ${mismatches.join("\n  ")}`
-  );
-  assert.equal(
-    deviations.length,
-    DECLARED_DEVIATIONS.length,
-    `DECLARED_DEVIATIONS lists ${DECLARED_DEVIATIONS.length} entr(y/ies) but only ${deviations.length} still ` +
-      `deviate. A dead exemption hides the next drift — delete the stale one.`
-  );
-});
+    show("tokens compared", Object.keys(expected).length);
+    show("mismatches", mismatches.length ? mismatches : "(none)");
+    assert.equal(
+      mismatches.length,
+      0,
+      `the ${mode} palette drifted from the recorded one. If it was on purpose, record it here:\n  ${mismatches.join("\n  ")}`
+    );
+  });
+}
 
-check("D2 · the palette is NOT conditional on the viewer's OS setting", () => {
+check("D2 · only the toggle picks light — never the viewer's OS, and dark is the default", () => {
   const css = blankComments(GLOBALS_SRC);
   const mediaBlocks = Array.from(css.matchAll(/@media([^{]*)\{/g)).map((m) => m[1].trim());
   const colorScheme = mediaBlocks.filter((b) => b.includes("prefers-color-scheme"));
   show("@media blocks in globals.css", mediaBlocks);
   show("gated on prefers-color-scheme", colorScheme.length ? colorScheme : "(none)");
-  assert.equal(
-    colorScheme.length,
-    0,
-    `a palette block is behind ${colorScheme.join(" ")}. The operator's OS setting would decide whether ` +
-      `his dashboard is dark, which is not what "make sure its dark mode not light mode" means.`
-  );
-  const dashSrc = codeOnly(DASH_LAYOUT);
+  assert.equal(colorScheme.length, 0, `a palette block is behind ${colorScheme.join(" ")}; the toggle would lose to the OS`);
+  for (const rel of [DASH_LAYOUT, AUTH_LAYOUT, THEME_SHELL, THEME_LIB]) {
+    assert(!/matchMedia|prefers-color-scheme/.test(codeOnly(rel)), `${rel} reads the OS colour scheme`);
+  }
+
+  const parsed = [undefined, "", "dark", "LIGHT", "junk", "light"].map((v) => `${String(v)} → ${parseTheme(v)}`);
+  show("cookie → theme", parsed);
+  assert.equal(parseTheme(undefined), "dark", "with no cookie the dashboard must be dark");
+  assert.equal(parseTheme("junk"), "dark", "an unreadable cookie must fall back to dark");
+  assert.equal(parseTheme("light"), "light", "the toggle's own cookie value is no longer understood");
+
+  // the server reads the cookie, so the first paint is already right (no flash)
+  for (const rel of [DASH_LAYOUT, AUTH_LAYOUT]) {
+    assert(
+      /initialTheme=\{parseTheme\(cookies\(\)\.get\(THEME_COOKIE\)\?\.value\)\}/.test(codeOnly(rel)),
+      `${rel} no longer passes the cookie's theme to the shell — the page would load dark, then flip`
+    );
+  }
+});
+
+check("D3 · the light palette beats the dark one when it is on, and reaches portalled menus", () => {
+  // The dark block also names `.lg-app`, so light needs a MORE specific selector,
+  // not just a later one. It is declared on <html> too because dialogs, menus and
+  // toasts mount on <body>, outside the shell.
+  const rule = GLOBAL_RULES.find((r) => r.selectors.includes(LIGHT_SELECTOR) && r.decls.some((d) => d.prop === "--bg"));
+  assert(rule, `${GLOBALS} has no ${LIGHT_SELECTOR} palette block`);
+  show("light block", `${GLOBALS}:${rule.line} ${rule.selector}`);
   assert(
-    !/useState|useEffect|localStorage|matchMedia/.test(dashSrc.split("return (")[0] ?? ""),
-    `${DASH_LAYOUT} reads a runtime preference before applying the theme — dark must not be an opt-in`
+    rule.selectors.some((s) => s.startsWith("html:has(.lg-app[data-theme=\"light\"])")),
+    "the light palette is not on <html> — dialogs and menus would stay dark in light mode"
+  );
+  assert(
+    rule.selectors.every((s) => isFenced(s)),
+    "the light palette is declared outside the fence"
   );
 });
 
-check("D3 · the dark block WINS on :root, by source order", () => {
-  // Both blocks list :root with equal specificity, so the later one wins. That is
-  // the entire mechanism making dark the default, and it survives only as long as
-  // the order does.
-  const rootBlocks = GLOBAL_RULES.filter(
-    (r) => r.selectors.includes(":root") && r.decls.some((d) => d.prop === "--background")
-  );
-  const lightIdx = rootBlocks.findIndex((r) => r.decls.some((d) => d.prop === "--background" && d.value.toLowerCase() === OWNER_LIGHT["--background"]));
-  const darkIdx = rootBlocks.findIndex((r) => r.decls.some((d) => d.prop === "--background" && d.value.toLowerCase() === OWNER_DARK["--background"]));
-  show("rules declaring --background on :root", rootBlocks.map((r) => `${GLOBALS}:${r.line} ${r.selector}`));
-  show("light block position", lightIdx);
-  show("dark block position ", darkIdx);
-  show("--background as resolved on the applied chain", shipped("--background"));
-  assert(lightIdx >= 0, "the light block no longer declares --background on :root — D3 cannot check the order");
-  assert(darkIdx >= 0, "the dark block no longer declares --background on :root — the palette may not be applied at all");
-  assert(
-    darkIdx > lightIdx,
-    `the LIGHT block is declared after the DARK one on :root (light at index ${lightIdx}, dark at ${darkIdx}). ` +
-      `Equal specificity means the last one wins, so the dashboard would load light.`
-  );
-  // and .lg-app carries the palette itself, so the shell stays dark even if it is
-  // ever mounted inside a light ancestor.
-  const darkRule = rootBlocks[darkIdx];
-  show("dark block selector list", darkRule.selectors);
-  assert(
-    darkRule.selectors.includes(".lg-app"),
-    "the dark block is not declared on .lg-app; the shell would inherit whatever an ancestor set"
-  );
-});
-
-check("D4 · the light palette is UNREACHABLE — nothing applies its class", () => {
-  const hits: string[] = [];
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(resolve(REPO, dir))) {
-      const rel = `${dir}/${entry}`;
-      if (statSync(resolve(REPO, rel)).isDirectory()) {
-        walk(rel);
-        continue;
-      }
-      if (!/\.(ts|tsx)$/.test(entry)) continue;
-      const src = blankComments(readFileSync(resolve(REPO, rel), "utf8"));
-      if (/\blg-theme-light\b/.test(src)) hits.push(rel);
-    }
-  };
-  walk("src");
-  show("files applying lg-theme-light", hits.length ? hits : "(none)");
-  show("light-block selectors in globals.css", GLOBAL_RULES.filter((r) => r.selectors.includes(".lg-theme-light")).map((r) => `${GLOBALS}:${r.line}`));
-  assert.equal(
-    hits.length,
-    0,
-    `lg-theme-light is applied in ${hits.join(" ")}. The light palette is transcribed for completeness ` +
-      `and must stay inert — the owner ships dark.`
-  );
-});
-
-check("D5 · the applied state is dark ARITHMETICALLY, not just by name", () => {
-  // The last word on "is it dark": measure it. A canvas that resolved to a light
-  // value would pass every name-based check above and still be wrong.
-  const canvas = tokenColor("--bg");
-  const card = tokenColor("--surface");
-  const ink = tokenColor("--text");
-  assert(canvas && card && ink, "the canvas, card or body ink no longer resolves to a flat colour");
-  const lc = luminance(canvas);
-  const lk = luminance(card);
-  const li = luminance(ink);
-  show("--bg     ", `${shipped("--bg")}  luminance ${r2(lc)}`);
-  show("--surface", `${shipped("--surface")}  luminance ${r2(lk)}`);
-  show("--text   ", `${shipped("--text")}  luminance ${r2(li)}`);
-  show("ink is lighter than canvas", li > lc);
-  assert(lc < 0.05, `the canvas resolves to ${shipped("--bg")} (luminance ${r2(lc)}) — that is not a dark canvas`);
-  assert(lk < 0.05, `the card resolves to ${shipped("--surface")} (luminance ${r2(lk)}) — that is not a dark card`);
-  assert(li > 0.7, `the body ink resolves to ${shipped("--text")} (luminance ${r2(li)}) — dark ink on a dark canvas`);
-  assert(lk > lc, "the card is not lighter than the canvas; the surface ladder has inverted");
+check("D4 · each mode is dark or light ARITHMETICALLY, not just by name", () => {
+  for (const mode of ["dark", "light"] as const) {
+    active = PALETTES[mode];
+    const canvas = tokenColor("--bg");
+    const card = tokenColor("--surface");
+    const ink = tokenColor("--text");
+    assert(canvas && card && ink, `${mode}: the canvas, card or body ink no longer resolves to a flat colour`);
+    const [lc, lk, li] = [luminance(canvas), luminance(card), luminance(ink)];
+    show(`${mode}: canvas / card / ink luminance`, `${r2(lc)} / ${r2(lk)} / ${r2(li)}`);
+    assert(lk > lc, `${mode}: the card is not lighter than the canvas; cards have no border, so they would vanish`);
+    if (mode === "dark") assert(lc < 0.05 && lk < 0.05 && li > 0.7, "dark mode is not dark");
+    else assert(lc > 0.85 && lk > 0.9 && li < 0.05, "light mode is not light");
+  }
+  active = SHIPPED;
 });
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -1834,7 +1632,7 @@ check("D5 · the applied state is dark ARITHMETICALLY, not just by name", () => 
  * SOURCE rather than from taste.
  *
  * The owner cannot check this himself without opening every page, and unreadable
- * muted text on #262624 is the single most likely regression in this whole change.
+ * muted text is the single most likely regression in a palette change.
  * Every ratio is printed, whether it passes or not, so the numbers can be eyeballed
  * rather than trusted.
  *
@@ -1845,7 +1643,7 @@ check("D5 · the applied state is dark ARITHMETICALLY, not just by name", () => 
 
 section("E · CONTRAST, MECHANICALLY — every ratio computed and printed");
 
-check("E1 · the ink ladder on every surface the dashboard paints", () => {
+checkBothModes("E1 · the ink ladder on every surface the dashboard paints", () => {
   const surfaces = SURFACE_LADDER.map((s) => ({ ...s, colour: tokenColor(s.token) }));
   for (const s of surfaces) assert(s.colour, `${s.token} no longer resolves to a flat colour`);
 
@@ -1924,7 +1722,7 @@ check("E1 · the ink ladder on every surface the dashboard paints", () => {
   );
 });
 
-check("E2 · the pairings the SOURCE actually writes, from inline style objects", () => {
+checkBothModes("E2 · the pairings the SOURCE actually writes, from inline style objects", () => {
   // Every element in the dashboard that sets BOTH a background and a colour in one
   // style object, with both values unconditional var() tokens. This is the literal
   // answer to "the pairings the dashboard actually uses" — not a cross product, and
@@ -2045,19 +1843,19 @@ check("E2 · the pairings the SOURCE actually writes, from inline style objects"
   );
 });
 
-check("E3 · a translucent fill is a RANGE, not a value — printed across the whole ladder", () => {
+checkBothModes("E3 · a translucent fill is a RANGE, not a value — printed across the whole ladder", () => {
   // Every wash the dashboard paints is rgba, so its contrast changes with whatever
   // is behind it. A pill that reads fine on a card can be unreadable on a hover
   // row. The realistic parents are the canvas and the card; the deeper steps are
   // printed so the owner can see how fast it degrades if a pill is ever nested.
   const WASHES = [
-    { bg: "--accent-soft", ink: "--accent", note: ".lg-pill-active's quiet twin, and 10 inline pills" },
+    { bg: "--accent-soft", ink: "--accent", note: "inline pills and the selected icon tile" },
     { bg: "--accent-soft", ink: "--text", note: "::selection inside the shell" },
-    { bg: "--money-soft", ink: "--money", note: ".lg-pill-success" },
-    { bg: "--success-soft", ink: "--success", note: ".lg-pill-success (alias)" },
-    { bg: "--warn-soft", ink: "--warn", note: ".lg-pill-warn" },
-    { bg: "--warning-soft", ink: "--warning", note: ".lg-pill-warn (alias)" },
-    { bg: "--danger-soft", ink: "--danger", note: ".lg-pill-danger" },
+    { bg: "--money-soft", ink: "--money", note: ".lg-btn-success and the success pills" },
+    { bg: "--success-soft", ink: "--success", note: "alias" },
+    { bg: "--warn-soft", ink: "--warn", note: "the warning pills" },
+    { bg: "--warning-soft", ink: "--warning", note: "alias" },
+    { bg: "--danger-soft", ink: "--danger", note: "the danger pills" },
     { bg: "--danger-soft", ink: "--text", note: "the refused-override notice" },
     { bg: "--glass", ink: "--text", note: ".glass floating panels" },
   ];
@@ -2099,7 +1897,7 @@ check("E3 · a translucent fill is a RANGE, not a value — printed across the w
   );
 });
 
-check("E4 · globals.css's own background+colour rules, including the gradient", () => {
+checkBothModes("E4 · globals.css's own background+colour rules, including the gradient", () => {
   // The rules that paint a fill and its ink in one place: the shell, the card
   // primitives, the five pills, the gradient CTA and the toast.
   //
@@ -2116,8 +1914,8 @@ check("E4 · globals.css's own background+colour rules, including the gradient",
     const bgDecl = rule.decls.filter((d) => d.prop === "background" || d.prop === "background-color").at(-1);
     const fgDecl = rule.decls.filter((d) => d.prop === "color").at(-1);
     if (!bgDecl || !fgDecl) continue;
-    const bgValue = resolveIn(SHIPPED, bgDecl.value);
-    const inkValue = resolveIn(SHIPPED, fgDecl.value);
+    const bgValue = resolveIn(active, bgDecl.value);
+    const inkValue = resolveIn(active, fgDecl.value);
     const inkColour = parseColor(inkValue);
     if (!inkColour) continue;
     inspected += 1;
@@ -2244,16 +2042,11 @@ check("E6 · the contrast maths is not vacuous — checked against known WCAG va
   const half = composite({ r: 255, g: 255, b: 255, a: 0.5 }, { r: 0, g: 0, b: 0, a: 1 });
   show("50% white over black", `rgb(${half.r},${half.g},${half.b})`);
   assert.equal(half.r, 128, "alpha compositing is wrong, so every wash ratio in E3 is wrong");
-  // And a real miss is still reported as a miss.
-  const soft = tokenColor("--accent-soft", tokenColor("--surface")!);
-  const accent = tokenColor("--accent");
-  assert(soft && accent, "--accent-soft or --accent no longer resolves");
-  show("--accent on --accent-soft over --surface", ratioText(contrast(accent, soft)));
-  assert(
-    contrast(accent, soft) < AA_BODY,
-    "the accent pill now passes AA — good news, but delete the accent-soft-pill entry from " +
-      "KNOWN_CONTRAST_DEBT and this probe with it"
-  );
+  // And a real miss is still reported as a miss: the site's own light-mode green
+  // is 2.3:1 on a white card, which is why --money is darker here.
+  const miss = contrast(parseHex("#21c45d")!, parseHex("#ffffff")!);
+  show("the reference site's green on a white card", ratioText(miss));
+  assert(miss < AA_LARGE, "a pairing that is unreadable now measures as readable");
 });
 
 /* ══════════════════════════════════════════════════════════════════════════ */
@@ -2266,7 +2059,7 @@ if (failed > 0) {
       "  B — a rule in globals.css can now reach /p/[publicId], the public proposal a prospect\n" +
       "      decides to pay on. This is the failure the owner flagged himself as critical.\n" +
       "  C — a token is read but not defined. Something on screen is invisible right now.\n" +
-      "  D — the dashboard is not shipping dark.\n" +
+      "  D — a palette value drifted, or dark is no longer the default.\n" +
       "  E — text somewhere in the dashboard is below the readable threshold, and the pair\n" +
       "      is named above with the file, the line and the exact fix.\n"
   );
@@ -2276,7 +2069,7 @@ console.log(
   "\nALL CHECKS PASSED\n" +
     "\nWhat is proven: the client documents render the brand palette and nothing else (RUNTIME);\n" +
     "no rule in globals.css can paint the public proposal route (SOURCE-LEVEL); every token the\n" +
-    "dashboard reads resolves (SOURCE-LEVEL); the applied palette is the supplied dark one (ARITHMETIC);\n" +
+    "dashboard reads resolves (SOURCE-LEVEL); both palettes are the recorded ones and dark is the default (ARITHMETIC);\n" +
     "and every foreground/background pairing the dashboard writes clears its WCAG threshold or is\n" +
     "logged above with its measured ratio and its fix (ARITHMETIC).\n" +
     "\nWhat is NOT proven, and only the owner can confirm on screen: how it LOOKS. This suite does\n" +

@@ -40,14 +40,13 @@ export function SavedBusinessCard({
         gap: 10,
         padding: 18,
         background: "var(--surface)",
-        border: "1px solid var(--line)",
-        borderRadius: 12,
+        borderRadius: "var(--radius)",
         textDecoration: "none",
         color: "inherit",
         transition: "border-color 160ms ease, transform 160ms ease",
       }}
       onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.18)";
+        (e.currentTarget as HTMLElement).style.borderColor = "var(--line-bright)";
         (e.currentTarget as HTMLElement).style.transform = "translateY(-1px)";
       }}
       onMouseLeave={(e) => {
@@ -58,10 +57,9 @@ export function SavedBusinessCard({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
         <div
           style={{
-            fontSize: 14.5,
-            fontWeight: 600,
+            fontSize: 14,
+            fontWeight: 500,
             color: "var(--text)",
-            letterSpacing: "-0.005em",
             lineHeight: 1.3,
           }}
         >
@@ -69,36 +67,14 @@ export function SavedBusinessCard({
         </div>
         {onDelete ? (
           <button
+            className="lg-icon-btn"
             aria-label="Remove"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               onDelete();
             }}
-            style={{
-              flex: "none",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 26,
-              height: 26,
-              marginTop: -2,
-              marginRight: -2,
-              borderRadius: 7,
-              border: "1px solid transparent",
-              background: "transparent",
-              color: "var(--text-3)",
-              cursor: "pointer",
-              transition: "color 140ms ease, background 140ms ease",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLElement).style.color = "var(--danger, #f87171)";
-              (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.05)";
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLElement).style.color = "var(--text-3)";
-              (e.currentTarget as HTMLElement).style.background = "transparent";
-            }}
+            style={{ marginTop: -2, marginRight: -2 }}
           >
             <Trash2 size={13} strokeWidth={1.8} />
           </button>
@@ -106,7 +82,7 @@ export function SavedBusinessCard({
           <ExternalLink size={13} strokeWidth={1.6} style={{ color: "var(--text-3)", flex: "none" }} />
         )}
       </div>
-      <div style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.4 }}>
+      <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.4 }}>
         {item.city ? `${item.city} · ` : ""}
         <span style={{ textTransform: "capitalize" }}>{niche}</span>
       </div>
@@ -122,16 +98,14 @@ export function SavedBusinessCard({
       >
         <span
           style={{
-            fontSize: 10.5,
-            textTransform: "uppercase",
-            letterSpacing: "0.08em",
+            fontSize: 12,
             color: item.hasPack ? "var(--money)" : "var(--text-3)",
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {item.hasPack ? "Asset pack" : "Saved"}
         </span>
-        <span className="lg-mono tnum" style={{ fontSize: 11.5, color: "var(--text-2)" }}>
+        <span className="lg-mono tnum" style={{ fontSize: 12, color: "var(--text-2)" }}>
           {when}
         </span>
       </div>

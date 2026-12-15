@@ -49,28 +49,16 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
       <div style={{ marginBottom: 14 }}>
         <h2
           className="lg-mono"
-          style={{ fontSize: 10.5, letterSpacing: "0.12em", textTransform: "uppercase", fontWeight: 700, color: "var(--text-4)", margin: 0 }}
+          style={{ fontSize: 12, fontWeight: 500, color: "var(--text-4)", margin: 0 }}
         >
           {title}
         </h2>
-        {hint && <p style={{ fontSize: 12.5, color: "var(--text-3)", margin: "6px 0 0" }}>{hint}</p>}
+        {hint && <p style={{ fontSize: 13, color: "var(--text-3)", margin: "6px 0 0" }}>{hint}</p>}
       </div>
       {children}
     </section>
   );
 }
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "9px 11px",
-  fontSize: 14,
-  color: "var(--text)",
-  background: "rgba(255,255,255,0.04)",
-  border: "1px solid var(--line)",
-  borderRadius: 8,
-  outline: "none",
-  fontFamily: "inherit",
-};
 
 export default function IntakePage() {
   const params = useParams<{ id: string }>();
@@ -224,10 +212,10 @@ export default function IntakePage() {
       <TopBar title="Intake" subtitle={data.business.name} />
       <div style={{ width: "100%", maxWidth: 720, margin: "0 auto", padding: "28px 20px 80px" }}>
         <button
+          className="lg-btn lg-btn-ghost"
           type="button"
           onClick={() => router.push("/library")}
-          className="flex items-center"
-          style={{ gap: 6, fontSize: 12.5, color: "var(--text-3)", background: "none", border: "none", cursor: "pointer", padding: 0, marginBottom: 18, fontFamily: "inherit" }}
+          style={{ marginBottom: 18 }}
         >
           <ArrowLeft size={14} /> Library
         </button>
@@ -240,9 +228,9 @@ export default function IntakePage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
             {SIZING.map((q) => (
               <label key={q.id}>
-                <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>{q.prompt}</span>
+                <span style={{ display: "block", fontSize: 12, color: "var(--text-4)", marginBottom: 5 }}>{q.prompt}</span>
                 <input
-                  type="number" min={0} step={q.id === "avgJobValue" ? 50 : 1} inputMode="numeric" style={inputStyle}
+                  type="number" min={0} step={q.id === "avgJobValue" ? 50 : 1} inputMode="numeric" className="lg-field w-full"
                   value={data[q.id] ?? ""}
                   onChange={(e) => set({ [q.id]: e.target.value === "" ? null : Number(e.target.value) })}
                 />
@@ -256,9 +244,9 @@ export default function IntakePage() {
           <div className="flex flex-col" style={{ gap: 12 }}>
             {QUESTIONS.map((q) => (
               <label key={q.id}>
-                <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>{q.label}</span>
+                <span style={{ display: "block", fontSize: 12, color: "var(--text-4)", marginBottom: 5 }}>{q.label}</span>
                 <select
-                  style={inputStyle}
+                  className="lg-field w-full"
                   value={data.answers[q.id] ?? ""}
                   onChange={(e) =>
                     set({ answers: { ...data.answers, [q.id]: e.target.value === "" ? null : Number(e.target.value) } })
@@ -295,16 +283,16 @@ export default function IntakePage() {
                   }}
                 >
                   <span style={{ minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>{w.name}</span>
-                    <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginTop: 2 }}>
+                    <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: "var(--text)" }}>{w.name}</span>
+                    <span style={{ display: "block", fontSize: 12, color: "var(--text-4)", marginTop: 2 }}>
                       Off when: {OFF_WHEN[w.id] ?? "—"}
                     </span>
                   </span>
                   <span
                     aria-hidden
                     style={{
-                      flexShrink: 0, width: 40, height: 23, borderRadius: 999,
-                      background: on ? "var(--accent)" : "rgba(255,255,255,0.09)",
+                      flexShrink: 0, width: 40, height: 23, borderRadius: "var(--radius)",
+                      background: on ? "var(--accent)" : "var(--tint-3)",
                       border: `1px solid ${on ? "var(--accent)" : "var(--line-strong)"}`,
                       position: "relative", transition: "background var(--t), border-color var(--t)",
                     }}
@@ -312,7 +300,7 @@ export default function IntakePage() {
                     <span
                       style={{
                         position: "absolute", top: 2, left: on ? 19 : 2, width: 17, height: 17,
-                        borderRadius: 999, background: "#fff", transition: "left var(--t)",
+                        borderRadius: "var(--radius-sm)", background: on ? "var(--accent-text)" : "var(--text-3)", transition: "left var(--t)",
                       }}
                     />
                   </span>
@@ -325,9 +313,9 @@ export default function IntakePage() {
         {/* ── 4 · the agreement — 1 input ──────────────────────────────────── */}
         <Group title="The agreement" hint="Paste the link and it saves by itself. Leave blank to use the default agreement.">
           <label>
-            <span style={{ display: "block", fontSize: 11.5, color: "var(--text-4)", marginBottom: 5 }}>Agreement link for this client</span>
+            <span style={{ display: "block", fontSize: 12, color: "var(--text-4)", marginBottom: 5 }}>Agreement link for this client</span>
             <input
-              type="url" placeholder="https://" style={inputStyle}
+              type="url" placeholder="https://" className="lg-field w-full"
               value={data.agreementUrl ?? ""}
               onChange={(e) => {
                 const value = e.target.value;
@@ -343,7 +331,7 @@ export default function IntakePage() {
             />
           </label>
           {linkState !== "idle" && (
-            <p style={{ fontSize: 12, margin: "6px 0 0", color: linkState === "invalid" || linkState === "failed" ? "var(--danger, #f87171)" : "var(--text-3)" }}>
+            <p style={{ fontSize: 13, margin: "6px 0 0", color: linkState === "invalid" || linkState === "failed" ? "var(--danger)" : "var(--text-3)" }}>
               {linkState === "editing" && "Saves when you click out of the box."}
               {linkState === "saving" && "Saving…"}
               {linkState === "saved" &&
@@ -372,16 +360,11 @@ export default function IntakePage() {
         {/* ── the one button ───────────────────────────────────────────────── */}
         <div className="flex items-center" style={{ gap: 12, marginTop: 22 }}>
           <button
+            className="lg-btn lg-btn-primary"
             type="button"
             onClick={saveAndGenerate}
             disabled={busy}
-            className="flex items-center justify-center"
-            style={{
-              gap: 8, flex: 1, minHeight: 46, fontSize: 14, fontWeight: 650, borderRadius: 10,
-              color: "#fff", background: "var(--accent)", border: "1px solid var(--accent)",
-              cursor: busy ? "default" : "pointer", fontFamily: "inherit",
-              opacity: busy ? 0.7 : 1,
-            }}
+            style={{ flex: 1 }}
           >
             {generating ? <Loader2 size={15} className="animate-spin" /> : saving ? <Check size={15} /> : <Sparkles size={15} />}
             {generating ? "Generating…" : saving ? "Saving…" : "Save & generate"}

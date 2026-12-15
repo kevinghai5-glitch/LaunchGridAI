@@ -176,8 +176,8 @@ function CheckRow({ check }: { check: PackValidationCheck }) {
       style={{
         border: "1px solid var(--line)",
         borderLeft: `2px solid ${tone.fg}`,
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.015)",
+        borderRadius: "var(--radius)",
+        background: "var(--tint-1)",
         padding: "11px 13px",
       }}
     >
@@ -192,20 +192,18 @@ function CheckRow({ check }: { check: PackValidationCheck }) {
       >
         <span
           style={{
-            fontSize: 9.5,
-            fontWeight: 700,
-            letterSpacing: "0.07em",
-            textTransform: "uppercase",
+            fontSize: 12,
+            fontWeight: 500,
             color: tone.fg,
             background: tone.bg,
-            borderRadius: 999,
+            borderRadius: "var(--radius)",
             padding: "2px 7px",
             flex: "none",
           }}
         >
           {check.level}
         </span>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text)" }}>
+        <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text)" }}>
           {check.law}
         </span>
         {/* The id is shown because it is the thing that actually gets recorded
@@ -213,7 +211,7 @@ function CheckRow({ check }: { check: PackValidationCheck }) {
             screen when reconciling a log line later. */}
         <span
           className="lg-mono"
-          style={{ fontSize: 10, color: "var(--text-subtle)", marginLeft: "auto" }}
+          style={{ fontSize: 12, color: "var(--text-subtle)", marginLeft: "auto" }}
         >
           {check.id}
         </span>
@@ -222,7 +220,7 @@ function CheckRow({ check }: { check: PackValidationCheck }) {
           broke the law, and a truncated quote is not evidence of anything. */}
       <div
         style={{
-          fontSize: 12.5,
+          fontSize: 13,
           lineHeight: 1.6,
           color: "var(--text-2)",
           whiteSpace: "pre-wrap",
@@ -298,7 +296,7 @@ export function PackGateDialog({
         position: "fixed",
         inset: 0,
         zIndex: 200,
-        background: "rgba(0,0,0,0.62)",
+        background: "var(--scrim)",
         backdropFilter: "blur(3px)",
         display: "grid",
         placeItems: "center",
@@ -319,7 +317,7 @@ export function PackGateDialog({
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
-          borderRadius: 16,
+          borderRadius: "var(--radius)",
         }}
       >
         {/* Header */}
@@ -339,7 +337,7 @@ export function PackGateDialog({
               flex: "none",
               width: 32,
               height: 32,
-              borderRadius: 9,
+              borderRadius: "var(--radius)",
               background: boundary === "record" ? "var(--warn-soft)" : "var(--danger-soft)",
               color: boundary === "record" ? "var(--warn)" : "var(--danger)",
             }}
@@ -354,9 +352,8 @@ export function PackGateDialog({
             <div
               className="lg-display"
               style={{
-                fontSize: 17,
-                fontWeight: 600,
-                letterSpacing: "-0.02em",
+                fontSize: 20,
+                fontWeight: 400,
                 color: "var(--text)",
               }}
             >
@@ -365,7 +362,7 @@ export function PackGateDialog({
             <p
               style={{
                 margin: "6px 0 0",
-                fontSize: 12.5,
+                fontSize: 13,
                 lineHeight: 1.55,
                 color: "var(--text-3)",
               }}
@@ -374,21 +371,10 @@ export function PackGateDialog({
             </p>
           </div>
           <button
+            className="lg-icon-btn"
             onClick={onClose}
             disabled={busy}
             aria-label="Close"
-            className="grid place-items-center"
-            style={{
-              flex: "none",
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              background: "transparent",
-              border: "1px solid var(--line)",
-              color: "var(--text-3)",
-              cursor: busy ? "default" : "pointer",
-              opacity: busy ? 0.5 : 1,
-            }}
           >
             <X size={14} strokeWidth={1.9} />
           </button>
@@ -405,22 +391,20 @@ export function PackGateDialog({
                 marginBottom: 16,
                 padding: "12px 14px",
                 border: "1px solid var(--line)",
-                borderRadius: 10,
+                borderRadius: "var(--radius)",
                 background: "var(--warn-soft)",
               }}
             >
               <div
                 style={{
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  letterSpacing: "0.07em",
-                  textTransform: "uppercase",
+                  fontSize: 12,
+                  fontWeight: 500,
                   color: "var(--warn)",
                   marginBottom: 6,
                 }}
               >
                 Reason given · {recorded.boundary === "export" ? "forced export" : "forced save"} ·{" "}
-                <span className="lg-mono tnum" style={{ letterSpacing: 0 }}>
+                <span className="lg-mono tnum">
                   {new Date(recorded.at).toLocaleString(undefined, {
                     month: "short",
                     day: "numeric",
@@ -431,7 +415,7 @@ export function PackGateDialog({
               </div>
               <div
                 style={{
-                  fontSize: 13,
+                  fontSize: 14,
                   lineHeight: 1.6,
                   color: "var(--text)",
                   whiteSpace: "pre-wrap",
@@ -449,9 +433,9 @@ export function PackGateDialog({
                 marginBottom: 16,
                 padding: "12px 14px",
                 border: "1px solid var(--line-strong)",
-                borderRadius: 10,
+                borderRadius: "var(--radius)",
                 background: "var(--danger-soft)",
-                fontSize: 12.5,
+                fontSize: 13,
                 lineHeight: 1.6,
                 color: "var(--text)",
               }}
@@ -494,7 +478,7 @@ export function PackGateDialog({
             flex: "none",
             padding: "14px 20px 16px",
             borderTop: "1px solid var(--line)",
-            background: "rgba(255,255,255,0.012)",
+            background: "var(--tint-1)",
           }}
         >
           {canOverride ? (
@@ -503,8 +487,8 @@ export function PackGateDialog({
                 htmlFor="pack-override-reason"
                 style={{
                   display: "block",
-                  fontSize: 11.5,
-                  fontWeight: 600,
+                  fontSize: 12,
+                  fontWeight: 500,
                   color: "var(--text-2)",
                   marginBottom: 6,
                 }}
@@ -523,12 +507,12 @@ export function PackGateDialog({
                 style={{
                   width: "100%",
                   resize: "vertical",
-                  borderRadius: 8,
+                  borderRadius: "var(--radius)",
                   border: "1px solid var(--line-strong)",
-                  background: "var(--bg-deep, #0b0d12)",
+                  background: "var(--bg)",
                   color: "var(--text)",
                   fontFamily: "inherit",
-                  fontSize: 13,
+                  fontSize: 14,
                   lineHeight: 1.55,
                   padding: "9px 11px",
                   outline: "none",
@@ -537,7 +521,7 @@ export function PackGateDialog({
               <p
                 style={{
                   margin: "9px 0 0",
-                  fontSize: 11.5,
+                  fontSize: 12,
                   lineHeight: 1.55,
                   color: "var(--text-subtle)",
                 }}
@@ -553,7 +537,7 @@ export function PackGateDialog({
                   marginTop: 14,
                 }}
               >
-                <button onClick={onClose} disabled={busy} style={ghostButton(busy)}>
+                <button onClick={onClose} disabled={busy} className="lg-btn lg-btn-outline">
                   Cancel
                 </button>
                 <button
@@ -564,20 +548,7 @@ export function PackGateDialog({
                   // that rule so the operator finds out here, not after a round
                   // trip that looks like a failure.
                   title={ready ? undefined : "Write a reason first"}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 7,
-                    padding: "8px 15px",
-                    borderRadius: 9,
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    fontFamily: "inherit",
-                    color: ready ? "var(--danger)" : "var(--text-4)",
-                    background: ready ? "var(--danger-soft)" : "rgba(255,255,255,0.03)",
-                    border: `1px solid ${ready ? "var(--danger)" : "var(--line)"}`,
-                    cursor: ready ? "pointer" : "default",
-                  }}
+                  className="lg-btn lg-btn-danger"
                 >
                   {busy && <Loader2 size={13} className="animate-spin" />}
                   {copy.confirmLabel}
@@ -586,7 +557,7 @@ export function PackGateDialog({
             </>
           ) : (
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button onClick={onClose} style={ghostButton(false)}>
+              <button onClick={onClose} className="lg-btn lg-btn-outline">
                 Close
               </button>
             </div>
@@ -601,10 +572,8 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        fontSize: 10.5,
-        fontWeight: 700,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
+        fontSize: 12,
+        fontWeight: 500,
         color: "var(--text-subtle)",
         marginBottom: 9,
       }}
@@ -612,21 +581,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
-}
-
-function ghostButton(busy?: boolean): React.CSSProperties {
-  return {
-    padding: "8px 15px",
-    borderRadius: 9,
-    fontSize: 12.5,
-    fontWeight: 600,
-    fontFamily: "inherit",
-    color: "var(--text-2)",
-    background: "transparent",
-    border: "1px solid var(--line)",
-    cursor: busy ? "default" : "pointer",
-    opacity: busy ? 0.6 : 1,
-  };
 }
 
 // ── The "this one shipped dirty" marker ───────────────────────────────────────
@@ -654,9 +608,9 @@ export function PackOverrideMarker({ governance }: { governance: PackGovernance 
           alignItems: "center",
           gap: 7,
           padding: "5px 11px",
-          borderRadius: 999,
-          fontSize: 11.5,
-          fontWeight: 600,
+          borderRadius: "var(--radius)",
+          fontSize: 12,
+          fontWeight: 500,
           fontFamily: "inherit",
           color: "var(--warn)",
           background: "var(--warn-soft)",

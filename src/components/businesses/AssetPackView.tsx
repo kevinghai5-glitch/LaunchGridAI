@@ -142,7 +142,7 @@ export function AssetPackView({
 
   if (!usable) {
     return (
-      <div className="panel p-5 text-sm text-gray-400">
+      <div className="panel p-5 text-sm text-lg-text-3">
         This asset pack was generated in an earlier format. Regenerate it from Studio to
         unlock the upgraded deliverables and exports.
       </div>
@@ -337,23 +337,9 @@ export function AssetPackView({
             const Icon = t.icon;
             return (
               <button
+                className={`lg-btn ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  borderRadius: 8,
-                  padding: "6px 12px",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  fontFamily: "inherit",
-                  cursor: "pointer",
-                  color: active ? "var(--accent)" : "var(--text-3)",
-                  background: active ? "var(--accent-soft)" : "transparent",
-                  border: `1px solid ${active ? "oklch(0.55 0.18 248 / 0.35)" : "var(--line)"}`,
-                  transition: "color .15s ease, border-color .15s ease, background .15s ease",
-                }}
               >
                 <Icon size={13} strokeWidth={1.9} />
                 {t.label}
@@ -367,23 +353,9 @@ export function AssetPackView({
               that was failing. Never rendered into anything a client opens. */}
           {governance && <PackOverrideMarker governance={governance} />}
           <button
+            className="lg-btn lg-btn-primary"
             onClick={() => exportZip()}
             disabled={exporting}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              borderRadius: 8,
-              padding: "7px 13px",
-              fontSize: 12,
-              fontWeight: 600,
-              fontFamily: "inherit",
-              cursor: exporting ? "default" : "pointer",
-              color: "var(--accent)",
-              background: "var(--accent-soft)",
-              border: "1px solid oklch(0.55 0.18 248 / 0.35)",
-              opacity: exporting ? 0.6 : 1,
-            }}
           >
             {exporting ? (
               <Loader2 size={13} className="animate-spin" />
@@ -397,26 +369,14 @@ export function AssetPackView({
 
       {/* Live preview note + full-pack regenerate */}
       <div className="flex items-center justify-between gap-2 mb-3">
-        <span style={{ fontSize: 11.5, color: "var(--text-subtle)" }}>
+        <span style={{ fontSize: 12, color: "var(--text-subtle)" }}>
           Live preview of the deliverable your client receives ·{" "}
           <span style={{ color: "var(--text-3)" }}>{activeTab.subtitle}</span>
         </span>
         <button
+          className="lg-btn lg-btn-sm lg-btn-ghost"
           onClick={regenerate}
           disabled={regenerating}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: 11.5,
-            fontWeight: 600,
-            fontFamily: "inherit",
-            color: "var(--text-3)",
-            background: "transparent",
-            border: "none",
-            cursor: regenerating ? "default" : "pointer",
-            opacity: regenerating ? 0.6 : 1,
-          }}
         >
           {regenerating ? (
             <Loader2 size={13} className="animate-spin" />
@@ -430,11 +390,10 @@ export function AssetPackView({
       {/* Document preview — actual rendered deliverable in a faux browser frame */}
       <div
         style={{
-          borderRadius: 14,
+          borderRadius: "var(--radius)",
           overflow: "hidden",
           border: "1px solid var(--line-strong)",
-          boxShadow: "0 24px 60px -28px rgba(0,0,0,0.6)",
-          background: "#0b0d12",
+          background: "var(--surface-2)",
         }}
       >
         {/* faux browser chrome */}
@@ -444,20 +403,19 @@ export function AssetPackView({
             gap: 10,
             padding: "10px 14px",
             borderBottom: "1px solid var(--line)",
-            background: "rgba(255,255,255,0.02)",
+            background: "var(--tint-1)",
           }}
         >
           <div className="flex items-center" style={{ gap: 6 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 99, background: "#ff5f57" }} />
-            <span style={{ width: 10, height: 10, borderRadius: 99, background: "#febc2e" }} />
-            <span style={{ width: 10, height: 10, borderRadius: 99, background: "#28c840" }} />
+            <span style={{ width: 8, height: 8, borderRadius: 1, background: "var(--line-bright)" }} />
+            <span style={{ width: 8, height: 8, borderRadius: 1, background: "var(--line-bright)" }} />
+            <span style={{ width: 8, height: 8, borderRadius: 1, background: "var(--line-bright)" }} />
           </div>
           <div
             className="flex-1 text-center"
             style={{
-              fontSize: 11.5,
+              fontSize: 12,
               color: "var(--text-subtle)",
-              fontFamily: "var(--font-mono, monospace)",
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -466,22 +424,9 @@ export function AssetPackView({
             {activeTab.file}
           </div>
           <button
+            className="lg-btn lg-btn-sm lg-btn-outline"
             onClick={openFull}
             title="Open full document in a new tab"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              fontSize: 11,
-              fontWeight: 600,
-              fontFamily: "inherit",
-              color: "var(--text-3)",
-              background: "transparent",
-              border: "1px solid var(--line)",
-              borderRadius: 7,
-              padding: "4px 9px",
-              cursor: "pointer",
-            }}
           >
             <ExternalLink size={12} strokeWidth={2} />
             Open
@@ -498,7 +443,7 @@ export function AssetPackView({
             height: "72vh",
             minHeight: 560,
             border: "none",
-            background: "#07090d",
+            background: "var(--bg)",
           }}
         />
       </div>

@@ -75,8 +75,6 @@ function isSameDayAsNow(iso: string | null | undefined): boolean {
 // Flat surface card matching the opportunities search bar (no gradient/shadow).
 const flatCard: React.CSSProperties = {
   background: "var(--surface)",
-  border: "1px solid var(--line)",
-  boxShadow: "none",
 };
 
 export default function StudioPage() {
@@ -422,20 +420,20 @@ export default function StudioPage() {
   return (
     <>
       <TopBar title="Workspace" subtitle={selected ? selected.name : "Generate & preview deliverables"} />
-      <div style={{ padding: "40px 56px 80px", maxWidth: 1500, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         <header
           className="flex justify-between items-end"
           style={{ marginBottom: 32 }}
         >
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 6 }}>Workspace · for</div>
+            <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 6 }}>Workspace · for</div>
             <h1
               className="lg-display"
               style={{
                 margin: 0,
-                fontSize: 26,
-                fontWeight: 700,
-                letterSpacing: "-0.03em",
+                fontSize: 32,
+                lineHeight: "40px",
+                fontWeight: 400,
                 color: "var(--text)",
               }}
             >
@@ -447,7 +445,7 @@ export default function StudioPage() {
                 the system inside a GoHighLevel sub-account we own and operate, and
                 we run it. Nothing is handed to the client to implement — do not
                 reintroduce a sentence that says otherwise. */}
-            <p style={{ margin: "8px 0 0", color: "var(--text-3)", fontSize: 13 }}>
+            <p style={{ margin: "8px 0 0", color: "var(--text-3)", fontSize: 14 }}>
               Builds the four consultant-grade deliverables — the diagnosis, what gets built,
               the copy that goes live, and the schedule. Done-for-you: we build the system
               inside a GoHighLevel sub-account we own and operate, then run it.
@@ -520,14 +518,14 @@ export default function StudioPage() {
                   <div
                     key={line}
                     className="flex items-start"
-                    style={{ gap: 9, fontSize: 13, color: "var(--text-muted)" }}
+                    style={{ gap: 9, fontSize: 14, color: "var(--text-muted)" }}
                   >
                     <span
                       className="grid place-items-center flex-none"
                       style={{
                         width: 16,
                         height: 16,
-                        borderRadius: 99,
+                        borderRadius: "var(--radius-sm)",
                         background: "var(--accent-soft)",
                         color: "var(--accent)",
                         marginTop: 1,
@@ -560,45 +558,45 @@ export default function StudioPage() {
                 <div
                   style={{
                     padding: "14px 16px",
-                    borderRadius: 10,
+                    borderRadius: "var(--radius)",
                     background: "var(--surface-2)",
                     border: "1px solid var(--line)",
                   }}
                 >
-                  <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 6 }}>Setup fee</div>
+                  <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 6 }}>Setup fee</div>
                   <div
                     className="lg-display tnum"
-                    style={{ fontSize: 26, fontWeight: 680, letterSpacing: "-0.03em", color: "var(--text)" }}
+                    style={{ fontSize: 24, fontWeight: 400, color: "var(--text)" }}
                   >
                     {formatCurrency(SETUP_FEE_CAD)}
-                    <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 400, marginLeft: 4 }}>one-time</span>
+                    <span style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400, marginLeft: 4 }}>one-time</span>
                   </div>
-                  <div style={{ fontSize: 11, color: "var(--text-subtle)", marginTop: 6, lineHeight: 1.45 }}>
+                  <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 6, lineHeight: 1.45 }}>
                     The four deliverables + the GoHighLevel build
                   </div>
                 </div>
                 <div
                   style={{
                     padding: "14px 16px",
-                    borderRadius: 10,
+                    borderRadius: "var(--radius)",
                     // money-toned card: this is the recurring revenue number
                     background: "var(--money-soft)",
                     border: "1px solid color-mix(in oklab, var(--money) 18%, transparent)",
                   }}
                 >
-                  <div style={{ fontSize: 11.5, color: "var(--money)", marginBottom: 6 }}>Monthly retainer</div>
+                  <div style={{ fontSize: 12, color: "var(--money)", marginBottom: 6 }}>Monthly retainer</div>
                   <div
                     className="lg-display tnum"
-                    style={{ fontSize: 26, fontWeight: 680, letterSpacing: "-0.03em", color: "var(--money)" }}
+                    style={{ fontSize: 24, fontWeight: 400, color: "var(--money)" }}
                   >
                     {formatCurrency(MONTHLY_RETAINER_CAD)}
-                    <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 400, marginLeft: 4 }}>/mo</span>
+                    <span style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400, marginLeft: 4 }}>/mo</span>
                   </div>
-                  <div style={{ fontSize: 11, color: "var(--text-subtle)", marginTop: 6, lineHeight: 1.45 }}>
+                  <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 6, lineHeight: 1.45 }}>
                     LeadGate qualification, us running the system, monthly report
                   </div>
                 </div>
-                <div className="flex justify-between" style={{ padding: "2px 2px", fontSize: 11.5 }}>
+                <div className="flex justify-between" style={{ padding: "2px 2px", fontSize: 12 }}>
                   <span style={{ color: "var(--text-3)" }}>12-mo deal value</span>
                   <span className="lg-mono tnum" style={{ color: "var(--text)", fontWeight: 500 }}>
                     {formatCurrency(FIRST_YEAR_VALUE_CAD)}
@@ -610,22 +608,6 @@ export default function StudioPage() {
             <LgCard padded={false} style={flatCard}>
               <div style={{ padding: 16 }}>
                 <div className="relative">
-                  {!busy && (
-                    <div
-                      aria-hidden
-                      style={{
-                        position: "absolute",
-                        inset: -4,
-                        borderRadius: "calc(var(--radius) + 4px)",
-                        background:
-                          "radial-gradient(circle, color-mix(in oklch, var(--accent) 40%, transparent), transparent 70%)",
-                        filter: "blur(12px)",
-                        animation: "lg-pulse 2.4s ease-in-out infinite",
-                        pointerEvents: "none",
-                        zIndex: 0,
-                      }}
-                    />
-                  )}
                   <LgButton
                     variant="primary"
                     size="lg"
@@ -651,20 +633,9 @@ export default function StudioPage() {
                 </div>
                 {busy && (
                   <button
+                    className="lg-btn lg-btn-outline"
                     onClick={cancel}
-                    style={{
-                      width: "100%",
-                      marginTop: 10,
-                      padding: "9px 16px",
-                      background: "transparent",
-                      border: "1px solid var(--line)",
-                      borderRadius: "var(--radius)",
-                      color: "var(--text-2)",
-                      fontSize: 13,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      fontFamily: "inherit",
-                    }}
+                    style={{ width: "100%", marginTop: 10 }}
                   >
                     Cancel generation
                   </button>
@@ -673,7 +644,7 @@ export default function StudioPage() {
                   className="text-center"
                   style={{
                     marginTop: 10,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: "var(--text-subtle)",
                   }}
                 >
@@ -684,22 +655,10 @@ export default function StudioPage() {
                     escape hatch to pull fresh live data on purpose. */}
                 {!busy && (
                   <button
+                    className="lg-btn lg-btn-ghost lg-btn-sm"
                     onClick={() => start({ refreshResearch: true })}
                     disabled={!selected}
-                    style={{
-                      width: "100%",
-                      marginTop: 8,
-                      padding: "6px 12px",
-                      background: "transparent",
-                      border: "none",
-                      color: "var(--text-subtle)",
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      cursor: selected ? "pointer" : "default",
-                      fontFamily: "inherit",
-                      textDecoration: "underline",
-                      textUnderlineOffset: 2,
-                    }}
+                    style={{ width: "100%", marginTop: 8 }}
                   >
                     Refresh research (re-scrape live data)
                   </button>
@@ -729,17 +688,15 @@ export default function StudioPage() {
               <div className="flex items-center" style={{ gap: 12 }}>
                 <span
                   style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
+                    fontSize: 13,
+                    fontWeight: 500,
                     color: "var(--text-3)",
                   }}
                 >
                   Asset Pack
                 </span>
                 {selected && (
-                  <span style={{ fontSize: 12.5, color: "var(--text-muted)", fontWeight: 500 }}>
+                  <span style={{ fontSize: 13, color: "var(--text-muted)", fontWeight: 500 }}>
                     {selected.name}
                   </span>
                 )}
@@ -751,12 +708,12 @@ export default function StudioPage() {
                       style={{
                         width: 6,
                         height: 6,
-                        borderRadius: 99,
+                        borderRadius: "var(--radius-sm)",
                         background: "var(--accent)",
                         animation: "lg-pulse 1s ease-in-out infinite",
                       }}
                     />
-                    <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600 }}>
+                    <span style={{ fontSize: 13, color: "var(--accent)", fontWeight: 500 }}>
                       Generating
                     </span>
                   </>
@@ -767,7 +724,7 @@ export default function StudioPage() {
                   </LgBadge>
                 )}
                 {!running && !done && (
-                  <span style={{ fontSize: 12, color: "var(--text-subtle)" }}>Ready</span>
+                  <span style={{ fontSize: 13, color: "var(--text-subtle)" }}>Ready</span>
                 )}
               </div>
             </div>
@@ -801,7 +758,7 @@ export default function StudioPage() {
               {selected && !running && !done && restoring && (
                 <div
                   className="text-center"
-                  style={{ padding: "64px 20px", color: "var(--text-muted)", fontSize: 13.5 }}
+                  style={{ padding: "64px 20px", color: "var(--text-muted)", fontSize: 14 }}
                 >
                   Checking for a saved deliverable…
                 </div>
@@ -870,11 +827,9 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        fontSize: 11,
-        fontWeight: 700,
+        fontSize: 12,
+        fontWeight: 500,
         color: "var(--text-subtle)",
-        letterSpacing: "0.06em",
-        textTransform: "uppercase",
       }}
     >
       {children}
@@ -894,9 +849,9 @@ function Spinner({ small }: { small?: boolean }) {
         border: `2px solid ${
           small
             ? "var(--accent-soft)"
-            : "color-mix(in oklab, var(--accent-fill-text) 30%, transparent)"
+            : "color-mix(in oklab, var(--accent-text) 30%, transparent)"
         }`,
-        borderTopColor: small ? "var(--accent)" : "var(--accent-fill-text)",
+        borderTopColor: small ? "var(--accent)" : "var(--accent-text)",
         borderRadius: "50%",
         animation: "lg-spin 0.7s linear infinite",
         flex: "none",
@@ -923,9 +878,8 @@ function BusinessPicker({
         style={{
           padding: 12,
           background: "var(--surface)",
-          border: "1px solid var(--line)",
           borderRadius: "var(--radius)",
-          fontSize: 13,
+          fontSize: 14,
           color: "var(--text-muted)",
         }}
       >
@@ -943,7 +897,6 @@ function BusinessPicker({
           gap: 12,
           padding: 12,
           background: "var(--surface)",
-          border: "1px solid var(--line)",
           borderRadius: "var(--radius)",
           cursor: disabled ? "not-allowed" : "pointer",
           fontFamily: "inherit",
@@ -956,12 +909,11 @@ function BusinessPicker({
           style={{
             width: 36,
             height: 36,
-            borderRadius: 8,
+            borderRadius: "var(--radius)",
             background: "var(--accent-soft)",
             color: "var(--accent)",
-            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 14,
-            fontWeight: 700,
+            fontWeight: 500,
           }}
         >
           {value.name[0]}
@@ -969,8 +921,8 @@ function BusinessPicker({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
-              fontSize: 13.5,
-              fontWeight: 600,
+              fontSize: 14,
+              fontWeight: 500,
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -979,7 +931,7 @@ function BusinessPicker({
           >
             {value.name}
           </div>
-          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
             {value.industry ?? "—"} · {value.city ?? "—"}
           </div>
         </div>
@@ -997,7 +949,6 @@ function BusinessPicker({
             background: "var(--surface)",
             border: "1px solid var(--line)",
             borderRadius: "var(--radius)",
-            boxShadow: "var(--shadow-lg)",
             maxHeight: 280,
             overflowY: "auto",
           }}
@@ -1027,21 +978,20 @@ function BusinessPicker({
                   style={{
                     width: 28,
                     height: 28,
-                    borderRadius: 6,
+                    borderRadius: "var(--radius)",
                     background: "var(--accent-soft)",
                     color: "var(--accent)",
-                    fontFamily: "var(--font-sans), sans-serif",
-                    fontSize: 12,
-                    fontWeight: 700,
+                    fontSize: 13,
+                    fontWeight: 500,
                   }}
                 >
                   {b.name[0]}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text)" }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text)" }}>
                     {b.name}
                   </div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                     {b.industry ?? "—"} · {b.city ?? "—"}
                   </div>
                 </div>
@@ -1075,7 +1025,7 @@ function EmptyState({
         style={{
           width: 56,
           height: 56,
-          borderRadius: 14,
+          borderRadius: "var(--radius)",
           background: "var(--accent-soft)",
           color: "var(--accent)",
           marginBottom: 20,
@@ -1086,10 +1036,9 @@ function EmptyState({
       <h3
         style={{
           margin: "0 0 8px",
-          fontSize: 18,
-          fontWeight: 700,
+          fontSize: 20,
+          fontWeight: 400,
           color: "var(--text)",
-          letterSpacing: "-0.015em",
         }}
       >
         Ready to generate
@@ -1123,21 +1072,9 @@ function ArchiveLink({
 }) {
   return (
     <button
+      className="lg-btn lg-btn-outline mx-auto"
       onClick={onClick}
-      className="mx-auto flex items-center"
-      style={{
-        marginTop: 24,
-        gap: 7,
-        padding: "7px 14px",
-        background: "transparent",
-        border: "1px solid var(--line)",
-        borderRadius: 999,
-        color: "var(--text-2)",
-        fontSize: 12.5,
-        fontWeight: 600,
-        cursor: "pointer",
-        fontFamily: "inherit",
-      }}
+      style={{ marginTop: 24 }}
     >
       <History size={13} strokeWidth={2} style={{ color: "var(--text-subtle)" }} />
       {label}
@@ -1174,9 +1111,9 @@ function RegenBanner({
     border: "1px solid var(--line)",
     color: tone === "regen" ? "var(--text-2)" : "var(--text-3)",
     padding: "5px 12px",
-    borderRadius: 999,
-    fontSize: 11.5,
-    fontWeight: 600,
+    borderRadius: "var(--radius)",
+    fontSize: 12,
+    fontWeight: 500,
     cursor: busy ? "default" : "pointer",
     fontFamily: "inherit",
   });
@@ -1186,13 +1123,13 @@ function RegenBanner({
         margin: "0 0 18px",
         padding: "10px 14px",
         border: "1px solid var(--line)",
-        borderRadius: 10,
+        borderRadius: "var(--radius)",
         background: "var(--surface-2)",
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
         gap: 12,
-        fontSize: 12.5,
+        fontSize: 13,
         color: "var(--text-3)",
       }}
     >
@@ -1236,13 +1173,10 @@ function ProgressMeter({ progress }: { progress: GenProgress | null }) {
         style={{
           position: "relative",
           height: 26,
-          borderRadius: 999,
+          borderRadius: "var(--radius)",
           background: "var(--surface-2)",
           border: "1px solid var(--line)",
           overflow: "hidden",
-          // black inset = recessed lighting, not a brand colour — see the
-          // --shadow-* tokens in globals.css, which are also plain black rgba
-          boxShadow: "inset 0 1px 2px rgba(0,0,0,0.3)",
         }}
       >
         <div
@@ -1250,28 +1184,8 @@ function ProgressMeter({ progress }: { progress: GenProgress | null }) {
             position: "absolute",
             inset: 0,
             width: `${pct}%`,
-            borderRadius: 999,
-            background: "var(--accent-grad)",
-            // was a blue-violet bloom from the old palette, glowing a colour the
-            // bar underneath it no longer is
-            boxShadow: "0 0 16px color-mix(in oklab, var(--accent) 55%, transparent)",
-            transition: "width 0.45s cubic-bezier(0.32, 0.72, 0, 1)",
-          }}
-        />
-        {/* moving sheen */}
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: `${pct}%`,
-            borderRadius: 999,
-            // specular sheen travelling over the accent fill — same ink token as
-            // the fill's text, so it stays a highlight in either theme
-            background:
-              "linear-gradient(90deg, transparent, color-mix(in oklab, var(--accent-fill-text) 22%, transparent), transparent)",
-            backgroundSize: "200% 100%",
-            animation: "lg-shimmer-x 1.6s linear infinite",
+            borderRadius: "var(--radius)",
+            background: "var(--accent)",
             transition: "width 0.45s cubic-bezier(0.32, 0.72, 0, 1)",
           }}
         />
@@ -1282,13 +1196,10 @@ function ProgressMeter({ progress }: { progress: GenProgress | null }) {
           <span
             className="lg-mono tnum"
             style={{
-              fontSize: 12.5,
-              fontWeight: 700,
+              fontSize: 13,
+              fontWeight: 500,
               // past 52% the label sits on the accent fill, so it takes the fill's ink
-              color: pct > 52 ? "var(--accent-fill-text)" : "var(--text)",
-              // black legibility shadow — lighting, not brand colour
-              textShadow: pct > 52 ? "0 1px 2px rgba(0,0,0,0.4)" : "none",
-              letterSpacing: "-0.01em",
+              color: pct > 52 ? "var(--accent-text)" : "var(--text)",
             }}
           >
             {pct}%
@@ -1298,7 +1209,7 @@ function ProgressMeter({ progress }: { progress: GenProgress | null }) {
 
       <div
         className="flex items-center justify-between"
-        style={{ marginTop: 12, fontSize: 12.5 }}
+        style={{ marginTop: 12, fontSize: 13 }}
       >
         <span style={{ color: "var(--text-2)" }}>{label}</span>
         <span className="lg-mono tnum" style={{ color: "var(--text-subtle)" }}>
@@ -1320,7 +1231,7 @@ function GeneratingState({
     <div style={{ padding: "60px 24px", maxWidth: 560, margin: "0 auto" }}>
       <div className="flex items-center" style={{ gap: 10, marginBottom: 14 }}>
         <Spinner small />
-        <span style={{ fontSize: 13.5, color: "var(--text)", fontWeight: 600 }}>
+        <span style={{ fontSize: 14, color: "var(--text)", fontWeight: 500 }}>
           Building {business?.name ?? "the business"}&apos;s acquisition pack
         </span>
       </div>

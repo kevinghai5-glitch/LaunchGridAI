@@ -240,10 +240,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div
           key={`h:${it.section}`}
           style={{
-            fontSize: 10,
-            fontWeight: 700,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
+            fontSize: 12,
+            fontWeight: 500,
             color: "var(--text-4)",
             padding: "10px 10px 4px",
           }}
@@ -273,7 +271,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           padding: "8px 10px",
           background: active ? "var(--surface-2)" : "transparent",
           border: "none",
-          borderRadius: 8,
+          borderRadius: "var(--radius)",
           cursor: "pointer",
           fontFamily: "inherit",
           transition: "background var(--t)",
@@ -288,7 +286,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           style={{
             flex: "none",
             maxWidth: it.meta ? "55%" : "90%",
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: 500,
             color: "var(--text)",
             whiteSpace: "nowrap",
@@ -303,7 +301,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             style={{
               flex: 1,
               minWidth: 0,
-              fontSize: 11.5,
+              fontSize: 12,
               color: "var(--text-3)",
               whiteSpace: "nowrap",
               overflow: "hidden",
@@ -335,9 +333,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         position: "fixed",
         inset: 0,
         zIndex: 200,
-        background: "rgba(0,0,0,0.55)",
-        backdropFilter: "blur(2px)",
-        WebkitBackdropFilter: "blur(2px)",
+        background: "var(--scrim)",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -350,14 +346,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         aria-modal="true"
         aria-label="Search"
         onClick={(e) => e.stopPropagation()}
-        className="panel"
+        className="lg-menu"
         style={{
+          padding: 0,
           width: "min(620px, 100%)",
           maxHeight: "min(520px, 70vh)",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
-          boxShadow: "var(--shadow-xl)",
           animation: "lg-menu-in 0.12s ease-out",
         }}
       >
@@ -385,27 +381,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               background: "transparent",
               border: "none",
               outline: "none",
-              fontSize: 14.5,
+              fontSize: 14,
               color: "var(--text)",
               fontFamily: "inherit",
             }}
           />
-          <span
-            className="lg-mono grid place-items-center"
-            style={{
-              flex: "none",
-              height: 18,
-              padding: "0 5px",
-              fontSize: 10,
-              // --text-3, not --text-4: the faintest ink measures 4.17:1 on this
-              // raised chip (needs 4.5), and a keyboard hint that cannot be read
-              // is decoration — the thing this whole surface exists to not be.
-              color: "var(--text-3)",
-              background: "var(--surface-2)",
-              border: "1px solid var(--line-strong)",
-              borderRadius: 4,
-            }}
-          >
+          <span className="lg-kbd">
             esc
           </span>
         </div>
@@ -422,7 +403,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             <div
               style={{
                 padding: "26px 12px",
-                fontSize: 12.5,
+                fontSize: 13,
                 color: "var(--text-3)",
                 textAlign: "center",
               }}
@@ -441,7 +422,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             gap: 14,
             padding: "7px 14px",
             borderTop: "1px solid var(--line)",
-            fontSize: 10.5,
+            fontSize: 12,
             color: "var(--text-4)",
           }}
         >

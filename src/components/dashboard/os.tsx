@@ -26,9 +26,7 @@ export function Surface({
 type Tone = "neutral" | "accent" | "money" | "warn" | "danger";
 const PILL_TONE: Record<Tone, { c: string; bg: string; b: string }> = {
   neutral: { c: "var(--text-2)", bg: "var(--surface-hi)", b: "transparent" },
-  // white on the gradient's deep end (#b05730) is 4.94:1 — passes AA. Same
-  // treatment as .lg-grad / .lg-pill-active in globals.css.
-  accent: { c: "var(--accent-fill-text)", bg: "var(--accent-grad)", b: "transparent" },
+  accent: { c: "var(--accent-text)", bg: "var(--accent)", b: "transparent" },
   money: { c: "var(--money)", bg: "var(--money-soft)", b: "transparent" },
   warn: { c: "var(--warn)", bg: "var(--warn-soft)", b: "transparent" },
   danger: { c: "var(--danger)", bg: "var(--danger-soft)", b: "transparent" },
@@ -51,14 +49,13 @@ export function Pill({
       className="inline-flex items-center"
       style={{
         gap: 6,
-        padding: "4px 11px",
+        padding: "2px 8px",
         fontSize: 12,
-        fontWeight: 600,
-        letterSpacing: "-0.005em",
+        fontWeight: 500,
         background: t.bg,
         color: t.c,
         border: `1px solid ${t.b}`,
-        borderRadius: 999,
+        borderRadius: "var(--radius-sm)",
         lineHeight: 1.3,
         whiteSpace: "nowrap",
         ...style,
@@ -83,16 +80,16 @@ export function PanelHeader({
   return (
     <div
       className="flex items-center justify-between"
-      style={{ padding: "22px 24px 18px", gap: 12 }}
+      style={{ padding: "20px 24px 16px", gap: 12 }}
     >
       <div>
         <h3
           className="lg-display"
-          style={{ margin: 0, fontSize: 16, fontWeight: 700, letterSpacing: "-0.02em" }}
+          style={{ margin: 0, fontSize: 20, lineHeight: "28px", fontWeight: 400 }}
         >
           {title}
         </h3>
-        {sub && <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 3 }}>{sub}</div>}
+        {sub && <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>{sub}</div>}
       </div>
       {right && <div className="flex items-center" style={{ gap: 8 }}>{right}</div>}
     </div>
@@ -127,7 +124,7 @@ export function Spark({
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ overflow: "visible" }}>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.35" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.18" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -137,10 +134,8 @@ export function Spark({
         fill="none"
         stroke={color}
         strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="2.5" fill={color} />
+      <rect x={pts[pts.length - 1][0] - 2} y={pts[pts.length - 1][1] - 2} width="4" height="4" fill={color} />
     </svg>
   );
 }
@@ -158,7 +153,7 @@ export function Stars({ rating, size = 12 }: { rating: number; size?: number }) 
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
         <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />
       </svg>
-      <span className="lg-mono tnum" style={{ fontWeight: 600, fontSize: 12, color: "var(--text)" }}>
+      <span className="lg-mono tnum" style={{ fontWeight: 500, fontSize: 13, color: "var(--text)" }}>
         {rating.toFixed(1)}
       </span>
     </span>
@@ -197,15 +192,15 @@ export function KpiCard({
 }) {
   const c = color === "money" ? "var(--money)" : "var(--text)";
   return (
-    <Surface style={{ padding: "24px 26px" }}>
-      <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 12 }}>{label}</div>
+    <Surface style={{ padding: 24 }}>
+      <div style={{ fontSize: 14, color: "var(--text-3)", marginBottom: 12 }}>{label}</div>
       <div
         className="lg-display tnum"
-        style={{ fontSize: 30, fontWeight: 680, letterSpacing: "-0.03em", color: c, lineHeight: 1 }}
+        style={{ fontSize: 32, fontWeight: 500, color: c, lineHeight: 1 }}
       >
         {value}
       </div>
-      <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 8 }}>{sub}</div>
+      <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 8 }}>{sub}</div>
     </Surface>
   );
 }

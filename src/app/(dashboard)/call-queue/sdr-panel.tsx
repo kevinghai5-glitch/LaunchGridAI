@@ -40,36 +40,6 @@ interface PastBatch {
   files: BatchFile[];
 }
 
-const inputStyle: React.CSSProperties = {
-  height: 30,
-  padding: "0 9px",
-  fontSize: 12,
-  background: "var(--bg-deep)",
-  border: "1px solid var(--line)",
-  borderRadius: 7,
-  color: "var(--text)",
-  fontFamily: "inherit",
-  outline: "none",
-};
-
-const pillButton = (kind: "primary" | "quiet", disabled: boolean): React.CSSProperties => ({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 7,
-  padding: "7px 13px",
-  fontSize: 12,
-  fontWeight: 600,
-  borderRadius: 999,
-  letterSpacing: "-0.01em",
-  fontFamily: "inherit",
-  cursor: disabled ? "default" : "pointer",
-  opacity: disabled ? 0.55 : 1,
-  color: kind === "primary" ? "#fff" : "var(--text-2)",
-  background: kind === "primary" ? "var(--accent-grad)" : "var(--surface)",
-  border: `1px solid ${kind === "primary" ? "transparent" : "var(--line)"}`,
-  transition: "opacity var(--t), color var(--t), border-color var(--t)",
-});
-
 /** Save a fetch Response as a file; the server names it via Content-Disposition. */
 async function saveResponse(res: Response, fallback: string): Promise<string> {
   const disposition = res.headers.get("Content-Disposition") ?? "";
@@ -254,16 +224,15 @@ export function SdrPanel() {
       style={{
         marginBottom: 22,
         padding: "18px 20px 16px",
-        borderRadius: 14,
+        borderRadius: "var(--radius)",
         background: "var(--surface)",
-        border: "1px solid var(--line)",
       }}
     >
       {/* heading + the one action */}
       <div className="flex flex-wrap items-center" style={{ gap: 12, justifyContent: "space-between" }}>
         <div>
           <div className="lg-eyebrow" style={{ marginBottom: 2 }}>SDR batches</div>
-          <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>
+          <div style={{ fontSize: 13, color: "var(--text-3)" }}>
             One CSV per setter, from the pool below. A business goes into exactly one setter&apos;s file, ever.
           </div>
         </div>
@@ -271,7 +240,7 @@ export function SdrPanel() {
           type="button"
           onClick={generate}
           disabled={generating || !!filling || !rosterValid || roster.length === 0}
-          style={pillButton("primary", generating || !!filling || !rosterValid || roster.length === 0)}
+          className="lg-btn lg-btn-primary"
           title={dirty ? "Save the roster first" : "Build every setter's CSV and download them as one ZIP"}
         >
           {generating ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : <Download size={13} strokeWidth={2} />}
@@ -282,23 +251,23 @@ export function SdrPanel() {
       {/* roster */}
       <div style={{ marginTop: 16 }}>
         <div className="flex items-center" style={{ gap: 10, marginBottom: 8 }}>
-          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-4)" }}>
+          <span style={{ fontSize: 12, fontWeight: 500, color: "var(--text-4)" }}>
             Roster
           </span>
           {!saved && !dirty && (
-            <span style={{ fontSize: 11, color: "var(--text-4)" }}>defaults — not saved yet</span>
+            <span style={{ fontSize: 12, color: "var(--text-4)" }}>defaults — not saved yet</span>
           )}
-          {dirty && <span style={{ fontSize: 11, color: "var(--warn)" }}>unsaved changes</span>}
+          {dirty && <span style={{ fontSize: 12, color: "var(--warn)" }}>unsaved changes</span>}
         </div>
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
-              <tr style={{ color: "var(--text-4)", fontSize: 11, textAlign: "left" }}>
-                <th style={{ fontWeight: 600, padding: "0 8px 6px 0" }}>Setter</th>
-                <th style={{ fontWeight: 600, padding: "0 8px 6px 0" }}>Niche</th>
-                <th style={{ fontWeight: 600, padding: "0 8px 6px 0" }}>Regions</th>
-                <th style={{ fontWeight: 600, padding: "0 8px 6px 0" }}>Per week</th>
-                <th style={{ fontWeight: 600, padding: "0 8px 6px 0" }}>In pool</th>
+              <tr style={{ color: "var(--text-4)", fontSize: 12, textAlign: "left" }}>
+                <th style={{ fontWeight: 500, padding: "0 8px 6px 0" }}>Setter</th>
+                <th style={{ fontWeight: 500, padding: "0 8px 6px 0" }}>Niche</th>
+                <th style={{ fontWeight: 500, padding: "0 8px 6px 0" }}>Regions</th>
+                <th style={{ fontWeight: 500, padding: "0 8px 6px 0" }}>Per week</th>
+                <th style={{ fontWeight: 500, padding: "0 8px 6px 0" }}>In pool</th>
                 <th />
               </tr>
             </thead>
@@ -313,7 +282,7 @@ export function SdrPanel() {
                         onChange={(e) => edit(i, { sdr: e.target.value })}
                         placeholder="Name"
                         aria-label={`Setter ${i + 1} name`}
-                        style={{ ...inputStyle, width: 120 }}
+                        className="lg-field" style={{ width: 120 }}
                       />
                     </td>
                     <td style={{ padding: "6px 8px 6px 0" }}>
@@ -321,7 +290,7 @@ export function SdrPanel() {
                         value={line.niche}
                         onChange={(e) => edit(i, { niche: e.target.value as SdrAssignment["niche"] })}
                         aria-label={`Setter ${i + 1} niche`}
-                        style={{ ...inputStyle, paddingRight: 24 }}
+                        className="lg-field" style={{ paddingRight: 24 }}
                       >
                         {SDR_NICHES.map((n) => (
                           <option key={n} value={n}>{n}</option>
@@ -333,22 +302,12 @@ export function SdrPanel() {
                         const on = line.regions.includes(r);
                         return (
                           <button
+                            className={`lg-btn lg-btn-sm ${on ? "lg-btn-on" : "lg-btn-outline"}`}
                             key={r}
                             type="button"
                             onClick={() => toggleRegion(i, r)}
                             aria-pressed={on}
-                            style={{
-                              marginRight: 4,
-                              padding: "3px 9px",
-                              fontSize: 11,
-                              fontWeight: 600,
-                              borderRadius: 999,
-                              fontFamily: "inherit",
-                              cursor: "pointer",
-                              color: on ? "var(--text)" : "var(--text-4)",
-                              background: on ? "var(--surface-hi)" : "transparent",
-                              border: `1px solid ${on ? "var(--line-strong)" : "var(--line)"}`,
-                            }}
+                            style={{ marginRight: 4 }}
                           >
                             {REGION_LABEL[r]}
                           </button>
@@ -362,7 +321,7 @@ export function SdrPanel() {
                         value={line.size}
                         onChange={(e) => edit(i, { size: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
                         aria-label={`Setter ${i + 1} weekly size`}
-                        style={{ ...inputStyle, width: 74 }}
+                        className="lg-field" style={{ width: 74 }}
                       />
                     </td>
                     <td style={{ padding: "6px 8px 6px 0", color: avail === 0 ? "var(--danger)" : "var(--text-2)", whiteSpace: "nowrap" }}>
@@ -389,10 +348,10 @@ export function SdrPanel() {
           </table>
         </div>
         <div className="flex items-center" style={{ gap: 8, marginTop: 10 }}>
-          <button type="button" onClick={addLine} disabled={roster.length >= MAX_SDR_ASSIGNMENTS} style={pillButton("quiet", roster.length >= MAX_SDR_ASSIGNMENTS)}>
+          <button type="button" onClick={addLine} disabled={roster.length >= MAX_SDR_ASSIGNMENTS} className="lg-btn lg-btn-outline">
             <Plus size={13} strokeWidth={2} /> Add setter
           </button>
-          <button type="button" onClick={saveRoster} disabled={saving || !dirty || !rosterValid} style={pillButton("quiet", saving || !dirty || !rosterValid)}>
+          <button type="button" onClick={saveRoster} disabled={saving || !dirty || !rosterValid} className="lg-btn lg-btn-outline">
             {saving ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}
             Save roster
           </button>
@@ -401,7 +360,7 @@ export function SdrPanel() {
 
       {/* pool */}
       <div style={{ marginTop: 18 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-4)", marginBottom: 8 }}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: "var(--text-4)", marginBottom: 8 }}>
           Pool
         </div>
         <div style={{ display: "grid", gap: 6 }}>
@@ -410,7 +369,7 @@ export function SdrPanel() {
             const busy = filling?.niche === niche;
             const complete = !!p && p.metrosPulled >= p.metrosTotal;
             return (
-              <div key={niche} className="flex flex-wrap items-center" style={{ gap: 10, fontSize: 12.5 }}>
+              <div key={niche} className="flex flex-wrap items-center" style={{ gap: 10, fontSize: 13 }}>
                 <span style={{ width: 190, color: "var(--text)" }}>{niche}</span>
                 <span style={{ color: "var(--text-2)", minWidth: 150 }}>
                   {p ? `${p.available.toLocaleString()} available` : "…"}
@@ -431,7 +390,7 @@ export function SdrPanel() {
                   type="button"
                   onClick={() => fill(niche)}
                   disabled={!!filling || generating || !p}
-                  style={pillButton("quiet", !!filling || generating || !p)}
+                  className="lg-btn lg-btn-outline"
                   title={
                     complete
                       ? "Every place has been pulled. Refill only finds businesses that are new on Google since — usually few."
@@ -450,14 +409,14 @@ export function SdrPanel() {
       {/* past batches */}
       {batches.length > 0 && (
         <div style={{ marginTop: 18 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-4)", marginBottom: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: "var(--text-4)", marginBottom: 8 }}>
             Batches
           </div>
           <div style={{ display: "grid", gap: 4 }}>
             {batches.map((b) => {
               const total = b.files.reduce((n, f) => n + f.rows, 0);
               return (
-                <div key={b.at} className="flex flex-wrap items-center" style={{ gap: 10, fontSize: 12.5 }}>
+                <div key={b.at} className="flex flex-wrap items-center" style={{ gap: 10, fontSize: 13 }}>
                   <span style={{ color: "var(--text)", minWidth: 120 }}>{fmtAt(b.at)}</span>
                   <span style={{ color: "var(--text-2)" }}>
                     {b.files.length} file{b.files.length === 1 ? "" : "s"} · {total.toLocaleString()} businesses ·{" "}
@@ -468,7 +427,7 @@ export function SdrPanel() {
                     onClick={() => replay(b.at)}
                     disabled={replaying !== null}
                     className="lg-dashed-link"
-                    style={{ fontSize: 12, fontFamily: "inherit", background: "none", border: 0, cursor: "pointer", color: "var(--text-2)" }}
+                    style={{ fontSize: 13, fontFamily: "inherit", background: "none", border: 0, cursor: "pointer", color: "var(--text-2)" }}
                   >
                     {replaying === b.at ? "rebuilding…" : "download again"}
                   </button>

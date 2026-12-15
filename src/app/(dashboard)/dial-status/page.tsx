@@ -140,10 +140,8 @@ export default function DialStatusPage() {
               gap: 10,
               padding: "0 14px",
               height: 52,
-              borderRadius: 14,
+              borderRadius: "var(--radius)",
               background: "var(--surface)",
-              border: "1px solid var(--line-strong)",
-              boxShadow: "0 6px 20px rgba(0,0,0,0.28)",
             }}
           >
             <Search size={18} strokeWidth={2} style={{ color: "var(--text-4)", flexShrink: 0 }} />
@@ -168,20 +166,10 @@ export default function DialStatusPage() {
             />
             {q && (
               <button
+                className="lg-icon-btn"
                 type="button"
                 onClick={() => setQ("")}
                 aria-label="Clear search"
-                className="flex items-center justify-center"
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 999,
-                  color: "var(--text-3)",
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                }}
               >
                 <X size={17} strokeWidth={2} />
               </button>
@@ -194,9 +182,7 @@ export default function DialStatusPage() {
           className="lg-mono flex items-center"
           style={{
             gap: 7,
-            fontSize: 10.5,
-            letterSpacing: "0.1em",
-            textTransform: "uppercase",
+            fontSize: 12,
             color: "var(--text-4)",
             marginBottom: 12,
             paddingLeft: 2,
@@ -225,16 +211,16 @@ export default function DialStatusPage() {
             style={{
               padding: "44px 20px",
               textAlign: "center",
-              border: "1px dashed var(--line-strong)",
-              borderRadius: 14,
+              border: "1px solid var(--line-strong)",
+              borderRadius: "var(--radius)",
               color: "var(--text-3)",
             }}
           >
             <PhoneOff size={24} strokeWidth={1.6} style={{ color: "var(--text-4)", margin: "0 auto 12px" }} />
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
               {mode === "search" ? "No match" : "Nothing in retry"}
             </div>
-            <div style={{ fontSize: 12.5, marginTop: 6 }}>
+            <div style={{ fontSize: 13, marginTop: 6 }}>
               {mode === "search"
                 ? "Try the business name as it reads in GoHighLevel."
                 : "Businesses you export land here as “dialed” until you log an outcome."}
@@ -287,8 +273,7 @@ function DialRow({
     <div
       style={{
         background: "var(--surface)",
-        border: "1px solid var(--line)",
-        borderRadius: 14,
+        borderRadius: "var(--radius)",
         padding: 14,
         opacity: busy ? 0.6 : 1,
         transition: "opacity var(--t)",
@@ -297,13 +282,13 @@ function DialRow({
       {/* Identity */}
       <div className="flex items-start justify-between" style={{ gap: 12 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 15.5, fontWeight: 650, color: "var(--text)", lineHeight: 1.25 }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)", lineHeight: 1.25 }}>
             {row.name}
           </div>
-          <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>
+          <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 3 }}>
             {row.phone || "no number on file"}
           </div>
-          <div style={{ fontSize: 11.5, color: "var(--text-4)", marginTop: 3 }}>
+          <div style={{ fontSize: 12, color: "var(--text-4)", marginTop: 3 }}>
             {[row.city, row.industry].filter(Boolean).join(" · ")}
             {row.attemptCount > 0 && ` · ${row.attemptCount} attempt${row.attemptCount === 1 ? "" : "s"}`}
             {row.dialStatusAt && ` · ${relative(row.dialStatusAt)}`}
@@ -313,14 +298,12 @@ function DialRow({
           className="lg-mono"
           style={{
             flexShrink: 0,
-            fontSize: 10,
-            fontWeight: 700,
-            letterSpacing: "0.04em",
-            textTransform: "uppercase",
+            fontSize: 12,
+            fontWeight: 500,
             color: toneColor[tone],
-            background: "rgba(255,255,255,0.05)",
+            background: "var(--tint-2)",
             border: `1px solid ${toneColor[tone]}33`,
-            borderRadius: 999,
+            borderRadius: "var(--radius)",
             padding: "4px 9px",
             whiteSpace: "nowrap",
           }}
@@ -332,7 +315,7 @@ function DialRow({
       {/* Actions — the whole point. Big tap targets, one row on a phone. */}
       {terminal ? (
         row.dialStatus === "do_not_call" ? (
-          <div style={{ fontSize: 11.5, color: "var(--text-4)", marginTop: 12 }}>
+          <div style={{ fontSize: 12, color: "var(--text-4)", marginTop: 12 }}>
             Permanent — reversing Do Not Call requires a direct database change.
           </div>
         ) : null
@@ -404,11 +387,11 @@ function TapButton({
         gap: 6,
         minHeight: 46, // comfortable thumb target
         padding: "0 8px",
-        fontSize: 12.5,
-        fontWeight: 650,
-        borderRadius: 11,
-        color: solid ? "#fff" : color,
-        background: solid ? color : "rgba(255,255,255,0.04)",
+        fontSize: 13,
+        fontWeight: 500,
+        borderRadius: "var(--radius)",
+        color: solid ? "var(--bg)" : color,
+        background: solid ? color : "var(--tint-2)",
         border: `1px solid ${solid ? color : "var(--line)"}`,
         cursor: disabled ? "default" : "pointer",
         fontFamily: "inherit",

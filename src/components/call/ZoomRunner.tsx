@@ -75,7 +75,7 @@ const OUTCOMES: {
 function toneColor(tone: "success" | "accent" | "danger" | "muted"): string {
   if (tone === "success") return "var(--money)";
   if (tone === "accent") return "var(--accent)";
-  if (tone === "danger") return "oklch(0.62 0.2 25)";
+  if (tone === "danger") return "var(--danger)";
   return "var(--text-3)";
 }
 
@@ -111,21 +111,21 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
     <>
       <TopBar title={business.name} subtitle={subtitle} />
 
-      <div style={{ padding: "24px 40px 140px", maxWidth: 1120, margin: "0 auto", width: "100%" }}>
+      <div style={{ padding: "24px 40px 140px", maxWidth: 1120, margin: "0 auto", width: "100%", flexGrow: 1 }}>
         {/* Header: who + how to reach them + the phase stepper */}
         <div className="flex flex-wrap items-center justify-between" style={{ gap: 16, marginBottom: 22 }}>
           <div>
             <div className="flex items-center" style={{ gap: 10 }}>
-              <h1 className="lg-display" style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--text)" }}>
+              <h1 className="lg-display" style={{ fontSize: 24, fontWeight: 400, color: "var(--text)" }}>
                 {business.name}
               </h1>
               {meta && (
                 <span
                   style={{
-                    fontSize: 11,
-                    fontWeight: 600,
+                    fontSize: 12,
+                    fontWeight: 500,
                     padding: "3px 9px",
-                    borderRadius: 999,
+                    borderRadius: "var(--radius-sm)",
                     color: toneColor(meta.tone === "neutral" ? "muted" : meta.tone),
                     background: "var(--surface-2)",
                     border: "1px solid var(--line)",
@@ -135,7 +135,7 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center" style={{ gap: 14, marginTop: 8, fontSize: 13, color: "var(--text-3)" }}>
+            <div className="flex flex-wrap items-center" style={{ gap: 14, marginTop: 8, fontSize: 14, color: "var(--text-3)" }}>
               {business.phone && (
                 <span className="flex items-center" style={{ gap: 5 }}>
                   <Phone size={13} strokeWidth={1.9} /> {business.phone}
@@ -171,12 +171,12 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
                   flex: 1,
                   gap: 10,
                   padding: "12px 16px",
-                  borderRadius: 12,
+                  borderRadius: "var(--radius)",
                   cursor: "pointer",
                   fontFamily: "inherit",
                   textAlign: "left",
-                  background: active ? "var(--accent-soft)" : "var(--surface)",
-                  border: `1px solid ${active ? "oklch(0.55 0.18 248 / 0.4)" : "var(--line)"}`,
+                  background: active ? "var(--surface-hi)" : "var(--surface)",
+                  border: 0,
                 }}
               >
                 <span
@@ -184,19 +184,19 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
                   style={{
                     width: 30,
                     height: 30,
-                    borderRadius: 8,
+                    borderRadius: "var(--radius)",
                     flex: "none",
-                    background: active ? "var(--accent-grad)" : passed ? "var(--money-soft, rgba(52,199,89,0.12))" : "var(--surface-2)",
-                    color: active ? "#fff" : passed ? "var(--money)" : "var(--text-3)",
+                    background: active ? "var(--accent)" : passed ? "var(--money-soft)" : "var(--surface-2)",
+                    color: active ? "var(--accent-text)" : passed ? "var(--money)" : "var(--text-3)",
                   }}
                 >
                   {passed ? <Check size={15} strokeWidth={2.4} /> : <Icon size={15} strokeWidth={2} />}
                 </span>
                 <span style={{ minWidth: 0 }}>
-                  <span className="lg-mono" style={{ display: "block", fontSize: 10.5, color: active ? "var(--accent)" : "var(--text-4)" }}>
+                  <span className="lg-mono" style={{ display: "block", fontSize: 12, color: active ? "var(--accent)" : "var(--text-4)" }}>
                     {p.n} · {p.window}
                   </span>
-                  <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: active ? "var(--text)" : "var(--text-2)" }}>
+                  <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: active ? "var(--text)" : "var(--text-2)" }}>
                     {p.label}
                   </span>
                 </span>
@@ -215,41 +215,16 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
         {/* Prev / next */}
         <div className="flex items-center justify-between" style={{ marginTop: 24 }}>
           <button
+            className="lg-btn lg-btn-outline"
             onClick={() => phaseIndex > 0 && setPhase(PHASES[phaseIndex - 1].id)}
             disabled={phaseIndex === 0}
-            className="flex items-center"
-            style={{
-              gap: 6,
-              padding: "9px 14px",
-              borderRadius: 9,
-              fontSize: 13,
-              fontWeight: 600,
-              fontFamily: "inherit",
-              cursor: phaseIndex === 0 ? "default" : "pointer",
-              opacity: phaseIndex === 0 ? 0.4 : 1,
-              background: "transparent",
-              border: "1px solid var(--line)",
-              color: "var(--text-2)",
-            }}
           >
             <ArrowLeft size={14} strokeWidth={2} /> {phaseIndex > 0 ? PHASES[phaseIndex - 1].label : "Back"}
           </button>
           {phaseIndex < PHASES.length - 1 && (
             <button
+              className="lg-btn lg-btn-primary"
               onClick={() => setPhase(PHASES[phaseIndex + 1].id)}
-              className="flex items-center"
-              style={{
-                gap: 6,
-                padding: "9px 16px",
-                borderRadius: 9,
-                fontSize: 13,
-                fontWeight: 600,
-                fontFamily: "inherit",
-                cursor: "pointer",
-                background: "var(--accent-grad)",
-                border: "1px solid var(--accent)",
-                color: "#fff",
-              }}
             >
               {PHASES[phaseIndex + 1].label} <ArrowRight size={14} strokeWidth={2} />
             </button>
@@ -266,14 +241,12 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
           zIndex: 20,
           gap: 10,
           padding: "14px 40px",
-          background: "rgba(9, 9, 10, 0.72)",
+          background: "var(--bg)",
           borderTop: "1px solid var(--line)",
-          backdropFilter: "blur(32px) saturate(180%)",
-          WebkitBackdropFilter: "blur(32px) saturate(180%)",
           flexWrap: "wrap",
         }}
       >
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-3)", marginRight: 4 }}>
+        <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-3)", marginRight: 4 }}>
           How did it end?
         </span>
         {OUTCOMES.map((o) => {
@@ -282,24 +255,12 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
           const c = toneColor(o.tone);
           return (
             <button
+              className="lg-btn lg-btn-outline"
               key={o.id}
               onClick={() => recordOutcome(o.id)}
               disabled={submitting !== null}
               title={o.hint}
-              className="flex items-center"
-              style={{
-                gap: 7,
-                padding: "9px 14px",
-                borderRadius: 10,
-                fontSize: 13,
-                fontWeight: 600,
-                fontFamily: "inherit",
-                cursor: submitting !== null ? "default" : "pointer",
-                opacity: submitting !== null && !busy ? 0.5 : 1,
-                background: "var(--surface-2)",
-                border: "1px solid var(--line)",
-                color: c,
-              }}
+              style={{ opacity: submitting !== null && !busy ? 0.5 : 1, color: c }}
             >
               {busy ? <Loader2 size={14} strokeWidth={2} className="animate-spin" /> : <Icon size={14} strokeWidth={2} />}
               {o.label}
@@ -320,7 +281,7 @@ export function ZoomRunner({ businessId, business, observedFacts, offer }: ZoomR
 // keeps them different on screen.
 function DiagnosePhase({ facts }: { facts: ObservedFacts | null }) {
   return (
-    <div className="panel" style={{ padding: 20, borderRadius: 14 }}>
+    <div className="panel" style={{ padding: 20, borderRadius: "var(--radius)" }}>
       <ScriptCue text="Share your screen. Read the measured numbers out loud — worth-fixing first — then pivot: the outside is the smaller half, and the interesting leaks are the ones a scan can't see." />
       <div style={{ marginTop: 12 }}>
         <ObservedFactsRow facts={facts} framed={false} />
@@ -336,11 +297,11 @@ function DiagnosePhase({ facts }: { facts: ObservedFacts | null }) {
 // watched being filled in.
 function PivotPhase({ offer }: { offer: Offer }) {
   return (
-    <div className="panel" style={{ padding: 24, borderRadius: 14 }}>
+    <div className="panel" style={{ padding: 24, borderRadius: "var(--radius)" }}>
       <ScriptCue text="Pivot from pain to path: “Here's exactly what's leaking, and here's what closes each one.” Then frame the choice — do it yourself, or have us build and run it." />
 
       {offer.allClean && (
-        <p style={{ fontSize: 13, color: "var(--text-3)", marginTop: 16, lineHeight: 1.55 }}>
+        <p style={{ fontSize: 14, color: "var(--text-3)", marginTop: 16, lineHeight: 1.55 }}>
           Every area came back covered. There is no leak column to walk — go straight to
           what the build makes automatic.
         </p>
@@ -351,19 +312,19 @@ function PivotPhase({ offer }: { offer: Offer }) {
           <div
             key={row.id}
             className="flex items-stretch"
-            style={{ gap: 0, borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}
+            style={{ gap: 1, borderRadius: "var(--radius)", overflow: "hidden" }}
           >
-            <div style={{ flex: 1, padding: "14px 16px", background: "rgba(255,80,80,0.04)" }}>
-              <div className="lg-mono" style={{ fontSize: 10.5, color: "oklch(0.62 0.2 25)", marginBottom: 4 }}>
-                LEAK
+            <div style={{ flex: 1, padding: "14px 16px", background: "var(--surface-2)" }}>
+              <div className="lg-mono" style={{ fontSize: 12, color: "var(--danger)", marginBottom: 4 }}>
+                Leak
                 {row.monthlyLow !== null && row.monthlyHigh !== null
-                  ? ` · ${cadRange(row.monthlyLow, row.monthlyHigh)}/MO`
+                  ? ` · ${cadRange(row.monthlyLow, row.monthlyHigh)}/mo`
                   : ""}
-                {row.assumed ? " · ASSUMED" : ""}
+                {row.assumed ? " · assumed" : ""}
               </div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{row.label}</div>
+              <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>{row.label}</div>
               {row.consequence && (
-                <p style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 5, lineHeight: 1.55 }}>
+                <p style={{ fontSize: 13, color: "var(--text-3)", marginTop: 5, lineHeight: 1.55 }}>
                   {row.consequence}
                 </p>
               )}
@@ -371,11 +332,11 @@ function PivotPhase({ offer }: { offer: Offer }) {
             <div className="grid place-items-center" style={{ width: 40, flex: "none", background: "var(--surface-2)" }}>
               <ArrowRight size={16} strokeWidth={2} style={{ color: "var(--text-4)" }} />
             </div>
-            <div style={{ flex: 1, padding: "14px 16px", background: "rgba(52,199,89,0.04)" }}>
-              <div className="lg-mono" style={{ fontSize: 10.5, color: "var(--money)", marginBottom: 4 }}>
-                WE DEPLOY
+            <div style={{ flex: 1, padding: "14px 16px", background: "var(--surface-2)" }}>
+              <div className="lg-mono" style={{ fontSize: 12, color: "var(--money)", marginBottom: 4 }}>
+                We deploy
               </div>
-              <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 0, lineHeight: 1.55 }}>
+              <p style={{ fontSize: 13, color: "var(--text-2)", marginTop: 0, lineHeight: 1.55 }}>
                 {row.fix || "Covered in the build"}
               </p>
             </div>
@@ -385,16 +346,16 @@ function PivotPhase({ offer }: { offer: Offer }) {
 
       {/* DIY vs DFY framing */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 18 }}>
-        <div style={{ padding: "16px 18px", borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface)" }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-2)" }}>Do it yourself</div>
-          <p style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 6, lineHeight: 1.55 }}>
+        <div style={{ padding: "16px 18px", borderRadius: "var(--radius)", background: "var(--surface-2)" }}>
+          <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text-2)" }}>Do it yourself</div>
+          <p style={{ fontSize: 13, color: "var(--text-3)", marginTop: 6, lineHeight: 1.55 }}>
             You take the blueprint and build it in-house. It works — if you have the time and someone
             to own it. Most don&apos;t, which is why the leak is still open.
           </p>
         </div>
-        <div style={{ padding: "16px 18px", borderRadius: 12, border: "1px solid oklch(0.55 0.18 248 / 0.4)", background: "var(--accent-soft)" }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)" }}>Done for you</div>
-          <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 6, lineHeight: 1.55 }}>
+        <div style={{ padding: "16px 18px", borderRadius: "var(--radius)", background: "var(--surface-hi)" }}>
+          <div style={{ fontSize: 14, fontWeight: 500, color: "var(--accent)" }}>Done for you</div>
+          <p style={{ fontSize: 13, color: "var(--text-2)", marginTop: 6, lineHeight: 1.55 }}>
             We build and run the whole system — {offer.installedCount} automations, live in two
             weeks, then managed monthly. That&apos;s the offer on the next screen.
           </p>
@@ -410,18 +371,24 @@ function PivotPhase({ offer }: { offer: Offer }) {
 function OfferPhase({ offer, agreementUrl }: { offer: Offer; agreementUrl: string | null }) {
   return (
     <div>
-      <div className="panel" style={{ padding: 20, borderRadius: 14, marginBottom: 14 }}>
+      <div className="panel" style={{ padding: 20, borderRadius: "var(--radius)", marginBottom: 14 }}>
         <ScriptCue text="Present the investment, then make the verbal ask: “That's the setup plus the monthly to keep it running — want me to get you started?” Then stop talking." />
         <PreSendCheck agreementUrl={agreementUrl} />
       </div>
       <div
         style={{
           border: "1px solid #E7E3D8",
-          borderRadius: 12,
+          borderRadius: "var(--radius)",
           overflow: "hidden",
           maxHeight: 720,
           overflowY: "auto",
           background: "#FBFAF7",
+          // Back to the type the share link inherits, so what is presented on the
+          // call is set exactly like what the prospect opens.
+          fontSize: 16,
+          fontWeight: 400,
+          lineHeight: 1.5,
+          textRendering: "auto",
         }}
       >
         <ClientOffer offer={offer} />
@@ -435,11 +402,11 @@ function OfferPhase({ offer, agreementUrl }: { offer: Offer; agreementUrl: strin
 // unrecoverable in a way an empty panel is not.
 function NoAssessment({ businessId }: { businessId: string }) {
   return (
-    <div className="panel" style={{ padding: 24, borderRadius: 14 }}>
-      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
+    <div className="panel" style={{ padding: 24, borderRadius: "var(--radius)" }}>
+      <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
         No calculator saved for this business yet
       </div>
-      <p style={{ fontSize: 13, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6, maxWidth: "60ch" }}>
+      <p style={{ fontSize: 14, color: "var(--text-3)", marginTop: 8, lineHeight: 1.6, maxWidth: "60ch" }}>
         The leak figures and the offer are both built from it. Open the calculator, fill it
         in on the call, and both of these screens fill themselves.
       </p>
@@ -447,22 +414,11 @@ function NoAssessment({ businessId }: { businessId: string }) {
           shared tab — opening the calculator in place would put the runner, and
           whatever else is on this screen, in front of them on the way there. */}
       <a
+        className="lg-btn lg-btn-primary"
         href={`/library/${businessId}/calculator`}
         target="_blank"
         rel="noopener noreferrer"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 7,
-          marginTop: 16,
-          padding: "10px 16px",
-          borderRadius: 10,
-          background: "var(--accent)",
-          color: "#fff",
-          fontSize: 13,
-          fontWeight: 600,
-          textDecoration: "none",
-        }}
+        style={{ marginTop: 16 }}
       >
         Open the calculator
         <ArrowRight size={14} strokeWidth={2.2} />
@@ -482,15 +438,14 @@ function PreSendCheck({ agreementUrl }: { agreementUrl: string | null }) {
       style={{
         marginTop: 10,
         padding: "10px 14px",
-        borderRadius: 10,
-        border: "1px solid oklch(0.62 0.2 25 / 0.45)",
-        background: "rgba(255,80,80,0.05)",
-        fontSize: 12.5,
+        borderRadius: "var(--radius)",
+                background: "var(--danger-soft)",
+        fontSize: 13,
         color: "var(--text-2)",
         lineHeight: 1.55,
       }}
     >
-      <div style={{ fontWeight: 700, color: "oklch(0.62 0.2 25)", marginBottom: 4 }}>Before you send</div>
+      <div style={{ fontWeight: 500, color: "var(--danger)", marginBottom: 4 }}>Before you send</div>
       {problems.map((p) => (
         <div key={p}>· {p}</div>
       ))}
@@ -506,15 +461,15 @@ function ScriptCue({ text }: { text: string }) {
       style={{
         gap: 9,
         padding: "11px 14px",
-        borderRadius: 10,
+        borderRadius: "var(--radius)",
         background: "var(--surface-2)",
         border: "1px solid var(--line)",
-        fontSize: 12.5,
+        fontSize: 13,
         color: "var(--text-2)",
         lineHeight: 1.55,
       }}
     >
-      <span style={{ color: "var(--accent)", fontWeight: 700, flex: "none" }}>›</span>
+      <span style={{ color: "var(--accent)", fontWeight: 500, flex: "none" }}>›</span>
       <span>{text}</span>
     </div>
   );

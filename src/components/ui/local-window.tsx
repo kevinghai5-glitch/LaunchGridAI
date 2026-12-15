@@ -28,9 +28,9 @@ export function LocalWindow({ w }: { w: CityCallWindow }) {
   // row you would simply rather not dial.
   const tone =
     w.window === "peak"
-      ? { color: "var(--money)", weight: 700 }
+      ? { color: "var(--money)", weight: 500 }
       : w.window === "barred"
-        ? { color: "var(--warn)", weight: 600 }
+        ? { color: "var(--warn)", weight: 500 }
         : w.window === "open"
           ? { color: "var(--text-3)", weight: 500 }
           : { color: "var(--text-4)", weight: 500 };

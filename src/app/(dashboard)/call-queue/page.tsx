@@ -442,16 +442,16 @@ export default function CallQueuePage() {
   return (
     <>
       <TopBar title="Call Queue" subtitle="Who to call right now" />
-      <div style={{ width: "100%", padding: "40px 56px 80px", maxWidth: 1080, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         {/* header */}
         <div className="rise" style={{ marginBottom: 18 }}>
           <h1
             className="lg-display"
-            style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-0.032em", color: "var(--text)" }}
+            style={{ fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
           >
             {view === "today" ? "Today's call list" : view === "upcoming" ? "Scheduled ahead" : "Call history"}
           </h1>
-          <p style={{ marginTop: 6, fontSize: 13.5, color: "var(--text-3)" }}>
+          <p style={{ marginTop: 6, fontSize: 14, color: "var(--text-3)" }}>
             {loading
               ? "Loading…"
               : view === "today"
@@ -473,24 +473,11 @@ export default function CallQueuePage() {
                 no-answers is a normal second pass through the dialer. */}
             <ExportCsvButton date={dateKey} count={leads.length} disabled={loading} />
             <button
+              className={`lg-btn ${sdrOpen ? "lg-btn-on" : "lg-btn-secondary"}`}
               type="button"
               onClick={() => setSdrOpen((o) => !o)}
               aria-expanded={sdrOpen}
               title={SDR_PANEL_ENABLED ? "Weekly per-setter CSVs" : "Call, LinkedIn and email lead lists"}
-              className="flex items-center"
-              style={{
-                gap: 7,
-                padding: "7px 13px",
-                fontSize: 12,
-                fontWeight: 600,
-                borderRadius: 999,
-                letterSpacing: "-0.01em",
-                color: sdrOpen ? "var(--text)" : "var(--text-2)",
-                background: "var(--surface)",
-                border: `1px solid ${sdrOpen ? "var(--line-strong)" : "var(--line)"}`,
-                cursor: "pointer",
-                fontFamily: "inherit",
-              }}
             >
               {sdrOpen ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
               {SDR_PANEL_ENABLED ? "SDR batches" : "Lead generator"}
@@ -512,7 +499,7 @@ export default function CallQueuePage() {
         {!loading && leads.length > 0 && (
           <div
             className="flex flex-wrap items-center"
-            style={{ gap: 14, marginBottom: 16, fontSize: 11.5, color: "var(--text-subtle)" }}
+            style={{ gap: 14, marginBottom: 16, fontSize: 12, color: "var(--text-subtle)" }}
           >
             <Legend color={urgencyColor("overdue")} label="Overdue" />
             <Legend color={urgencyColor("due")} label="Due now" />
@@ -545,7 +532,7 @@ export default function CallQueuePage() {
               padding: "48px 24px",
               textAlign: "center",
               border: "1px solid var(--line)",
-              borderRadius: "var(--radius-lg)",
+              borderRadius: "var(--radius)",
             }}
           >
             <PhoneCall
@@ -553,10 +540,10 @@ export default function CallQueuePage() {
               strokeWidth={1.6}
               style={{ color: "var(--text-4)", margin: "0 auto 12px" }}
             />
-            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
               {view === "today" ? "Queue clear" : view === "upcoming" ? "Nothing scheduled" : "No calls yet"}
             </div>
-            <div style={{ marginTop: 6, fontSize: 13, color: "var(--text-3)" }}>
+            <div style={{ marginTop: 6, fontSize: 14, color: "var(--text-3)" }}>
               {view === "today"
                 ? "Nothing due right now. Save more businesses or check back when follow-ups resurface."
                 : view === "upcoming"
@@ -578,6 +565,7 @@ export default function CallQueuePage() {
               <div
                 key={lead.id}
                 onClick={() => !active && setActiveIndex(i)}
+                className="lg-raised"
                 style={{
                   borderRadius: "var(--radius)",
                   border: `1px solid ${active ? "var(--line-strong)" : "var(--line)"}`,
@@ -585,7 +573,6 @@ export default function CallQueuePage() {
                   background: active ? "var(--surface-2)" : "var(--surface)",
                   padding: active ? "14px 16px" : "11px 16px",
                   cursor: active ? "default" : "pointer",
-                  boxShadow: active ? "var(--shadow-sm)" : "none",
                   transition: "background var(--t), border-color var(--t)",
                 }}
               >
@@ -593,7 +580,7 @@ export default function CallQueuePage() {
                 <div className="flex items-center" style={{ gap: 12 }}>
                   <span
                     className="lg-mono tnum"
-                    style={{ fontSize: 11, color: "var(--text-4)", width: 18, flex: "none" }}
+                    style={{ fontSize: 12, color: "var(--text-4)", width: 18, flex: "none" }}
                   >
                     {i + 1}
                   </span>
@@ -606,7 +593,7 @@ export default function CallQueuePage() {
                       title="View details"
                       style={{
                         fontSize: 14,
-                        fontWeight: 600,
+                        fontWeight: 500,
                         color: dead ? "var(--text-4)" : "var(--text)",
                         textDecoration: dead ? "line-through" : "none",
                         whiteSpace: "nowrap",
@@ -621,7 +608,7 @@ export default function CallQueuePage() {
                     </div>
                     <div
                       className="flex items-center"
-                      style={{ gap: 10, marginTop: 2, fontSize: 11.5, color: "var(--text-3)" }}
+                      style={{ gap: 10, marginTop: 2, fontSize: 12, color: "var(--text-3)" }}
                     >
                       {lead.phone && (
                         <span className="flex items-center" style={{ gap: 4 }}>
@@ -666,7 +653,7 @@ export default function CallQueuePage() {
                       <span
                         className="lg-mono"
                         style={{
-                          fontSize: 11,
+                          fontSize: 12,
                           color: lead.urgency === "overdue" ? border : "var(--text-3)",
                         }}
                       >
@@ -676,10 +663,10 @@ export default function CallQueuePage() {
                     {status && (
                       <span
                         style={{
-                          fontSize: 11,
-                          fontWeight: 600,
+                          fontSize: 12,
+                          fontWeight: 500,
                           padding: "3px 10px",
-                          borderRadius: 999,
+                          borderRadius: "var(--radius-sm)",
                           color: st.fg,
                           background: st.bg,
                         }}
@@ -689,45 +676,27 @@ export default function CallQueuePage() {
                     )}
                     {active && isToday && (
                       <button
+                        className="lg-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           skip(lead.id);
                         }}
                         aria-label="Skip to tomorrow"
                         title="Skip to tomorrow (s)"
-                        className="grid place-items-center"
-                        style={{
-                          width: 26,
-                          height: 26,
-                          borderRadius: 6,
-                          background: "transparent",
-                          border: "1px solid var(--line)",
-                          color: "var(--text-4)",
-                          cursor: "pointer",
-                          flex: "none",
-                        }}
+                        style={{ width: 26, height: 26 }}
                       >
                         <SkipForward size={13} strokeWidth={1.7} />
                       </button>
                     )}
                     <button
+                      className="lg-icon-btn"
                       onClick={(e) => {
                         e.stopPropagation();
                         removeLead(lead.id);
                       }}
                       aria-label="Remove from queue"
                       title="Remove from queue (stays saved)"
-                      className="grid place-items-center"
-                      style={{
-                        width: 26,
-                        height: 26,
-                        borderRadius: 6,
-                        background: "transparent",
-                        border: "1px solid var(--line)",
-                        color: "var(--text-4)",
-                        cursor: "pointer",
-                        flex: "none",
-                      }}
+                      style={{ width: 26, height: 26 }}
                     >
                       <X size={13} strokeWidth={1.7} />
                     </button>
@@ -752,7 +721,7 @@ export default function CallQueuePage() {
                         style={{
                           marginBottom: 12,
                           padding: "10px 12px",
-                          borderRadius: 8,
+                          borderRadius: "var(--radius)",
                           background: "var(--surface-2)",
                           border: "1px solid var(--line)",
                         }}
@@ -767,8 +736,8 @@ export default function CallQueuePage() {
                             cursor: "pointer",
                             color: "var(--text-2)",
                             fontFamily: "inherit",
-                            fontSize: 12,
-                            fontWeight: 600,
+                            fontSize: 13,
+                            fontWeight: 500,
                           }}
                         >
                           <AlertTriangle size={12} strokeWidth={2} style={{ color: "var(--warn)" }} />
@@ -778,7 +747,7 @@ export default function CallQueuePage() {
                           {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                         </button>
                         {expanded && (
-                          <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-3)", lineHeight: 1.55 }}>
+                          <div style={{ marginTop: 8, fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>
                             {lead.enrichment.painPoint && <p>{lead.enrichment.painPoint}</p>}
                             {lead.enrichment.outreachAngle && (
                               <p style={{ marginTop: 6 }}>
@@ -814,12 +783,12 @@ export default function CallQueuePage() {
                       style={{
                         width: "100%",
                         resize: "none",
-                        borderRadius: 8,
+                        borderRadius: "var(--radius)",
                         border: "1px solid var(--line-strong)",
                         background: "var(--bg-deep)",
                         color: "var(--text)",
                         fontFamily: "inherit",
-                        fontSize: 13,
+                        fontSize: 14,
                         padding: "9px 11px",
                         outline: "none",
                       }}
@@ -833,37 +802,13 @@ export default function CallQueuePage() {
                         const isArmed = armed === q.id || isCurrent;
                         return (
                           <button
+                            className={`lg-btn lg-btn-sm ${isArmed ? "lg-btn-primary" : "lg-btn-secondary"}`}
                             key={q.id}
                             onClick={() => fire(q.id)}
                             disabled={submitting}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 6,
-                              borderRadius: 8,
-                              padding: "7px 11px",
-                              fontSize: 12.5,
-                              fontWeight: 600,
-                              fontFamily: "inherit",
-                              cursor: submitting ? "default" : "pointer",
-                              color: isArmed ? "var(--accent)" : "var(--text-2)",
-                              background: isArmed ? "var(--accent-soft)" : "var(--surface-2)",
-                              border: `1px solid ${isArmed ? "color-mix(in oklab, var(--accent) 40%, transparent)" : "var(--line-strong)"}`,
-                              opacity: submitting ? 0.6 : 1,
-                            }}
                           >
-                            <span
-                              className="lg-mono"
-                              style={{
-                                fontSize: 10,
-                                padding: "1px 4px",
-                                borderRadius: 4,
-                                background: "var(--surface-hi)",
-                                color: "var(--text-4)",
-                              }}
-                            >
-                              {q.key}
-                            </span>
+                            {/* the key that logs it; takes the button's own ink */}
+                            <span className="tnum" style={{ opacity: 0.75 }}>{q.key}</span>
                             {q.label}
                           </button>
                         );
@@ -871,21 +816,10 @@ export default function CallQueuePage() {
                       {/* secondary dispositions */}
                       {SECONDARY_DISPOSITIONS.map((q) => (
                         <button
+                          className="lg-btn lg-btn-sm lg-btn-outline"
                           key={q.id}
                           onClick={() => fire(q.id)}
                           disabled={submitting}
-                          style={{
-                            borderRadius: 8,
-                            padding: "7px 11px",
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            fontFamily: "inherit",
-                            cursor: submitting ? "default" : "pointer",
-                            color: "var(--text-3)",
-                            background: "transparent",
-                            border: "1px solid var(--line)",
-                            opacity: submitting ? 0.6 : 1,
-                          }}
                         >
                           {q.label}
                         </button>
@@ -901,39 +835,19 @@ export default function CallQueuePage() {
                         className="flex items-center"
                         style={{ gap: 8, marginTop: 10 }}
                       >
-                        <span style={{ fontSize: 12, color: "var(--text-3)" }}>
+                        <span style={{ fontSize: 13, color: "var(--text-3)" }}>
                           {armed === "BOOKED" ? "Zoom time" : "Call back at"}
                         </span>
                         <input
                           type="datetime-local"
                           value={callbackTime}
                           onChange={(e) => setCallbackTime(e.target.value)}
-                          style={{
-                            borderRadius: 7,
-                            border: "1px solid var(--line-strong)",
-                            background: "var(--bg-deep)",
-                            color: "var(--text)",
-                            fontFamily: "inherit",
-                            fontSize: 12.5,
-                            padding: "6px 9px",
-                            outline: "none",
-                          }}
+                          className="lg-field"
                         />
                         <button
+                          className="lg-btn lg-btn-sm lg-btn-primary"
                           onClick={confirmArmed}
                           disabled={submitting || !callbackTime}
-                          style={{
-                            borderRadius: 7,
-                            padding: "7px 13px",
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            fontFamily: "inherit",
-                            cursor: !callbackTime || submitting ? "default" : "pointer",
-                            color: "var(--accent)",
-                            background: "var(--accent-soft)",
-                            border: "1px solid color-mix(in oklab, var(--accent) 40%, transparent)",
-                            opacity: !callbackTime || submitting ? 0.6 : 1,
-                          }}
                         >
                           Confirm
                         </button>
@@ -1020,7 +934,7 @@ function QueueDetailModal({
         inset: 0,
         zIndex: 100,
         // DELIBERATE LITERAL: modal scrim — black in both themes by definition.
-        background: "rgba(0,0,0,0.6)",
+        background: "var(--scrim)",
         backdropFilter: "blur(3px)",
         display: "grid",
         placeItems: "center",
@@ -1037,28 +951,15 @@ function QueueDetailModal({
           maxHeight: "88vh",
           overflowY: "auto",
           padding: 0,
-          borderRadius: 16,
+          borderRadius: "var(--radius)",
           position: "relative",
         }}
       >
         <button
+          className="lg-icon-btn"
           onClick={onClose}
           aria-label="Close"
-          className="grid place-items-center"
-          style={{
-            position: "absolute",
-            top: 14,
-            right: 14,
-            zIndex: 2,
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            // DELIBERATE LITERAL: close button over the modal's hero artwork.
-            background: "rgba(0,0,0,0.4)",
-            border: "1px solid var(--line)",
-            color: "var(--text-2)",
-            cursor: "pointer",
-          }}
+          style={{ position: "absolute", top: 14, right: 14, zIndex: 2 }}
         >
           <X size={15} strokeWidth={1.8} />
         </button>
@@ -1066,13 +967,13 @@ function QueueDetailModal({
         <div style={{ padding: "24px 24px 24px" }}>
           <div
             className="lg-display"
-            style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: "var(--text)" }}
+            style={{ fontSize: 20, fontWeight: 400, color: "var(--text)" }}
           >
             {lead.name}
           </div>
           <div
             className="flex items-center"
-            style={{ gap: 8, marginTop: 5, fontSize: 12.5, color: "var(--text-3)", flexWrap: "wrap" }}
+            style={{ gap: 8, marginTop: 5, fontSize: 13, color: "var(--text-3)", flexWrap: "wrap" }}
           >
             {lead.industry && <span>{lead.industry}</span>}
             {lead.industry && lead.city && <span style={{ color: "var(--text-4)" }}>·</span>}
@@ -1086,7 +987,7 @@ function QueueDetailModal({
           {(e.rating != null || e.reviewCount != null) && (
             <div
               className="flex items-center"
-              style={{ gap: 10, marginTop: 10, fontSize: 13, color: "var(--text-2)" }}
+              style={{ gap: 10, marginTop: 10, fontSize: 14, color: "var(--text-2)" }}
             >
               {e.rating != null && (
                 <span className="flex items-center" style={{ gap: 4 }}>
@@ -1114,7 +1015,7 @@ function QueueDetailModal({
               style={{
                 marginTop: 18,
                 padding: "14px 16px",
-                borderRadius: 10,
+                borderRadius: "var(--radius)",
                 background: "var(--surface-2)",
                 border: "1px solid var(--line)",
                 borderLeft: "2px solid var(--warn)",
@@ -1123,10 +1024,8 @@ function QueueDetailModal({
               <div
                 className="lg-mono"
                 style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
+                  fontSize: 12,
+                  fontWeight: 500,
                   color: "var(--warn)",
                   marginBottom: 8,
                 }}
@@ -1134,12 +1033,12 @@ function QueueDetailModal({
                 The find to open with
               </div>
               {e.painPoint && (
-                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: "var(--text)" }}>
+                <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "var(--text)" }}>
                   {e.painPoint}
                 </p>
               )}
               {e.outreachAngle && (
-                <p style={{ margin: e.painPoint ? "10px 0 0" : 0, fontSize: 13, lineHeight: 1.6, color: "var(--text-2)" }}>
+                <p style={{ margin: e.painPoint ? "10px 0 0" : 0, fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
                   <span style={{ color: "var(--text-4)" }}>Angle · </span>
                   {e.outreachAngle}
                 </p>
@@ -1177,7 +1076,7 @@ function QueueDetailModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center"
-                style={{ gap: 6, marginLeft: "auto", fontSize: 12.5, color: "var(--text-3)", textDecoration: "none" }}
+                style={{ gap: 6, marginLeft: "auto", fontSize: 13, color: "var(--text-3)", textDecoration: "none" }}
               >
                 Google Maps <ExternalLink size={12} strokeWidth={1.7} />
               </a>
@@ -1208,7 +1107,7 @@ function QueueDetailRow({
       style={{
         gap: 10,
         padding: "7px 0",
-        fontSize: 13,
+        fontSize: 14,
         color: muted ? "var(--text-4)" : href ? "var(--text)" : "var(--text-2)",
       }}
     >
@@ -1311,6 +1210,7 @@ function ExportCsvButton({
 
   return (
     <button
+      className={`lg-btn ${done ? "lg-btn-success" : "lg-btn-outline"}`}
       type="button"
       onClick={run}
       disabled={inert}
@@ -1320,33 +1220,7 @@ function ExportCsvButton({
           : "Download this list as a CSV for the GHL power dialer"
       }
       aria-label="Export call list as CSV"
-      className="flex items-center"
-      style={{
-        gap: 7,
-        padding: "7px 13px",
-        fontSize: 12,
-        fontWeight: 600,
-        borderRadius: 999,
-        letterSpacing: "-0.01em",
-        color: done ? "var(--money)" : inert ? "var(--text-4)" : "var(--text-2)",
-        background: done ? "rgba(120,190,140,0.10)" : "var(--surface)",
-        border: `1px solid ${done ? "rgba(120,190,140,0.35)" : "var(--line)"}`,
-        cursor: inert ? "default" : "pointer",
-        fontFamily: "inherit",
-        opacity: empty && !busy ? 0.5 : 1,
-        transition:
-          "color var(--t), background var(--t), border-color var(--t), opacity var(--t)",
-      }}
-      onMouseEnter={(e) => {
-        if (inert || done) return;
-        (e.currentTarget as HTMLElement).style.color = "var(--text)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--line-strong)";
-      }}
-      onMouseLeave={(e) => {
-        if (inert || done) return;
-        (e.currentTarget as HTMLElement).style.color = "var(--text-2)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--line)";
-      }}
+      style={{ opacity: empty && !busy ? 0.5 : 1 }}
     >
       {busy ? (
         <Loader2 size={13} strokeWidth={2} className="animate-spin" />
@@ -1386,10 +1260,10 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
         />
       </svg>
       <div style={{ lineHeight: 1.2 }}>
-        <div className="lg-mono tnum" style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
+        <div className="lg-mono tnum" style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
           {done} / {total}
         </div>
-        <div style={{ fontSize: 10.5, color: "var(--text-4)" }}>called today</div>
+        <div style={{ fontSize: 12, color: "var(--text-4)" }}>called today</div>
       </div>
     </div>
   );
@@ -1398,28 +1272,14 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 function Legend({ color, label }: { color: string; label: string }) {
   return (
     <span className="flex items-center" style={{ gap: 5 }}>
-      <span style={{ width: 9, height: 9, borderRadius: 2, background: color }} />
+      <span style={{ width: 9, height: 9, borderRadius: "var(--radius-sm)", background: color }} />
       {label}
     </span>
   );
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <span
-      className="lg-mono"
-      style={{
-        fontSize: 10.5,
-        padding: "1px 5px",
-        borderRadius: 4,
-        background: "var(--surface-hi)",
-        border: "1px solid var(--line)",
-        color: "var(--text-3)",
-      }}
-    >
-      {children}
-    </span>
-  );
+  return <span className="lg-kbd">{children}</span>;
 }
 
 /** THEIR local time, and whether it is a good hour to dial them.

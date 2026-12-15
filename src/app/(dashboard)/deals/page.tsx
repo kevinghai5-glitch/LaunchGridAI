@@ -68,22 +68,22 @@ export default function DealsPage() {
   return (
     <>
       <TopBar title="Pipeline" subtitle="Active deals" />
-      <div style={{ padding: "40px 56px 80px", maxWidth: 1500, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         {/* Editorial header */}
         <div className="rise" style={{ marginBottom: 32 }}>
           <h1
             className="lg-display"
-            style={{ margin: 0, fontSize: 32, fontWeight: 700, letterSpacing: "-0.03em", color: "var(--text)" }}
+            style={{ margin: 0, fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
           >
             Pipeline
           </h1>
-          <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 6 }}>
+          <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
             {deals.length} deals · ${totalMRR.toLocaleString()} active MRR · ${pipelineMRR.toLocaleString()} in motion
           </div>
         </div>
 
         {/* KPI row */}
-        <div className="rise grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 20, marginBottom: 28 }}>
+        <div className="rise grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 28 }}>
           <KpiCard label="Active MRR" value={`$${totalMRR.toLocaleString()}`} sub={`${wonDeals.length} retainers · auto-renew`} color="money" />
           <KpiCard label="In pipeline" value={`$${pipelineMRR.toLocaleString()}`} sub={`${inMotion.length} deals warming`} />
           <KpiCard label="Weighted forecast" value={`$${Math.round(forecast).toLocaleString()}`} sub="By stage probability" />
@@ -125,22 +125,21 @@ export default function DealsPage() {
                 {/* column header */}
                 <div style={{ padding: "4px 4px 12px" }}>
                   <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
-                    <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>{s.label}</span>
-                    <span className="lg-mono tnum" style={{ fontSize: 11.5, color: "var(--text-3)" }}>
+                    <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text-2)" }}>{s.label}</span>
+                    <span className="lg-mono tnum" style={{ fontSize: 12, color: "var(--text-3)" }}>
                       {stageDeals.length}
                     </span>
                   </div>
                   <div
                     className="lg-display tnum"
                     style={{
-                      fontSize: 18,
-                      fontWeight: 500,
-                      letterSpacing: "-0.02em",
+                      fontSize: 20,
+                      fontWeight: 400,
                       color: s.id === "WON" ? "var(--money)" : "var(--text)",
                     }}
                   >
                     ${mrr.toLocaleString()}
-                    <span style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 400 }}>/mo</span>
+                    <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 400 }}>/mo</span>
                   </div>
                 </div>
 
@@ -153,8 +152,8 @@ export default function DealsPage() {
                     gap: 8,
                     minHeight: 60,
                     padding: isOver ? 6 : 0,
-                    borderRadius: 12,
-                    border: isOver ? "1px dashed var(--accent)" : "1px solid transparent",
+                    borderRadius: "var(--radius)",
+                    border: isOver ? "1px solid var(--accent)" : "1px solid transparent",
                     background: isOver ? "var(--accent-soft)" : "transparent",
                     transition: "background var(--t), border-color var(--t)",
                   }}
@@ -163,9 +162,9 @@ export default function DealsPage() {
                     <div
                       style={{
                         padding: "20px 14px",
-                        border: "1px dashed var(--line-strong)",
-                        borderRadius: 12,
-                        fontSize: 11.5,
+                        border: "1px solid var(--line-strong)",
+                        borderRadius: "var(--radius)",
+                        fontSize: 12,
                         color: "var(--text-4)",
                         textAlign: "center",
                       }}
@@ -185,18 +184,7 @@ export default function DealsPage() {
                     ))
                   )}
                   <button
-                    className="flex items-center"
-                    style={{
-                      gap: 6,
-                      padding: "8px 12px",
-                      fontSize: 11.5,
-                      color: "var(--text-4)",
-                      background: "transparent",
-                      border: "1px dashed var(--line)",
-                      borderRadius: 10,
-                      cursor: "pointer",
-                      fontFamily: "inherit",
-                    }}
+                    className="lg-btn lg-btn-sm lg-btn-ghost"
                   >
                     <Plus size={11} strokeWidth={1.75} /> Add to {s.label.toLowerCase()}
                   </button>
@@ -207,7 +195,7 @@ export default function DealsPage() {
         </div>
 
         {!loading && deals.length === 0 && (
-          <div style={{ padding: 40, textAlign: "center", color: "var(--text-3)", fontSize: 13.5 }}>
+          <div style={{ padding: 40, textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
             No deals yet. Close a client to start building your pipeline.
           </div>
         )}
@@ -249,11 +237,11 @@ function DealCard({
     >
       <div
         className="lg-display"
-        style={{ fontSize: 13.5, fontWeight: 500, letterSpacing: "-0.012em", color: "var(--text)" }}
+        style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
       >
         {deal.business?.name ?? "—"}
       </div>
-      <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 3 }}>
+      <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 3 }}>
         {deal.business?.city ?? "—"}
       </div>
       <div className="flex items-baseline justify-between" style={{ marginTop: 14 }}>
@@ -262,12 +250,11 @@ function DealCard({
           style={{
             fontSize: 16,
             fontWeight: 500,
-            letterSpacing: "-0.015em",
             color: stageId === "WON" ? "var(--money)" : "var(--text)",
           }}
         >
           ${deal.monthlyValue}
-          <span style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 400 }}>/mo</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 400 }}>/mo</span>
         </span>
       </div>
       {contact && (
@@ -280,18 +267,18 @@ function DealCard({
             style={{
               width: 18,
               height: 18,
-              borderRadius: 99,
-              background: "oklch(0.40 0.05 250)",
+              borderRadius: "var(--radius-sm)",
+              background: "var(--surface-hi)",
               color: "white",
-              fontSize: 8.5,
-              fontWeight: 600,
+              fontSize: 11,
+              fontWeight: 500,
             }}
           >
             {initials}
           </div>
           <span
             style={{
-              fontSize: 11.5,
+              fontSize: 12,
               color: "var(--text-2)",
               overflow: "hidden",
               textOverflow: "ellipsis",

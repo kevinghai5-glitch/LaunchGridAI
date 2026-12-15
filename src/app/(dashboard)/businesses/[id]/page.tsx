@@ -292,7 +292,7 @@ export default function BusinessDetailPage() {
             <div className="glass-card p-5">
               <div className="flex items-start justify-between mb-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-[color:var(--text)]">{business.name}</h2>
+                  <h2 className="text-lg font-medium text-[color:var(--text)]">{business.name}</h2>
                   <p className="text-sm text-[color:var(--text-3)]">{business.industry}</p>
                 </div>
                 <Button
@@ -336,7 +336,7 @@ export default function BusinessDetailPage() {
                 )}
                 {business.rating && (
                   <div className="flex items-center gap-2">
-                    <Star className="h-4 w-4 shrink-0 text-yellow-400 fill-yellow-400" />
+                    <Star className="h-4 w-4 shrink-0 text-lg-warning fill-lg-warning" />
                     <span>{business.rating.toFixed(1)} ({business.reviewCount} reviews)</span>
                   </div>
                 )}
@@ -359,7 +359,7 @@ export default function BusinessDetailPage() {
                 (owner ruling, 2026-08-01): numbers instead of prose, and "—"
                 honestly means "we could not see". */}
             <div className="glass-card p-5">
-              <h3 className="text-sm font-semibold text-[color:var(--text)] mb-3">
+              <h3 className="text-sm font-medium text-[color:var(--text)] mb-3">
                 Observed facts
               </h3>
               <ObservedFactsRow facts={business.observedFacts} framed={false} businessId={business.id} />
@@ -373,7 +373,7 @@ export default function BusinessDetailPage() {
 
             {/* Actions */}
             <div className="glass-card p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[color:var(--text)] mb-2">Actions</h3>
+              <h3 className="text-sm font-medium text-[color:var(--text)] mb-2">Actions</h3>
               <Button variant="blue" className="w-full" asChild>
                 <Link href={`/library?businessId=${id}`}>
                   <Rocket className="h-4 w-4 mr-2" />
@@ -387,7 +387,7 @@ export default function BusinessDetailPage() {
 
             {/* CRM record: status + notes */}
             <div className="glass-card p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-[color:var(--text)]">Lead record</h3>
+              <h3 className="text-sm font-medium text-[color:var(--text)]">Lead record</h3>
 
               {/* status control */}
               <div>
@@ -397,20 +397,10 @@ export default function BusinessDetailPage() {
                     const active = business.status === s;
                     return (
                       <button
+                        className={`lg-btn lg-btn-sm ${active ? "lg-btn-primary" : "lg-btn-chip"}`}
                         key={s}
                         onClick={() => handleStatusChange(s)}
                         disabled={savingStatus}
-                        style={{
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          padding: "5px 10px",
-                          borderRadius: 7,
-                          cursor: savingStatus ? "default" : "pointer",
-                          fontFamily: "inherit",
-                          color: active ? "var(--accent)" : "var(--text-3)",
-                          background: active ? "var(--accent-soft)" : "rgba(255,255,255,0.04)",
-                          border: `1px solid ${active ? "oklch(0.55 0.18 248 / 0.4)" : "var(--line)"}`,
-                        }}
                       >
                         {STATUS_META[s].label}
                       </button>
@@ -438,12 +428,12 @@ export default function BusinessDetailPage() {
                   style={{
                     width: "100%",
                     resize: "vertical",
-                    borderRadius: 8,
+                    borderRadius: "var(--radius)",
                     border: "1px solid var(--line-strong)",
-                    background: "var(--bg-deep, #0b0d12)",
+                    background: "var(--bg)",
                     color: "var(--text)",
                     fontFamily: "inherit",
-                    fontSize: 13,
+                    fontSize: 14,
                     padding: "9px 11px",
                     outline: "none",
                   }}
@@ -468,7 +458,7 @@ export default function BusinessDetailPage() {
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-[color:var(--accent)]" />
-                  <h3 className="text-sm font-semibold text-[color:var(--text)]">AI-Generated Suggestions</h3>
+                  <h3 className="text-sm font-medium text-[color:var(--text)]">AI-Generated Suggestions</h3>
                   <Badge variant="blue" className="text-xs">AI</Badge>
                 </div>
                 <Button
@@ -490,21 +480,21 @@ export default function BusinessDetailPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="panel p-4">
                     <div className="flex items-center gap-2 mb-2">
-                      <Target className="h-3.5 w-3.5 text-red-400" />
+                      <Target className="h-3.5 w-3.5 text-lg-danger" />
                       <span className="text-xs font-medium text-[color:var(--text-3)]">Pain Point</span>
                     </div>
                     <p className="text-sm text-[color:var(--text)]">{business.painPoint}</p>
                   </div>
                   <div className="panel p-4">
                     <div className="flex items-center gap-2 mb-2">
-                      <Lightbulb className="h-3.5 w-3.5 text-yellow-400" />
+                      <Lightbulb className="h-3.5 w-3.5 text-lg-warning" />
                       <span className="text-xs font-medium text-[color:var(--text-3)]">Outreach Angle</span>
                     </div>
                     <p className="text-sm text-[color:var(--text)]">{business.outreachAngle}</p>
                   </div>
                   <div className="panel p-4">
                     <div className="flex items-center gap-2 mb-2">
-                      <Zap className="h-3.5 w-3.5 text-green-400" />
+                      <Zap className="h-3.5 w-3.5 text-lg-money" />
                       <span className="text-xs font-medium text-[color:var(--text-3)]">Suggested Offer</span>
                     </div>
                     <p className="text-sm text-[color:var(--text)]">{business.suggestedOffer}</p>
@@ -523,7 +513,7 @@ export default function BusinessDetailPage() {
               <div className="glass-card p-5">
                 <div className="flex items-center gap-2 mb-4">
                   <Rocket className="h-4 w-4 text-[color:var(--accent)]" />
-                  <h3 className="text-sm font-semibold text-[color:var(--text)]">Generated Asset Pack</h3>
+                  <h3 className="text-sm font-medium text-[color:var(--text)]">Generated Asset Pack</h3>
                   <span className="text-xs text-[color:var(--text-4)]">
                     · {new Date(assetSystems[0].createdAt).toLocaleDateString()}
                   </span>
@@ -537,7 +527,7 @@ export default function BusinessDetailPage() {
               <div className="glass-card p-5">
                 <div className="flex items-center gap-2 mb-4">
                   <PhoneCall className="h-4 w-4 text-[color:var(--accent)]" />
-                  <h3 className="text-sm font-semibold text-[color:var(--text)]">Call history</h3>
+                  <h3 className="text-sm font-medium text-[color:var(--text)]">Call history</h3>
                   <span className="text-xs text-[color:var(--text-4)]">
                     · {business.attemptCount} attempt{business.attemptCount === 1 ? "" : "s"}
                   </span>
@@ -551,7 +541,7 @@ export default function BusinessDetailPage() {
                           style={{
                             width: 8,
                             height: 8,
-                            borderRadius: 99,
+                            borderRadius: "var(--radius-sm)",
                             background: "var(--accent)",
                             marginTop: 5,
                             flex: "none",
@@ -593,7 +583,7 @@ export default function BusinessDetailPage() {
             {/* Generated Systems */}
             {business.generatedSystems.length > 0 && (
               <div className="glass-card p-5">
-                <h3 className="text-sm font-semibold text-[color:var(--text)] mb-4">Generated Systems</h3>
+                <h3 className="text-sm font-medium text-[color:var(--text)] mb-4">Generated Systems</h3>
                 <div className="space-y-3">
                   {business.generatedSystems.map((system) => (
                     <div key={system.id} className="panel p-4 flex items-center justify-between">

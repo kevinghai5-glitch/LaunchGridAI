@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -5,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { computeCrmRollup } from "@/lib/crm-rollup";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { MotivationPopup } from "@/components/dashboard/MotivationPopup";
+import { ThemeShell } from "@/components/dashboard/ThemeShell";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 
 export default async function DashboardLayout({
   children,
@@ -53,30 +56,17 @@ export default async function DashboardLayout({
   const pipelineCount = rollup.pipelineCount;
 
   // ── THE THEME FENCE ────────────────────────────────────────────────────────
-  // `lg-app` is where the dark dashboard theme is actually APPLIED — canvas,
-  // body ink, font stack, Inter feature settings, letter-spacing, ::selection,
-  // focus ring, scrollbars, accent-color, color-scheme and the default border
-  // colour. Every one of those was global in globals.css until now, and global
-  // meant it also reached the two CLIENT-FACING routes that share the root
-  // layout: /a/[publicId] (the cold-audit teaser a prospect opens from the
-  // pre-call email) and /p/[publicId] (the client offer). Both are
-  // cream/serif brand documents. Putting the theme here instead of on <html>
-  // is what makes it structurally impossible for either to inherit it.
+  // ThemeShell renders `.lg-app`, the one element the operator theme hangs off.
+  // It is here and not in the root layout because the root layout is shared with
+  // the pages a prospect opens.
   //
   // `lg-dashboard` carries min-width: 1320px, which the operator's tables need.
-  // It is a SEPARATE class from lg-app on purpose — that rule used to live on
-  // `body`, where it was telling a prospect's phone to render a 1320px viewport.
-  //
-  // `data-theme="dark"` is the selector tailwind.config.ts keys the `dark:`
-  // variant to. It sits here, not on <html>, so `dark:` cannot reach a
-  // prospect's page either.
-  //
-  // Do not move any of these three to the root layout.
+  // It is a SEPARATE class from lg-app on purpose: /login is inside the fence too
+  // and has to fit a phone.
   return (
-    <div
-      className="lg-app lg-dashboard flex"
-      data-theme="dark"
-      style={{ minHeight: "100vh" }}
+    <ThemeShell
+      className="lg-dashboard flex"
+      initialTheme={parseTheme(cookies().get(THEME_COOKIE)?.value)}
     >
       <Sidebar
         totalMRR={totalMRR}
@@ -89,6 +79,6 @@ export default async function DashboardLayout({
       />
       <main className="flex-1 min-w-0 flex flex-col">{children}</main>
       <MotivationPopup />
-    </div>
+    </ThemeShell>
   );
 }

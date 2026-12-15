@@ -23,37 +23,6 @@ const ROWS: { channel: LeadChannel; label: string; hint: string; defaultTarget: 
 const MAX_TARGET = 2000; // lead-gen.ts MAX_LEAD_TARGET (type-only import keeps the engine out of the bundle)
 const POLL_MS = 3000;
 
-const inputStyle: React.CSSProperties = {
-  height: 30,
-  width: 84,
-  padding: "0 9px",
-  fontSize: 12,
-  background: "var(--bg-deep)",
-  border: "1px solid var(--line)",
-  borderRadius: 7,
-  color: "var(--text)",
-  fontFamily: "inherit",
-  outline: "none",
-};
-
-const pill = (kind: "primary" | "quiet", disabled: boolean): React.CSSProperties => ({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 7,
-  padding: "7px 13px",
-  fontSize: 12,
-  fontWeight: 600,
-  borderRadius: 999,
-  letterSpacing: "-0.01em",
-  fontFamily: "inherit",
-  textDecoration: "none",
-  cursor: disabled ? "default" : "pointer",
-  opacity: disabled ? 0.55 : 1,
-  color: kind === "primary" ? "#fff" : "var(--text-2)",
-  background: kind === "primary" ? "var(--accent-grad)" : "var(--surface)",
-  border: `1px solid ${kind === "primary" ? "transparent" : "var(--line)"}`,
-});
-
 const usd = (n: number): string => `$${n.toFixed(2)}`;
 const fmtDay = (iso: string): string =>
   new Date(iso).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
@@ -202,19 +171,18 @@ export function LeadGeneratorCard() {
       style={{
         marginBottom: 22,
         padding: "18px 20px 16px",
-        borderRadius: 14,
+        borderRadius: "var(--radius)",
         background: "var(--surface)",
-        border: "1px solid var(--line)",
       }}
     >
       <div className="flex flex-wrap items-center" style={{ gap: 12, justifyContent: "space-between" }}>
         <div>
           <div className="lg-eyebrow" style={{ marginBottom: 2 }}>Lead generator</div>
-          <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>
+          <div style={{ fontSize: 13, color: "var(--text-3)" }}>
             Roofing contractors, US and Canada (no Quebec). A business never comes back in the same list twice.
           </div>
         </div>
-        <div style={{ fontSize: 12.5, color: balanceError ? "var(--danger)" : "var(--text-2)" }}>
+        <div style={{ fontSize: 13, color: balanceError ? "var(--danger)" : "var(--text-2)" }}>
           {balanceError ? balanceError : balance === null ? "Balance …" : <>Outscraper balance <strong>{usd(balance)}</strong></>}
         </div>
       </div>
@@ -241,8 +209,8 @@ export function LeadGeneratorCard() {
             <div key={row.channel} style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
               <div className="flex flex-wrap items-center" style={{ gap: 10 }}>
                 <div style={{ width: 270, maxWidth: "100%" }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>{row.label}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--text-4)" }}>{row.hint}</div>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>{row.label}</div>
+                  <div style={{ fontSize: 12, color: "var(--text-4)" }}>{row.hint}</div>
                 </div>
                 <input
                   type="number"
@@ -252,9 +220,10 @@ export function LeadGeneratorCard() {
                   onChange={(e) => setTargets((t) => ({ ...t, [row.channel]: e.target.value }))}
                   aria-label={`${row.label}: how many`}
                   disabled={running}
-                  style={inputStyle}
+                  className="lg-field"
+                  style={{ width: 84 }}
                 />
-                <span style={{ fontSize: 12, color: tooLow ? "var(--danger)" : "var(--text-3)", minWidth: 150 }}>
+                <span style={{ fontSize: 13, color: tooLow ? "var(--danger)" : "var(--text-3)", minWidth: 150 }}>
                   {fresh ? <>≈ {usd(est.expectedUsd)} · max {usd(est.maxUsd)}</> : target ? "estimating…" : ""}
                 </span>
                 <button
@@ -262,34 +231,34 @@ export function LeadGeneratorCard() {
                   onClick={() => void start(row.channel)}
                   disabled={disabled}
                   title={blocked ?? `Generate ${target} ${row.label.toLowerCase()} — at most ${fresh ? usd(est.maxUsd) : "…"}`}
-                  style={pill("primary", disabled)}
+                  className="lg-btn lg-btn-primary"
                 >
                   {starting === row.channel || running ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}
                   {running ? "Running…" : "Generate"}
                 </button>
                 {run?.status === "done" && run.fileName && (
-                  <a href={`/api/leads/runs/${run.id}/csv`} download={run.fileName} style={pill("quiet", false)}>
+                  <a href={`/api/leads/runs/${run.id}/csv`} download={run.fileName} className="lg-btn lg-btn-secondary">
                     <Download size={13} strokeWidth={2} /> {run.fileName}
                   </a>
                 )}
               </div>
               {tooLow && !running && (
-                <div style={{ marginTop: 6, fontSize: 11.5, color: "var(--danger)" }}>{blocked}</div>
+                <div style={{ marginTop: 6, fontSize: 12, color: "var(--danger)" }}>{blocked}</div>
               )}
 
               {running && run && (
                 <div style={{ marginTop: 10 }}>
-                  <div style={{ height: 6, borderRadius: 999, background: "var(--bg-deep)", border: "1px solid var(--line)", overflow: "hidden" }}>
-                    <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent-grad)", transition: "width 400ms ease" }} />
+                  <div style={{ height: 6, borderRadius: "var(--radius)", background: "var(--bg-deep)", border: "1px solid var(--line)", overflow: "hidden" }}>
+                    <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", transition: "width 400ms ease" }} />
                   </div>
-                  <div style={{ marginTop: 5, fontSize: 11.5, color: "var(--text-3)" }}>
+                  <div style={{ marginTop: 5, fontSize: 12, color: "var(--text-3)" }}>
                     {run.label || "Working…"} · {run.done} of {run.target} · spent {usd(run.costUsd)}
                   </div>
                 </div>
               )}
 
               {run && run.status !== "running" && (
-                <div style={{ marginTop: 6, fontSize: 11.5, color: run.status === "failed" ? "var(--danger)" : "var(--text-3)" }}>
+                <div style={{ marginTop: 6, fontSize: 12, color: run.status === "failed" ? "var(--danger)" : "var(--text-3)" }}>
                   {run.status === "failed"
                     ? `Failed: ${run.error ?? "unknown error"} · spent ${usd(run.costUsd)} (what it found is kept for the next run)`
                     : `${fmtDay(run.createdAt)} · ${run.rowCount ?? 0} of ${run.target}${
@@ -299,7 +268,7 @@ export function LeadGeneratorCard() {
               )}
 
               {past.length > 0 && (
-                <div className="flex flex-wrap items-center" style={{ gap: 10, marginTop: 6, fontSize: 11.5, color: "var(--text-4)" }}>
+                <div className="flex flex-wrap items-center" style={{ gap: 10, marginTop: 6, fontSize: 12, color: "var(--text-4)" }}>
                   Earlier:
                   {past.map((r) => (
                     <a key={r.id} href={`/api/leads/runs/${r.id}/csv`} download={r.fileName ?? undefined} className="lg-dashed-link" style={{ color: "var(--text-2)" }}>

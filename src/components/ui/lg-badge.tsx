@@ -14,9 +14,8 @@ const toneMap: Record<LgBadgeTone, React.CSSProperties> = {
     border: "1px solid transparent",
   },
   accent: {
-    background: "var(--accent-grad)",
-    // white on the gradient's deep end (#b05730) is 4.94:1 — passes AA
-    color: "var(--accent-fill-text)",
+    background: "var(--accent)",
+    color: "var(--accent-text)",
     border: "1px solid transparent",
   },
   success: {
@@ -49,12 +48,11 @@ export function LgBadge({
       className={cn("inline-flex items-center", className)}
       style={{
         gap: 5,
-        padding: "4px 11px",
+        padding: "2px 8px",
         fontSize: 12,
-        fontWeight: 600,
-        borderRadius: 999,
+        fontWeight: 500,
+        borderRadius: "var(--radius-sm)",
         lineHeight: 1.3,
-        letterSpacing: "-0.005em",
         ...toneMap[tone],
         ...style,
       }}

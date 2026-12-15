@@ -7,7 +7,7 @@ function Skeleton({
   return (
     <div
       className={cn(
-        "animate-pulse rounded-xl bg-lg-surface-hi",
+        "animate-pulse rounded bg-lg-surface-hi",
         className
       )}
       {...props}

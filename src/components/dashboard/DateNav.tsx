@@ -70,25 +70,25 @@ export function DateNav({
         className="flex items-center"
         style={{
           gap: 2,
-          background: "var(--surface)",
-          border: "1px solid var(--line-strong)",
-          borderRadius: 10,
-          padding: 2,
+          border: "1px solid var(--line)",
+          borderRadius: "var(--radius)",
+          padding: 1,
         }}
       >
         <NavBtn ariaLabel="Previous" onClick={() => onChange(addDays(date, -step))}>
-          <ChevronLeft size={16} strokeWidth={2} />
+          <ChevronLeft size={16} strokeWidth={1.75} />
         </NavBtn>
         <button
           onClick={() => onChange(new Date())}
           style={{
-            padding: "5px 14px",
-            fontSize: 12.5,
-            fontWeight: 600,
+            height: 28,
+            padding: "0 10px",
+            fontSize: 13,
+            fontWeight: 500,
             color: atToday ? "var(--text)" : "var(--text-2)",
-            background: atToday ? "var(--surface-hi)" : "transparent",
+            background: atToday ? "var(--surface-2)" : "transparent",
             border: "none",
-            borderRadius: 7,
+            borderRadius: "var(--radius-sm)",
             cursor: "pointer",
             fontFamily: "inherit",
             transition: "background var(--t), color var(--t)",
@@ -97,13 +97,13 @@ export function DateNav({
           Today
         </button>
         <NavBtn ariaLabel="Next" onClick={() => onChange(addDays(date, step))}>
-          <ChevronRight size={16} strokeWidth={2} />
+          <ChevronRight size={16} strokeWidth={1.75} />
         </NavBtn>
       </div>
 
       <div
         className="lg-display"
-        style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.01em", color: "var(--text)" }}
+        style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}
       >
         {label}
       </div>
@@ -114,10 +114,9 @@ export function DateNav({
           style={{
             marginLeft: "auto",
             gap: 2,
-            background: "var(--surface)",
-            border: "1px solid var(--line-strong)",
-            borderRadius: 10,
-            padding: 2,
+            border: "1px solid var(--line)",
+            borderRadius: "var(--radius)",
+            padding: 1,
           }}
         >
           <ScaleBtn active={scale === "day"} onClick={() => onScaleChange("day")}>
@@ -137,11 +136,11 @@ function weekLabel(date: Date): string {
   const end = addDays(start, 6);
   const sameMonth = start.getMonth() === end.getMonth();
   const startStr = start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const endStr = end.toLocaleDateString(undefined, {
-    month: sameMonth ? undefined : "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  // Day and year alone are not a format browsers have, so a week inside one
+  // month is written out by hand.
+  const endStr = sameMonth
+    ? `${end.getDate()}, ${end.getFullYear()}`
+    : end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   return `${startStr} – ${endStr}`;
 }
 
@@ -160,9 +159,9 @@ function NavBtn({
       onClick={onClick}
       className="grid place-items-center"
       style={{
-        width: 30,
+        width: 28,
         height: 28,
-        borderRadius: 7,
+        borderRadius: "var(--radius-sm)",
         background: "transparent",
         border: "none",
         color: "var(--text-2)",
@@ -170,7 +169,7 @@ function NavBtn({
         transition: "background var(--t), color var(--t)",
       }}
       onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.background = "var(--surface-hi)";
+        (e.currentTarget as HTMLElement).style.background = "var(--surface-2)";
         (e.currentTarget as HTMLElement).style.color = "var(--text)";
       }}
       onMouseLeave={(e) => {
@@ -196,13 +195,14 @@ function ScaleBtn({
     <button
       onClick={onClick}
       style={{
-        padding: "5px 13px",
-        fontSize: 12.5,
-        fontWeight: 600,
+        height: 28,
+        padding: "0 10px",
+        fontSize: 13,
+        fontWeight: 500,
         color: active ? "var(--text)" : "var(--text-3)",
-        background: active ? "var(--surface-hi)" : "transparent",
+        background: active ? "var(--surface-2)" : "transparent",
         border: "none",
-        borderRadius: 7,
+        borderRadius: "var(--radius-sm)",
         cursor: "pointer",
         fontFamily: "inherit",
         transition: "background var(--t), color var(--t)",

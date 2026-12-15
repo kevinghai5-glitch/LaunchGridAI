@@ -25,28 +25,12 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 
-// Neutral "clear" accent used across the sidebar in place of the old blue.
-const SB_BRIGHT = "var(--text)"; // strongest ink — near-white in dark, near-black in light
-const SB_ON_BRIGHT = "var(--secondary-foreground)"; // ink for a --secondary bright fill
-
-// SIDEBAR OVERLAY LADDER. The sidebar canvas (--sidebar, #1f1e1d) sits BELOW the
-// card in the surface ladder, so the opaque card tokens (--surface-2 / -hi) are
-// too bright to use as its hover steps — and there are three distinct levels
-// here (resting-emphasised < hover < active) that a single token would collapse.
-// These stay proportional overlays, but of --text rather than literal white, so
-// they invert correctly with the theme instead of being white forever.
-const sbTint = (pct: number) => `color-mix(in oklab, var(--text) ${pct}%, transparent)`;
-const SB_EMPHASIS_BG = sbTint(2.5);
-const SB_HOVER_BG = sbTint(5);
-const SB_ACTIVE_BG = sbTint(7);
-
 type NavItem = {
   id: string;
   label: string;
   icon: LucideIcon;
   href: string;
   badgeKey?: "opportunities" | "pipeline";
-  primary?: boolean;
 };
 
 // Ordered by the actual deal workflow: start → find a prospect → build the
@@ -59,7 +43,7 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Find & Build",
     items: [
-      { id: "businesses", label: "Opportunities", icon: Target, href: "/businesses", primary: true, badgeKey: "opportunities" },
+      { id: "businesses", label: "Opportunities", icon: Target, href: "/businesses", badgeKey: "opportunities" },
       { id: "library", label: "Library", icon: Library, href: "/library" },
     ],
   },
@@ -184,21 +168,25 @@ export function Sidebar({
     <aside
       className="flex flex-col flex-none sticky top-0"
       style={{
-        width: collapsed ? 68 : 232,
+        width: collapsed ? 57 : 232,
         background: "var(--sidebar)",
         borderRight: "1px solid var(--line)",
-        padding: collapsed ? "22px 12px 18px" : "22px 14px 18px",
+        padding: "0 12px 12px",
         height: "100vh",
-        transition: "width 0.22s cubic-bezier(0.4,0,0.2,1), padding 0.22s cubic-bezier(0.4,0,0.2,1)",
+        transition: "width var(--t)",
       }}
     >
       {/* header: logo + collapse toggle */}
       <div
         className="flex items-center"
         style={{
+          // The same 64px + hairline as the top bar, so the rule runs edge to edge.
+          flex: "none",
+          height: 64,
           justifyContent: collapsed ? "center" : "space-between",
-          padding: collapsed ? "2px 0" : "2px 4px 2px 8px",
-          marginBottom: 18,
+          margin: "0 -12px 12px",
+          padding: collapsed ? 0 : "0 12px 0 20px",
+          borderBottom: "1px solid var(--line)",
         }}
       >
         {!collapsed && (
@@ -210,30 +198,12 @@ export function Sidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="grid place-items-center"
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
-            background: "transparent",
-            border: "none",
-            cursor: "pointer",
-            color: "var(--text-3)",
-            transition: "background var(--t), color var(--t)",
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.background = SB_HOVER_BG;
-            (e.currentTarget as HTMLElement).style.color = "var(--text)";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.background = "transparent";
-            (e.currentTarget as HTMLElement).style.color = "var(--text-3)";
-          }}
+          className="lg-icon-btn"
         >
           {collapsed ? (
-            <PanelLeftOpen size={17} strokeWidth={1.85} />
+            <PanelLeftOpen size={16} strokeWidth={1.75} />
           ) : (
-            <PanelLeftClose size={17} strokeWidth={1.85} />
+            <PanelLeftClose size={16} strokeWidth={1.75} />
           )}
         </button>
       </div>
@@ -242,43 +212,25 @@ export function Sidebar({
       {!collapsed ? (
         <div ref={wsRef} className="relative" style={{ marginBottom: 14 }}>
           <button
-            className="flex items-center w-full text-left"
+            className="lg-menu-item"
             aria-haspopup="menu"
             aria-expanded={wsOpen}
             onClick={() => {
               setWsOpen((v) => !v);
               setUserOpen(false);
             }}
-            style={{
-              gap: 10,
-              padding: "8px 10px",
-              background: wsOpen ? SB_HOVER_BG : "transparent",
-              border: "1px solid transparent",
-              borderRadius: 10,
-              cursor: "pointer",
-              transition: "background var(--t)",
-              fontFamily: "inherit",
-              color: "inherit",
-              width: "100%",
-            }}
-            onMouseEnter={(e) => {
-              if (!wsOpen)
-                (e.currentTarget as HTMLElement).style.background = SB_EMPHASIS_BG;
-            }}
-            onMouseLeave={(e) => {
-              if (!wsOpen) (e.currentTarget as HTMLElement).style.background = "transparent";
-            }}
           >
             <div
               className="grid place-items-center"
               style={{
-                width: 24,
-                height: 24,
-                borderRadius: 7,
+                width: 20,
+                height: 20,
+                marginLeft: -2,
+                borderRadius: "var(--radius-sm)",
                 background: "var(--surface-hi)",
                 color: "var(--text-2)",
-                fontSize: 10.5,
-                fontWeight: 700,
+                fontSize: 11,
+                fontWeight: 500,
               }}
             >
               {initials}
@@ -287,8 +239,8 @@ export function Sidebar({
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 13,
-                fontWeight: 600,
+                fontSize: 14,
+                fontWeight: 500,
                 color: "var(--text)",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -311,34 +263,27 @@ export function Sidebar({
             <Menu>
               <MenuLabel>Workspace</MenuLabel>
               <button
-                className="flex items-center w-full text-left"
+                className="lg-menu-item"
                 onClick={() => setWsOpen(false)}
-                style={menuItemStyle}
-                onMouseEnter={(e) =>
-                  ((e.currentTarget as HTMLElement).style.background = "var(--surface-2)")
-                }
-                onMouseLeave={(e) =>
-                  ((e.currentTarget as HTMLElement).style.background = "transparent")
-                }
               >
                 <div
                   className="grid place-items-center flex-none"
                   style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 6,
-                    background: "var(--accent-fill)",
-                    color: "var(--accent-fill-text)",
-                    fontSize: 10,
-                    fontWeight: 700,
+                    width: 20,
+                    height: 20,
+                    borderRadius: "var(--radius-sm)",
+                    background: "var(--accent)",
+                    color: "var(--accent-text)",
+                    fontSize: 11,
+                    fontWeight: 500,
                   }}
                 >
                   {initials}
                 </div>
-                <span style={{ flex: 1, fontSize: 12.5, fontWeight: 600, color: "var(--text)" }}>
+                <span style={{ flex: 1, color: "var(--text)" }}>
                   {firstName}&apos;s Workspace
                 </span>
-                <Check size={13} strokeWidth={2.5} style={{ color: SB_BRIGHT }} />
+                <Check size={14} strokeWidth={1.75} />
               </button>
             </Menu>
           )}
@@ -351,18 +296,18 @@ export function Sidebar({
             width: 28,
             height: 28,
             margin: "0 auto 14px",
-            borderRadius: 8,
+            borderRadius: "var(--radius)",
             background: "var(--surface-hi)",
             color: "var(--text-2)",
-            fontSize: 11,
-            fontWeight: 700,
+            fontSize: 12,
+            fontWeight: 500,
           }}
         >
           {initials}
         </div>
       )}
 
-      <nav className="flex flex-col flex-1" style={{ gap: collapsed ? 8 : 18 }}>
+      <nav className="flex flex-col flex-1" style={{ gap: collapsed ? 8 : 20 }}>
         {NAV_GROUPS.map((group) => {
           const groupClosed = !collapsed && closedGroups[group.heading];
           return (
@@ -373,25 +318,14 @@ export function Sidebar({
                   aria-expanded={!groupClosed}
                   className="flex items-center w-full"
                   style={{
-                    gap: 5,
                     background: "transparent",
                     border: "none",
                     cursor: "pointer",
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    letterSpacing: "0.07em",
-                    textTransform: "uppercase",
+                    fontSize: 13,
                     color: "var(--text-4)",
-                    padding: "0 11px",
+                    padding: "0 8px",
                     marginBottom: 6,
-                    transition: "color var(--t)",
                   }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.color = "var(--text-3)")
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.color = "var(--text-4)")
-                  }
                 >
                   <span style={{ flex: 1, textAlign: "left" }}>{group.heading}</span>
                   <ChevronDown
@@ -410,68 +344,15 @@ export function Sidebar({
                     pathname === item.href ||
                     (item.href !== "/dashboard" && pathname?.startsWith(item.href));
                   const Icon = item.icon;
-                  const emphasized = item.primary && !active;
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
                       title={collapsed ? item.label : undefined}
-                      className="flex items-center whitespace-nowrap relative"
-                      style={{
-                        gap: 11,
-                        padding: collapsed ? "9px 0" : "8px 11px",
-                        justifyContent: collapsed ? "center" : "flex-start",
-                        fontSize: 13.5,
-                        fontWeight: active || item.primary ? 600 : 480,
-                        background: active
-                          ? SB_ACTIVE_BG
-                          : emphasized
-                          ? SB_EMPHASIS_BG
-                          : "transparent",
-                        color: active || emphasized ? "var(--text)" : "var(--text-2)",
-                        borderRadius: 9,
-                        textDecoration: "none",
-                        transition: "background var(--t), color var(--t)",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!active)
-                          (e.currentTarget as HTMLElement).style.background = SB_HOVER_BG;
-                        (e.currentTarget as HTMLElement).style.color = "var(--text)";
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!active)
-                          (e.currentTarget as HTMLElement).style.background = emphasized
-                            ? SB_EMPHASIS_BG
-                            : "transparent";
-                        (e.currentTarget as HTMLElement).style.color =
-                          active || emphasized ? "var(--text)" : "var(--text-2)";
-                      }}
+                      aria-current={active ? "page" : undefined}
+                      className="lg-nav-link"
                     >
-                      {active && (
-                        <span
-                          aria-hidden
-                          style={{
-                            position: "absolute",
-                            left: collapsed ? -12 : -14,
-                            top: "50%",
-                            transform: "translateY(-50%)",
-                            width: 3,
-                            height: 18,
-                            borderRadius: "0 3px 3px 0",
-                            background: "var(--accent-grad)",
-                          }}
-                        />
-                      )}
-                      <span className="relative" style={{ display: "grid", placeItems: "center" }}>
-                        <Icon
-                          size={16}
-                          strokeWidth={active || item.primary ? 2.1 : 1.85}
-                          style={{
-                            flex: "none",
-                            color: active ? "var(--accent)" : item.primary ? SB_BRIGHT : "var(--text-3)",
-                          }}
-                        />
-                      </span>
+                      <Icon size={16} strokeWidth={1.75} style={{ flex: "none" }} />
                       {!collapsed && <span style={{ flex: 1 }}>{item.label}</span>}
                     </Link>
                   );
@@ -483,15 +364,14 @@ export function Sidebar({
 
       {/* Revenue snapshot */}
       {!collapsed ? (
-        <div style={{ padding: "16px 11px 14px", borderTop: "1px solid var(--line)" }}>
+        <div style={{ padding: "0 8px 16px" }}>
+          <div className="lg-rule" style={{ margin: "0 -8px 16px" }} />
           <div
             style={{
-              fontSize: 10.5,
-              fontWeight: 600,
-              letterSpacing: "0.07em",
-              textTransform: "uppercase",
+              fontSize: 13,
+              fontWeight: 500,
               color: "var(--text-4)",
-              marginBottom: 10,
+              marginBottom: 8,
             }}
           >
             Revenue
@@ -499,14 +379,14 @@ export function Sidebar({
           <div className="flex items-baseline justify-between" style={{ marginBottom: 12 }}>
             <span
               className="lg-display tnum"
-              style={{ fontSize: 25, fontWeight: 600, letterSpacing: "-0.03em", color: "var(--text)" }}
+              style={{ fontSize: 20, lineHeight: "32px", fontWeight: 400, color: "var(--text)" }}
             >
               ${totalMRR.toLocaleString()}
-              <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 500, marginLeft: 3 }}>
+              <span style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 500, marginLeft: 3 }}>
                 /mo
               </span>
             </span>
-            <span style={{ fontSize: 11, color: "var(--text-4)" }}>MRR</span>
+            <span style={{ fontSize: 13, color: "var(--text-4)" }}>MRR</span>
           </div>
           <div className="flex flex-col" style={{ gap: 7 }}>
             <StatLine label="Pipeline value" value={`$${pipelineMRR.toLocaleString()}`} />
@@ -520,7 +400,7 @@ export function Sidebar({
       {/* profile row */}
       <div ref={userRef} className="relative" style={{ marginTop: 4 }}>
         <button
-          className="flex items-center text-left"
+          className="lg-menu-item"
           aria-haspopup="menu"
           aria-expanded={userOpen}
           title={collapsed ? userName : undefined}
@@ -528,39 +408,18 @@ export function Sidebar({
             setUserOpen((v) => !v);
             setWsOpen(false);
           }}
-          style={{
-            padding: collapsed ? "8px 0" : "10px 6px",
-            marginTop: 6,
-            gap: 10,
-            width: "100%",
-            justifyContent: collapsed ? "center" : "flex-start",
-            background: userOpen ? SB_HOVER_BG : "transparent",
-            border: "none",
-            borderRadius: 8,
-            cursor: "pointer",
-            fontFamily: "inherit",
-            color: "inherit",
-            transition: "background var(--t)",
-          }}
-          onMouseEnter={(e) => {
-            if (!userOpen)
-              (e.currentTarget as HTMLElement).style.background = SB_EMPHASIS_BG;
-          }}
-          onMouseLeave={(e) => {
-            if (!userOpen) (e.currentTarget as HTMLElement).style.background = "transparent";
-          }}
+          style={collapsed ? { padding: "6px 2px" } : undefined}
         >
           <div
             className="grid place-items-center flex-none"
             style={{
               width: 28,
               height: 28,
-              borderRadius: 99,
-              background: SB_ACTIVE_BG,
-              color: SB_BRIGHT,
-              fontSize: 11,
-              fontWeight: 700,
-              border: "1px solid var(--line)",
+              borderRadius: "var(--radius)",
+              background: "var(--surface-hi)",
+              color: "var(--text)",
+              fontSize: 12,
+              fontWeight: 500,
             }}
           >
             {initials}
@@ -570,7 +429,7 @@ export function Sidebar({
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div
                   style={{
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: 500,
                     whiteSpace: "nowrap",
                     overflow: "hidden",
@@ -580,11 +439,11 @@ export function Sidebar({
                 >
                   {userName}
                 </div>
-                <div style={{ fontSize: 11, color: "var(--text-3)" }}>{userPlan}</div>
+                <div style={{ fontSize: 12, color: "var(--text-3)" }}>{userPlan}</div>
               </div>
               <Settings
                 size={14}
-                strokeWidth={1.85}
+                strokeWidth={1.75}
                 style={{
                   flex: "none",
                   color: "var(--text-3)",
@@ -598,25 +457,18 @@ export function Sidebar({
         {userOpen && (
           <Menu up>
             <div style={{ padding: "8px 10px 6px" }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text)" }}>{userName}</div>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 1 }}>
+              <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text)" }}>{userName}</div>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 1 }}>
                 {userPlan} plan
               </div>
             </div>
             <div style={{ height: 1, background: "var(--line)", margin: "4px 0" }} />
             <button
-              className="flex items-center w-full text-left"
+              className="lg-menu-item lg-menu-item-danger"
               onClick={() => signOut({ callbackUrl: "/" })}
-              style={{ ...menuItemStyle, color: "var(--danger)" }}
-              onMouseEnter={(e) =>
-                ((e.currentTarget as HTMLElement).style.background = "var(--danger-soft)")
-              }
-              onMouseLeave={(e) =>
-                ((e.currentTarget as HTMLElement).style.background = "transparent")
-              }
             >
               <LogOut size={14} strokeWidth={1.75} style={{ flex: "none" }} />
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>Sign out</span>
+              Sign out
             </button>
           </Menu>
         )}
@@ -635,7 +487,7 @@ function StatLine({
   accent?: "money";
 }) {
   return (
-    <div className="flex justify-between items-center" style={{ fontSize: 11.5 }}>
+    <div className="flex justify-between items-center" style={{ fontSize: 13 }}>
       <span style={{ color: "var(--text-3)" }}>{label}</span>
       <span
         className="lg-mono tnum"
@@ -647,29 +499,14 @@ function StatLine({
   );
 }
 
-const menuItemStyle: React.CSSProperties = {
-  gap: 10,
-  padding: "8px 10px",
-  background: "transparent",
-  border: "none",
-  borderRadius: 8,
-  cursor: "pointer",
-  fontFamily: "inherit",
-  color: "var(--text-2)",
-  width: "100%",
-  transition: "background var(--t)",
-};
-
 function MenuLabel({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        fontSize: 10,
-        fontWeight: 700,
-        letterSpacing: "0.06em",
-        textTransform: "uppercase",
-        color: "var(--text-4)",
-        padding: "8px 10px 4px",
+        fontSize: 13,
+        fontWeight: 500,
+        color: "var(--text-3)",
+        padding: "6px 8px",
       }}
     >
       {children}
@@ -681,17 +518,13 @@ function Menu({ children, up }: { children: React.ReactNode; up?: boolean }) {
   return (
     <div
       role="menu"
+      className="lg-menu"
       style={{
         position: "absolute",
         ...(up ? { bottom: "calc(100% + 6px)" } : { top: "calc(100% + 6px)" }),
         left: 0,
         right: 0,
         zIndex: 50,
-        background: "var(--surface)",
-        border: "1px solid var(--line)",
-        borderRadius: 10,
-        boxShadow: "var(--shadow-lg)",
-        padding: 5,
         animation: "lg-menu-in 0.12s ease-out",
       }}
     >

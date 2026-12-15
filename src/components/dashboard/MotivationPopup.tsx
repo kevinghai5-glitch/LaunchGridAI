@@ -35,29 +35,25 @@ export function MotivationPopup() {
       onClick={dismiss}
       style={{
         position: "fixed",
-        top: 24,
+        top: 80,
         right: 24,
         zIndex: 90,
         maxWidth: 340,
         cursor: "pointer",
         padding: "16px 18px",
         background: "var(--surface)",
-        border: "1px solid var(--line-strong)",
         borderRadius: "var(--radius)",
-        boxShadow: "var(--shadow-xl)",
         animation: leaving
           ? "lg-motiv-out-tr 0.26s ease forwards"
           : "lg-motiv-in-tr 0.34s cubic-bezier(0.16,1,0.3,1)",
       }}
     >
       <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
-        <span className="live-dot" style={{ color: "var(--warn)", width: 6, height: 6 }} />
+        <span className="live-dot" style={{ color: "var(--signal)" }} />
         <span
           className="lg-mono"
           style={{
-            fontSize: 10,
-            letterSpacing: "0.12em",
-            textTransform: "uppercase",
+            fontSize: 13,
             color: "var(--text-3)",
           }}
         >
@@ -68,10 +64,9 @@ export function MotivationPopup() {
         className="lg-display"
         style={{
           margin: 0,
-          fontSize: 15,
+          fontSize: 16,
           lineHeight: 1.45,
-          fontWeight: 600,
-          letterSpacing: "-0.01em",
+          fontWeight: 500,
           color: "var(--text)",
         }}
       >

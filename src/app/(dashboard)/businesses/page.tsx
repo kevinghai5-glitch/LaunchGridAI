@@ -472,7 +472,7 @@ export default function BusinessesPage() {
             : "Live from Google Places"
         }
       />
-      <div style={{ padding: "40px 56px 80px", maxWidth: 1280, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         {/* Top-level mode switch */}
         <div className="flex items-center" style={{ gap: 4, marginBottom: 24 }}>
           <ModeTab active={topMode === "daily"} onClick={() => setTopMode("daily")}>
@@ -512,11 +512,11 @@ export default function BusinessesPage() {
             <div className="rise" style={{ marginBottom: 20 }}>
               <h1
                 className="lg-display"
-                style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.03em", color: "var(--text)" }}
+                style={{ margin: 0, fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
               >
                 Search opportunities
               </h1>
-              <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 6 }}>
+              <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
                 {mode === "name"
                   ? "Know the business? Search it by name and generate an asset pack for it."
                   : "Hand-pick local businesses with measurable funnel gaps — pulled live from Google Places."}
@@ -539,8 +539,7 @@ export default function BusinessesPage() {
               style={{
                 gridTemplateColumns: mode === "name" ? "2fr 1fr auto" : "1fr 1fr auto",
                 background: "var(--surface)",
-                border: "1px solid var(--line)",
-                borderRadius: 12,
+                borderRadius: "var(--radius)",
                 marginBottom: 14,
                 overflow: "hidden",
               }}
@@ -579,7 +578,7 @@ export default function BusinessesPage() {
                 Saved
               </Tab>
               <span style={{ flex: 1 }} />
-              <span style={{ fontSize: 12, color: "var(--text-3)", marginRight: 6 }}>Sort</span>
+              <span style={{ fontSize: 13, color: "var(--text-3)", marginRight: 6 }}>Sort</span>
               <SortBtn active={sort === "reviews"} onClick={() => setSort("reviews")}>
                 Reviews
               </SortBtn>
@@ -644,16 +643,16 @@ export default function BusinessesPage() {
 
             {showEmptySaved && (
               <div style={{ padding: "48px 0", textAlign: "center", color: "var(--text-3)" }}>
-                <div style={{ fontWeight: 600, marginBottom: 6, color: "var(--text)" }}>
+                <div style={{ fontWeight: 500, marginBottom: 6, color: "var(--text)" }}>
                   No converted leads yet
                 </div>
-                <p style={{ margin: 0, fontSize: 13.5 }}>
+                <p style={{ margin: 0, fontSize: 14 }}>
                   Leads land here once they book a Zoom — work the call queue to move prospects past Interested.
                 </p>
               </div>
             )}
             {view === "results" && !searching && results.length === 0 && !showEmptySaved && (
-              <div style={{ padding: "48px 0", textAlign: "center", color: "var(--text-3)", fontSize: 13.5 }}>
+              <div style={{ padding: "48px 0", textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
                 Run a search to surface opportunities.
               </div>
             )}
@@ -788,11 +787,11 @@ function DailyView({
       <div className="rise" style={{ marginBottom: 18 }}>
         <h1
           className="lg-display"
-          style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-0.03em", color: "var(--text)" }}
+          style={{ margin: 0, fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
         >
           Today&apos;s prospects
         </h1>
-        <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 6 }}>
+        <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
           Pick a niche — we surface the best real local-service prospects across North America that
           would want this service. Approve to send them to your Call Queue.
         </div>
@@ -804,8 +803,7 @@ function DailyView({
         className="rise"
         style={{
           background: "var(--surface)",
-          border: "1px solid var(--line)",
-          borderRadius: 14,
+          borderRadius: "var(--radius)",
           padding: "18px 20px",
           marginBottom: 22,
         }}
@@ -817,9 +815,7 @@ function DailyView({
           <div
             className="lg-mono"
             style={{
-              fontSize: 10,
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
+              fontSize: 12,
               color: "var(--text-4)",
             }}
           >
@@ -833,10 +829,11 @@ function DailyView({
               title={`How many prospects to generate (${MIN_BATCH_SIZE}–${MAX_BATCH_SIZE})`}
               style={{
                 gap: 6,
-                padding: "5px 10px",
-                borderRadius: 999,
-                background: isDefaultCount ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.08)",
-                border: `1px solid ${isDefaultCount ? "var(--line)" : "var(--line-strong)"}`,
+                height: 28,
+                padding: "0 8px",
+                borderRadius: "var(--radius)",
+                background: "transparent",
+                border: `1px solid ${isDefaultCount ? "var(--line)" : "var(--line-bright)"}`,
                 color: isDefaultCount ? "var(--text-3)" : "var(--text)",
                 transition: "color var(--t), background var(--t), border-color var(--t)",
                 opacity: generating ? 0.55 : 1,
@@ -872,8 +869,8 @@ function DailyView({
                 style={{
                   width: 30,
                   padding: 0,
-                  fontSize: 11.5,
-                  fontWeight: 700,
+                  fontSize: 13,
+                  fontWeight: 500,
                   color: "inherit",
                   background: "transparent",
                   border: "none",
@@ -882,7 +879,7 @@ function DailyView({
                   fontFamily: "inherit",
                 }}
               />
-              <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-4)" }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-4)" }}>
                 leads
               </span>
             </div>
@@ -894,10 +891,11 @@ function DailyView({
                 className="flex items-center"
                 style={{
                   gap: 0,
-                  borderRadius: 999,
+                  height: 28,
+                  borderRadius: "var(--radius)",
                   color: category === "all" ? "var(--text-3)" : "var(--text)",
-                  background: category === "all" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.08)",
-                  border: `1px solid ${category === "all" ? "var(--line)" : "var(--line-strong)"}`,
+                  background: "transparent",
+                  border: `1px solid ${category === "all" ? "var(--line)" : "var(--line-bright)"}`,
                   transition: "color var(--t), background var(--t), border-color var(--t)",
                 }}
               >
@@ -910,10 +908,10 @@ function DailyView({
                   className="flex items-center"
                   style={{
                     gap: 6,
-                    padding: category === "all" ? "5px 10px" : "5px 8px 5px 10px",
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    borderRadius: 999,
+                    padding: category === "all" ? "0 8px" : "0 4px 0 8px",
+                    fontSize: 13,
+                    fontWeight: 500,
+                    borderRadius: "var(--radius)",
                     color: "inherit",
                     background: "transparent",
                     border: "none",
@@ -933,7 +931,7 @@ function DailyView({
                     title="Clear filter"
                     className="flex items-center"
                     style={{
-                      padding: "5px 9px 5px 4px",
+                      padding: "0 8px 0 4px",
                       color: "var(--text-3)",
                       background: "transparent",
                       border: "none",
@@ -964,10 +962,9 @@ function DailyView({
                       zIndex: 1001,
                       minWidth: 210,
                       padding: 6,
-                      background: "var(--bg-elevated)",
+                      background: "var(--surface)",
                       border: "1px solid var(--line-strong)",
-                      borderRadius: 12,
-                      boxShadow: "0 12px 32px rgba(0,0,0,0.55)",
+                      borderRadius: "var(--radius)",
                     }}
                   >
                     {[{ id: "all", label: "All types" }, ...NICHE_CATEGORIES].map((c) => {
@@ -984,24 +981,24 @@ function DailyView({
                             width: "100%",
                             gap: 10,
                             padding: "8px 10px",
-                            fontSize: 12.5,
-                            fontWeight: active ? 600 : 500,
+                            fontSize: 13,
+                            fontWeight: 500,
                             textAlign: "left",
-                            borderRadius: 8,
+                            borderRadius: "var(--radius)",
                             color: active ? "var(--text)" : "var(--text-3)",
-                            background: active ? "rgba(255,255,255,0.06)" : "transparent",
+                            background: active ? "var(--tint-2)" : "transparent",
                             border: "none",
                             cursor: "pointer",
                             fontFamily: "inherit",
                             transition: "color var(--t), background var(--t)",
                           }}
                           onMouseEnter={(e) => {
-                            (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)";
+                            (e.currentTarget as HTMLElement).style.background = "var(--tint-2)";
                             (e.currentTarget as HTMLElement).style.color = "var(--text)";
                           }}
                           onMouseLeave={(e) => {
                             (e.currentTarget as HTMLElement).style.background = active
-                              ? "rgba(255,255,255,0.06)"
+                              ? "var(--tint-2)"
                               : "transparent";
                             (e.currentTarget as HTMLElement).style.color = active
                               ? "var(--text)"
@@ -1019,32 +1016,11 @@ function DailyView({
                 )}
             </div>
             <button
+              className="lg-btn lg-btn-sm lg-btn-outline"
               type="button"
               onClick={shuffleNiches}
               disabled={generating}
               aria-label="Shuffle recommended niches"
-              className="flex items-center"
-              style={{
-                gap: 6,
-                padding: "5px 10px",
-                fontSize: 11.5,
-                fontWeight: 600,
-                borderRadius: 999,
-                color: "var(--text-3)",
-                background: "rgba(255,255,255,0.04)",
-                border: "1px solid var(--line)",
-                cursor: generating ? "default" : "pointer",
-                fontFamily: "inherit",
-                transition: "color var(--t), background var(--t), border-color var(--t)",
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.color = "var(--text)";
-                (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.07)";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.color = "var(--text-3)";
-                (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.04)";
-              }}
             >
               <Shuffle size={12} strokeWidth={1.9} /> Shuffle
             </button>
@@ -1055,21 +1031,10 @@ function DailyView({
             const active = niche === n;
             return (
               <button
+                className={`lg-btn lg-btn-sm ${active ? "lg-btn-primary" : "lg-btn-chip"}`}
                 key={n}
                 onClick={() => selectNiche(n)}
                 disabled={generating}
-                style={{
-                  padding: "7px 13px",
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  borderRadius: 999,
-                  cursor: generating ? "default" : "pointer",
-                  fontFamily: "inherit",
-                  color: active ? "var(--accent)" : "var(--text-2)",
-                  background: active ? "var(--accent-soft)" : "rgba(255,255,255,0.04)",
-                  border: `1px solid ${active ? "oklch(0.55 0.18 248 / 0.4)" : "var(--line)"}`,
-                  transition: "color var(--t), background var(--t), border-color var(--t)",
-                }}
               >
                 {n}
               </button>
@@ -1083,9 +1048,9 @@ function DailyView({
               flex: 1,
               gap: 10,
               padding: "11px 14px",
-              borderRadius: 10,
+              borderRadius: "var(--radius)",
               border: "1px solid var(--line)",
-              background: "var(--bg-deep, #0b0d12)",
+              background: "var(--bg)",
             }}
           >
             <Layers size={15} strokeWidth={1.7} style={{ color: "var(--text-3)" }} />
@@ -1102,7 +1067,6 @@ function DailyView({
                 fontSize: 14,
                 fontWeight: 500,
                 color: "var(--text)",
-                fontFamily: "var(--font-display)",
               }}
             />
           </div>
@@ -1119,10 +1083,10 @@ function DailyView({
           style={{ padding: "56px 0", textAlign: "center", color: "var(--text-3)" }}
         >
           <Loader2 size={26} className="animate-spin" style={{ color: "var(--accent)", marginBottom: 14 }} />
-          <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>
+          <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
             Sourcing the best {niche || "prospects"} across North America…
           </div>
-          <div style={{ fontSize: 12.5, marginTop: 4 }}>
+          <div style={{ fontSize: 13, marginTop: 4 }}>
             Searching Google Places, de-duping, scoring, and writing your call angles.
           </div>
         </div>
@@ -1132,7 +1096,7 @@ function DailyView({
       {!generating && suggestions.length > 0 && (
         <>
           <div className="flex items-center" style={{ marginBottom: 14, gap: 12 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
               {someChecked
                 ? `${selected.size} selected`
                 : `${suggestions.length} ${activeNiche} prospect${suggestions.length === 1 ? "" : "s"} to triage`}
@@ -1170,12 +1134,11 @@ function DailyView({
             className="rise"
             style={{
               background: "var(--surface)",
-              border: "1px solid var(--line)",
-              borderRadius: 12,
+              borderRadius: "var(--radius)",
               overflow: "hidden",
             }}
           >
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--line)" }}>
                   <ThCell style={{ width: 40, textAlign: "center" }}>
@@ -1230,19 +1193,19 @@ function DailyView({
           style={{
             padding: "48px 24px",
             textAlign: "center",
-            border: "1px dashed var(--line-strong)",
-            borderRadius: 14,
+            border: "1px solid var(--line-strong)",
+            borderRadius: "var(--radius)",
           }}
         >
           <Sparkles size={26} strokeWidth={1.6} style={{ color: "var(--text-4)", margin: "0 auto 12px" }} />
           {/* The batch size is the operator's now, so this can't name a fixed
               30 — it reads back whatever is in the count box. */}
-          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
             {niche.trim()
               ? `Ready to generate ${clampBatchSize(batchCount)} ${niche.trim()}`
               : "Nothing generated yet"}
           </div>
-          <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 6 }}>
+          <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
             {niche.trim()
               ? "Set how many you want in the count box, then hit Generate."
               : "Choose a recommended niche above (or type your own), set how many you want, then hit Generate."}
@@ -1282,10 +1245,8 @@ function ThCell({
       style={{
         textAlign: "left",
         padding: "10px 14px",
-        fontSize: 10,
-        fontWeight: 600,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
+        fontSize: 13,
+        fontWeight: 500,
         color: "var(--text-4)",
         whiteSpace: "nowrap",
         ...style,
@@ -1362,13 +1323,13 @@ function SuggestionRow({
           <PlaceThumb photoUrl={s.photoUrl} name={s.name} size={40} />
           <span style={{ minWidth: 0, flex: 1 }}>
             <span className="flex items-center" style={{ gap: 6 }}>
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>{s.name}</span>
+              <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>{s.name}</span>
             </span>
             {(s.painPoint || s.outreachAngle) && (
               <span
                 style={{
                   display: "block",
-                  fontSize: 11.5,
+                  fontSize: 12,
                   color: "var(--text-3)",
                   marginTop: 2,
                   maxWidth: 420,
@@ -1390,7 +1351,7 @@ function SuggestionRow({
           the hour cannot show a window that has since closed. */}
       <TdCell style={{ color: "var(--text-2)", whiteSpace: "nowrap" }}>
         <span style={{ display: "block" }}>{s.city ?? "—"}</span>
-        <span style={{ display: "block", fontSize: 11, marginTop: 2 }}>
+        <span style={{ display: "block", fontSize: 12, marginTop: 2 }}>
           <LocalWindow w={callWindowForCity(s.city, new Date())} />
         </span>
       </TdCell>
@@ -1411,7 +1372,7 @@ function SuggestionRow({
       <TdCell style={{ textAlign: "right" }}>
         <span
           className="lg-mono tnum"
-          style={{ fontWeight: 600, whiteSpace: "nowrap", color: band ? "var(--text-2)" : "var(--text-4)" }}
+          style={{ fontWeight: 500, whiteSpace: "nowrap", color: band ? "var(--text-2)" : "var(--text-4)" }}
         >
           {band ?? "under 5"}
         </span>
@@ -1436,12 +1397,12 @@ function PlaceThumb({
   photoUrl,
   name,
   size = 40,
-  radius = 8,
+  radius = "var(--radius)",
 }: {
   photoUrl: string | null;
   name: string;
   size?: number;
-  radius?: number;
+  radius?: number | string;
 }) {
   if (photoUrl) {
     return (
@@ -1456,7 +1417,7 @@ function PlaceThumb({
           objectFit: "cover",
           flex: "none",
           border: "1px solid var(--line)",
-          background: "rgba(255,255,255,0.03)",
+          background: "var(--tint-1)",
         }}
       />
     );
@@ -1468,11 +1429,11 @@ function PlaceThumb({
         width: size,
         height: size,
         borderRadius: radius,
-        background: "linear-gradient(135deg, var(--accent-soft), rgba(255,255,255,0.03))",
+        background: "var(--surface-2)",
         border: "1px solid var(--line)",
         color: "var(--text-3)",
         fontSize: size * 0.4,
-        fontWeight: 600,
+        fontWeight: 500,
       }}
     >
       {name.trim().charAt(0).toUpperCase() || "?"}
@@ -1545,7 +1506,7 @@ function SuggestionDetailModal({
         position: "fixed",
         inset: 0,
         zIndex: 100,
-        background: "rgba(0,0,0,0.6)",
+        background: "var(--scrim)",
         backdropFilter: "blur(3px)",
         display: "grid",
         placeItems: "center",
@@ -1562,27 +1523,15 @@ function SuggestionDetailModal({
           maxHeight: "88vh",
           overflowY: "auto",
           padding: 0,
-          borderRadius: 16,
+          borderRadius: "var(--radius)",
           position: "relative",
         }}
       >
         <button
+          className="lg-icon-btn"
           onClick={onClose}
           aria-label="Close"
-          className="grid place-items-center"
-          style={{
-            position: "absolute",
-            top: 14,
-            right: 14,
-            zIndex: 2,
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            background: "rgba(0,0,0,0.4)",
-            border: "1px solid var(--line)",
-            color: "var(--text-2)",
-            cursor: "pointer",
-          }}
+          style={{ position: "absolute", top: 14, right: 14, zIndex: 2 }}
         >
           <X size={15} strokeWidth={1.8} />
         </button>
@@ -1600,10 +1549,10 @@ function SuggestionDetailModal({
             className="grid place-items-center lg-display"
             style={{
               height: 130,
-              background: "linear-gradient(135deg, var(--accent-soft), rgba(255,255,255,0.02))",
+              background: "var(--surface-2)",
               color: "var(--text-4)",
-              fontSize: 46,
-              fontWeight: 600,
+              fontSize: 32,
+              fontWeight: 500,
             }}
           >
             {s.name.trim().charAt(0).toUpperCase() || "?"}
@@ -1613,13 +1562,13 @@ function SuggestionDetailModal({
         <div style={{ padding: "20px 24px 24px" }}>
           <div
             className="lg-display"
-            style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: "var(--text)" }}
+            style={{ fontSize: 20, fontWeight: 400, color: "var(--text)" }}
           >
             {s.name}
           </div>
           <div
             className="flex items-center"
-            style={{ gap: 8, marginTop: 5, fontSize: 12.5, color: "var(--text-3)", flexWrap: "wrap" }}
+            style={{ gap: 8, marginTop: 5, fontSize: 13, color: "var(--text-3)", flexWrap: "wrap" }}
           >
             {s.category && <span>{s.category}</span>}
             {s.category && s.city && <span style={{ color: "var(--text-4)" }}>·</span>}
@@ -1632,7 +1581,7 @@ function SuggestionDetailModal({
 
           <div
             className="flex items-center"
-            style={{ gap: 10, marginTop: 10, fontSize: 13, color: "var(--text-2)" }}
+            style={{ gap: 10, marginTop: 10, fontSize: 14, color: "var(--text-2)" }}
           >
             {(s.rating ?? 0) > 0 && <Stars rating={s.rating ?? 0} />}
             {(s.reviewCount ?? 0) > 0 && (
@@ -1645,7 +1594,7 @@ function SuggestionDetailModal({
             <span style={{ color: "var(--text-3)" }}>Band</span>
             <span
               className="lg-mono tnum"
-              style={{ fontWeight: 600, color: band ? "var(--text-2)" : "var(--text-4)" }}
+              style={{ fontWeight: 500, color: band ? "var(--text-2)" : "var(--text-4)" }}
             >
               {band ?? "under 5"}
             </span>
@@ -1657,32 +1606,30 @@ function SuggestionDetailModal({
               style={{
                 marginTop: 18,
                 padding: "14px 16px",
-                borderRadius: 10,
-                background: "rgba(255,255,255,0.025)",
+                borderRadius: "var(--radius)",
+                background: "var(--tint-1)",
                 border: "1px solid var(--line)",
-                borderLeft: "2px solid oklch(0.82 0.14 85)",
+                borderLeft: "2px solid var(--warn)",
               }}
             >
               <div
                 className="lg-mono"
                 style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "oklch(0.82 0.14 85)",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: "var(--warn)",
                   marginBottom: 8,
                 }}
               >
                 The find to open with
               </div>
               {s.painPoint && (
-                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: "var(--text)" }}>
+                <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "var(--text)" }}>
                   {s.painPoint}
                 </p>
               )}
               {s.outreachAngle && (
-                <p style={{ margin: s.painPoint ? "10px 0 0" : 0, fontSize: 13, lineHeight: 1.6, color: "var(--text-2)" }}>
+                <p style={{ margin: s.painPoint ? "10px 0 0" : 0, fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
                   <span style={{ color: "var(--text-4)" }}>Angle · </span>
                   {s.outreachAngle}
                 </p>
@@ -1718,23 +1665,23 @@ function SuggestionDetailModal({
           </div>
 
           {s.description && (
-            <p style={{ marginTop: 16, fontSize: 13, lineHeight: 1.6, color: "var(--text-2)" }}>
+            <p style={{ marginTop: 16, fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
               {s.description}
             </p>
           )}
 
           {gaps.length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>Likely funnel gaps</div>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 8 }}>Likely funnel gaps</div>
               <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
                 {gaps.map((g) => (
                   <span
                     key={g}
                     style={{
-                      fontSize: 12,
+                      fontSize: 13,
                       padding: "4px 10px",
-                      borderRadius: 999,
-                      background: "rgba(255,255,255,0.04)",
+                      borderRadius: "var(--radius)",
+                      background: "var(--tint-2)",
                       border: "1px solid var(--line)",
                       color: "var(--text-2)",
                     }}
@@ -1762,7 +1709,7 @@ function SuggestionDetailModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center"
-                style={{ gap: 6, marginLeft: "auto", fontSize: 12.5, color: "var(--text-3)", textDecoration: "none" }}
+                style={{ gap: 6, marginLeft: "auto", fontSize: 13, color: "var(--text-3)", textDecoration: "none" }}
               >
                 Google Maps <ExternalLink size={12} strokeWidth={1.7} />
               </a>
@@ -1806,7 +1753,7 @@ function SearchField({
         <Search size={15} strokeWidth={1.6} style={{ color: "var(--text-3)" }} />
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 2 }}>{label}</div>
+        <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 2 }}>{label}</div>
         <input
           type="text"
           value={value}
@@ -1824,8 +1771,6 @@ function SearchField({
             fontSize: 14,
             fontWeight: 500,
             color: "var(--text)",
-            fontFamily: "var(--font-display)",
-            letterSpacing: "-0.005em",
           }}
         />
       </div>
@@ -1884,7 +1829,7 @@ function IndustryField({
     >
       <Layers size={15} strokeWidth={1.6} style={{ color: "var(--text-3)", flex: "none" }} />
       <label className="flex-1" style={{ minWidth: 0, cursor: "text" }}>
-        <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 2 }}>Industry</div>
+        <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 2 }}>Industry</div>
         <input
           type="text"
           value={value}
@@ -1905,27 +1850,16 @@ function IndustryField({
             fontSize: 14,
             fontWeight: 500,
             color: "var(--text)",
-            fontFamily: "var(--font-display)",
-            letterSpacing: "-0.005em",
           }}
         />
       </label>
       <button
+        className="lg-icon-btn flex-none"
         type="button"
         aria-label="Recommended business types"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : openMenu())}
-        className="grid place-items-center flex-none"
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: 7,
-          background: open ? "rgba(255,255,255,0.06)" : "transparent",
-          border: "none",
-          cursor: "pointer",
-          color: "var(--text-3)",
-          transition: "background var(--t), color var(--t)",
-        }}
+        style={{ width: 26, height: 26 }}
       >
         <ChevronDown
           size={15}
@@ -1947,9 +1881,7 @@ function IndustryField({
             width: Math.max(menu.width, 240),
             zIndex: 80,
             background: "var(--surface)",
-            border: "1px solid var(--line-strong)",
-            borderRadius: 12,
-            boxShadow: "0 18px 48px -12px rgba(0,0,0,0.55)",
+            borderRadius: "var(--radius)",
             padding: 6,
             animation: "lg-fade-up 0.14s ease-out",
             maxHeight: 360,
@@ -1959,9 +1891,7 @@ function IndustryField({
           <div
             className="lg-mono"
             style={{
-              fontSize: 10,
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
+              fontSize: 12,
               color: "var(--text-4)",
               padding: "6px 10px 8px",
             }}
@@ -1982,18 +1912,18 @@ function IndustryField({
               style={{
                 gap: 10,
                 padding: "9px 10px",
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: 500,
                 color: "var(--text-2)",
                 background: "transparent",
                 border: "none",
-                borderRadius: 8,
+                borderRadius: "var(--radius)",
                 cursor: "pointer",
                 fontFamily: "inherit",
                 transition: "background var(--t), color var(--t)",
               }}
               onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.05)";
+                (e.currentTarget as HTMLElement).style.background = "var(--tint-2)";
                 (e.currentTarget as HTMLElement).style.color = "var(--text)";
               }}
               onMouseLeave={(e) => {
@@ -2022,19 +1952,8 @@ function ModeTab({
 }) {
   return (
     <button
+      className={`lg-btn ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
       onClick={onClick}
-      style={{
-        padding: "6px 13px",
-        fontSize: 12.5,
-        fontWeight: 600,
-        color: active ? "var(--text)" : "var(--text-3)",
-        background: active ? "rgba(255,255,255,0.06)" : "transparent",
-        border: `1px solid ${active ? "var(--line-strong)" : "transparent"}`,
-        borderRadius: 8,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        transition: "color var(--t), background var(--t), border-color var(--t)",
-      }}
     >
       {children}
     </button>
@@ -2054,24 +1973,11 @@ function Tab({
 }) {
   return (
     <button
+      className={`lg-btn ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
       onClick={onClick}
-      className="flex items-center"
-      style={{
-        gap: 7,
-        padding: "8px 12px",
-        fontSize: 13,
-        fontWeight: 500,
-        color: active ? "var(--text)" : "var(--text-3)",
-        background: active ? "rgba(255,255,255,0.04)" : "transparent",
-        border: "1px solid transparent",
-        borderRadius: 8,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        transition: "color var(--t), background var(--t)",
-      }}
     >
       {children}
-      <span style={{ fontSize: 11.5, color: "var(--text-4)" }}>{count}</span>
+      <span style={{ fontSize: 12, color: "var(--text-4)" }}>{count}</span>
     </button>
   );
 }
@@ -2087,17 +1993,8 @@ function SortBtn({
 }) {
   return (
     <button
+      className={`lg-btn lg-btn-sm ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
       onClick={onClick}
-      style={{
-        fontSize: 12,
-        padding: "5px 10px",
-        borderRadius: 6,
-        background: active ? "rgba(255,255,255,0.04)" : "transparent",
-        color: active ? "var(--text)" : "var(--text-3)",
-        border: "1px solid transparent",
-        cursor: "pointer",
-        fontFamily: "inherit",
-      }}
     >
       {children}
     </button>
@@ -2144,7 +2041,7 @@ function OpportunityCard({
 
   const NameEl = href ? (
     <Link href={href} className="lg-display" style={{
-      fontSize: 18, fontWeight: 600, letterSpacing: "-0.018em", color: "var(--text)", textDecoration: "none",
+      fontSize: 20, fontWeight: 400, color: "var(--text)", textDecoration: "none",
     }}>
       {name}
     </Link>
@@ -2153,14 +2050,14 @@ function OpportunityCard({
       onClick={onOpen}
       className="lg-display text-left"
       style={{
-        fontSize: 18, fontWeight: 600, letterSpacing: "-0.018em", color: "var(--text)",
+        fontSize: 20, fontWeight: 400, color: "var(--text)",
         background: "transparent", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit",
       }}
     >
       {name}
     </button>
   ) : (
-    <div className="lg-display" style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-0.018em", color: "var(--text)" }}>
+    <div className="lg-display" style={{ fontSize: 20, fontWeight: 400, color: "var(--text)" }}>
       {name}
     </div>
   );
@@ -2172,8 +2069,6 @@ function OpportunityCard({
         padding: "22px 24px",
         cursor: onOpen ? "pointer" : "default",
         background: "var(--surface)",
-        border: "1px solid var(--line)",
-        boxShadow: "none",
       }}
       onClick={onOpen ? () => onOpen() : undefined}
       role={onOpen ? "button" : undefined}
@@ -2183,7 +2078,7 @@ function OpportunityCard({
           {NameEl}
           <div
             className="flex items-center"
-            style={{ gap: 10, marginTop: 6, fontSize: 12.5, color: "var(--text-3)" }}
+            style={{ gap: 10, marginTop: 6, fontSize: 13, color: "var(--text-3)" }}
           >
             {rating > 0 && <Stars rating={rating} />}
             {reviews > 0 && (
@@ -2197,13 +2092,12 @@ function OpportunityCard({
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 2 }}>Band</div>
+          <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 2 }}>Band</div>
           <div
             className="lg-display tnum"
             style={{
               fontSize: 24,
-              fontWeight: 500,
-              letterSpacing: "-0.025em",
+              fontWeight: 400,
               lineHeight: 1,
               whiteSpace: "nowrap",
               color: band ? "var(--text-2)" : "var(--text-4)",
@@ -2215,7 +2109,7 @@ function OpportunityCard({
       </div>
 
       {gaps.length > 0 && (
-        <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.6, marginBottom: 12 }}>
+        <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.6, marginBottom: 12 }}>
           <span style={{ color: "var(--text-3)" }}>Gaps · </span>
           {gaps.join(" · ")}
         </div>
@@ -2229,18 +2123,9 @@ function OpportunityCard({
         <div className="flex" style={{ gap: 6 }}>
           {onDelete ? (
             <button
+              className="lg-icon-btn"
               onClick={onDelete}
               aria-label="Remove"
-              className="grid place-items-center"
-              style={{
-                width: 30,
-                height: 30,
-                background: "rgba(255,255,255,0.04)",
-                border: "1px solid var(--line-strong)",
-                borderRadius: 7,
-                color: "var(--text-3)",
-                cursor: "pointer",
-              }}
             >
               <Trash2 size={13} strokeWidth={1.6} />
             </button>
@@ -2318,7 +2203,7 @@ function BusinessDetailModal({
         position: "fixed",
         inset: 0,
         zIndex: 100,
-        background: "rgba(0,0,0,0.6)",
+        background: "var(--scrim)",
         backdropFilter: "blur(3px)",
         display: "grid",
         placeItems: "center",
@@ -2335,27 +2220,15 @@ function BusinessDetailModal({
           maxHeight: "88vh",
           overflowY: "auto",
           padding: 0,
-          borderRadius: 16,
+          borderRadius: "var(--radius)",
           position: "relative",
         }}
       >
         <button
+          className="lg-icon-btn"
           onClick={onClose}
           aria-label="Close"
-          className="grid place-items-center"
-          style={{
-            position: "absolute",
-            top: 14,
-            right: 14,
-            zIndex: 2,
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            background: "rgba(0,0,0,0.4)",
-            border: "1px solid var(--line)",
-            color: "var(--text-2)",
-            cursor: "pointer",
-          }}
+          style={{ position: "absolute", top: 14, right: 14, zIndex: 2 }}
         >
           <X size={15} strokeWidth={1.8} />
         </button>
@@ -2372,7 +2245,7 @@ function BusinessDetailModal({
             style={{
               height: 96,
               background:
-                "linear-gradient(135deg, var(--accent-soft), rgba(255,255,255,0.02))",
+                "var(--surface-2)",
             }}
           />
         )}
@@ -2380,19 +2253,19 @@ function BusinessDetailModal({
         <div style={{ padding: "20px 24px 24px" }}>
           <div
             className="lg-display"
-            style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: "var(--text)" }}
+            style={{ fontSize: 20, fontWeight: 400, color: "var(--text)" }}
           >
             {result.name}
           </div>
           {result.category && (
-            <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 3 }}>
+            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>
               {result.category}
             </div>
           )}
 
           <div
             className="flex items-center"
-            style={{ gap: 10, marginTop: 10, fontSize: 13, color: "var(--text-2)" }}
+            style={{ gap: 10, marginTop: 10, fontSize: 14, color: "var(--text-2)" }}
           >
             {result.rating > 0 && <Stars rating={result.rating} />}
             {result.userRatingsTotal > 0 && (
@@ -2404,13 +2277,13 @@ function BusinessDetailModal({
           </div>
 
           <div className="flex" style={{ gap: 12, marginTop: 18 }}>
-            <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: 10 }}>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 3 }}>
+            <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: "var(--radius)" }}>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 3 }}>
                 Review band
               </div>
               <div
                 className="lg-display tnum"
-                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: band ? "var(--text)" : "var(--text-4)" }}
+                style={{ fontSize: 20, fontWeight: 400, color: band ? "var(--text)" : "var(--text-4)" }}
               >
                 {band ?? "under 5"}
               </div>
@@ -2443,14 +2316,14 @@ function BusinessDetailModal({
           </div>
 
           {result.description && (
-            <p style={{ marginTop: 16, fontSize: 13, lineHeight: 1.6, color: "var(--text-2)" }}>
+            <p style={{ marginTop: 16, fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
               {result.description}
             </p>
           )}
 
           {gaps.length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 8 }}>
                 Likely funnel gaps
               </div>
               <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
@@ -2458,10 +2331,10 @@ function BusinessDetailModal({
                   <span
                     key={g}
                     style={{
-                      fontSize: 12,
+                      fontSize: 13,
                       padding: "4px 10px",
-                      borderRadius: 999,
-                      background: "rgba(255,255,255,0.04)",
+                      borderRadius: "var(--radius)",
+                      background: "var(--tint-2)",
                       border: "1px solid var(--line)",
                       color: "var(--text-2)",
                     }}
@@ -2494,7 +2367,7 @@ function BusinessDetailModal({
                 style={{
                   gap: 6,
                   marginLeft: "auto",
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: "var(--text-3)",
                   textDecoration: "none",
                 }}
@@ -2528,7 +2401,7 @@ function DetailRow({
       style={{
         gap: 10,
         padding: "7px 0",
-        fontSize: 13,
+        fontSize: 14,
         color: muted ? "var(--text-4)" : href ? "var(--text)" : "var(--text-2)",
       }}
     >
@@ -2573,9 +2446,9 @@ function SkLine({ w = "100%", h = 8 }: { w?: string; h?: number }) {
       style={{
         width: w,
         height: h,
-        borderRadius: 4,
+        borderRadius: "var(--radius)",
         background:
-          "linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.06), rgba(255,255,255,0.02))",
+          "linear-gradient(90deg, var(--tint-1), var(--tint-2), var(--tint-1))",
         backgroundSize: "200% 100%",
         animation: "shimmer 1.8s ease-in-out infinite",
       }}

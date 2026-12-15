@@ -240,10 +240,8 @@ function SectionHead({
         <Icon size={14} strokeWidth={1.9} style={{ color: "var(--text-3)" }} />
         <span
           style={{
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
+            fontSize: 12,
+            fontWeight: 500,
             color: "var(--text-2)",
           }}
         >
@@ -252,12 +250,12 @@ function SectionHead({
         <span
           className="lg-mono tnum"
           style={{
-            fontSize: 11,
-            fontWeight: 600,
+            fontSize: 12,
+            fontWeight: 500,
             color: "var(--text-3)",
-            background: "rgba(255,255,255,0.04)",
+            background: "var(--tint-2)",
             border: "1px solid var(--line)",
-            borderRadius: 999,
+            borderRadius: "var(--radius)",
             padding: "1px 7px",
           }}
         >
@@ -276,9 +274,9 @@ function EmptyRow({ text }: { text: string }) {
     <div
       style={{
         padding: "14px 12px",
-        border: "1px dashed var(--line)",
-        borderRadius: 10,
-        fontSize: 12,
+        border: "1px solid var(--line)",
+        borderRadius: "var(--radius)",
+        fontSize: 13,
         color: "var(--text-subtle)",
         textAlign: "center",
       }}
@@ -308,18 +306,18 @@ function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string
     <div
       style={{
         border: "1px solid var(--line)",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.015)",
+        borderRadius: "var(--radius)",
+        background: "var(--tint-1)",
         padding: "10px 12px",
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
+      <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
         Offer page is live
       </div>
       <div
         style={{
-          fontSize: 10.5,
-          color: shareUrl ? "var(--text-subtle)" : "var(--danger, #f87171)",
+          fontSize: 12,
+          color: shareUrl ? "var(--text-subtle)" : "var(--danger)",
           marginTop: 4,
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -335,7 +333,7 @@ function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string
       {preSendProblems(agreementUrl)
         .filter((p) => p !== SHARE_URL_UNSET)
         .map((p) => (
-          <div key={p} style={{ fontSize: 10.5, color: "var(--danger, #f87171)", marginTop: 4, lineHeight: 1.45 }}>
+          <div key={p} style={{ fontSize: 12, color: "var(--danger)", marginTop: 4, lineHeight: 1.45 }}>
             {p}
           </div>
         ))}
@@ -348,8 +346,8 @@ function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string
             display: "inline-flex",
             alignItems: "center",
             gap: 5,
-            fontSize: 11,
-            fontWeight: 600,
+            fontSize: 12,
+            fontWeight: 500,
             color: "var(--text-3)",
             textDecoration: "none",
           }}
@@ -363,8 +361,8 @@ function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string
             display: "inline-flex",
             alignItems: "center",
             gap: 5,
-            fontSize: 11,
-            fontWeight: 600,
+            fontSize: 12,
+            fontWeight: 500,
             color: shareUrl ? "var(--accent)" : "var(--text-subtle)",
             background: "none",
             border: "none",
@@ -394,8 +392,8 @@ function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string
             display: "inline-flex",
             alignItems: "center",
             gap: 5,
-            fontSize: 11,
-            fontWeight: 600,
+            fontSize: 12,
+            fontWeight: 500,
             color: "var(--text-3)",
             textDecoration: "none",
           }}
@@ -411,7 +409,7 @@ function OfferLinkRow({ publicId, businessId, agreementUrl }: { publicId: string
 function rowHover(e: React.MouseEvent, on: boolean) {
   const el = e.currentTarget as HTMLElement;
   el.style.borderColor = on ? "var(--line-strong)" : "var(--line)";
-  el.style.background = on ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.015)";
+  el.style.background = on ? "var(--tint-1)" : "var(--tint-1)";
 }
 
 // ── Inline generation UI ──────────────────────────────────────────────────────
@@ -427,8 +425,8 @@ function InlineProgress({ label, pct }: { label: string; pct?: number }) {
       style={{
         padding: "13px 12px",
         border: "1px solid var(--line)",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.015)",
+        borderRadius: "var(--radius)",
+        background: "var(--tint-1)",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
@@ -439,9 +437,9 @@ function InlineProgress({ label, pct }: { label: string; pct?: number }) {
         />
         <span
           style={{
-            fontSize: 12,
+            fontSize: 13,
             color: "var(--text-2)",
-            fontWeight: 600,
+            fontWeight: 500,
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
@@ -453,8 +451,8 @@ function InlineProgress({ label, pct }: { label: string; pct?: number }) {
       <div
         style={{
           height: 6,
-          borderRadius: 999,
-          background: "rgba(255,255,255,0.05)",
+          borderRadius: "var(--radius)",
+          background: "var(--tint-2)",
           overflow: "hidden",
         }}
       >
@@ -462,8 +460,8 @@ function InlineProgress({ label, pct }: { label: string; pct?: number }) {
           style={{
             height: "100%",
             width: pct != null ? `${Math.max(6, Math.min(100, pct))}%` : "100%",
-            borderRadius: 999,
-            background: "var(--accent-grad)",
+            borderRadius: "var(--radius)",
+            background: "var(--accent)",
             transition: "width .4s cubic-bezier(0.32,0.72,0,1)",
             animation: pct != null ? undefined : "lg-pulse 1.4s ease-in-out infinite",
           }}
@@ -491,21 +489,11 @@ function MiniLink({
 }) {
   return (
     <Link
+      className="lg-btn lg-btn-sm lg-btn-outline"
       href={href}
       title={title}
       aria-label={title}
       {...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        color: "var(--text-3)",
-        background: "transparent",
-        border: "1px solid var(--line)",
-        borderRadius: 7,
-        padding: "4px 6px",
-        textDecoration: "none",
-        transition: "color 140ms ease, border-color 140ms ease",
-      }}
     >
       <Icon size={13} strokeWidth={1.9} />
     </Link>
@@ -527,36 +515,11 @@ function MiniButton({
 }) {
   return (
     <button
+      className="lg-btn lg-btn-sm lg-btn-outline"
       onClick={onClick}
       disabled={busy}
       title={title ?? label}
       aria-label={title ?? label}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: label ? 5 : 0,
-        fontSize: 11.5,
-        fontWeight: 600,
-        color: busy ? "var(--text-2)" : "var(--text-3)",
-        background: "transparent",
-        border: "1px solid var(--line)",
-        borderRadius: 7,
-        padding: label ? "4px 9px" : "4px 6px",
-        cursor: busy ? "default" : "pointer",
-        fontFamily: "inherit",
-        transition: "color 140ms ease, border-color 140ms ease, background 140ms ease",
-      }}
-      onMouseEnter={(e) => {
-        if (busy) return;
-        (e.currentTarget as HTMLElement).style.color = "var(--text)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--line-strong)";
-        (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.04)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.color = busy ? "var(--text-2)" : "var(--text-3)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--line)";
-        (e.currentTarget as HTMLElement).style.background = "transparent";
-      }}
     >
       {busy ? (
         <Loader2 size={12} strokeWidth={2.4} style={{ animation: "lg-spin 0.7s linear infinite" }} />
@@ -584,12 +547,12 @@ function StatChip({
         display: "inline-flex",
         alignItems: "center",
         gap: 4,
-        fontSize: 11,
-        fontWeight: 600,
+        fontSize: 12,
+        fontWeight: 500,
         color: on ? "var(--text-2)" : "var(--text-subtle)",
-        background: "rgba(255,255,255,0.04)",
+        background: "var(--tint-2)",
         border: "1px solid var(--line)",
-        borderRadius: 999,
+        borderRadius: "var(--radius)",
         padding: "2px 8px",
       }}
     >
@@ -896,9 +859,7 @@ function BusinessPanel({
       id={`biz-${item.businessId}`}
       style={{
         background: "var(--surface)",
-        border: "1px solid var(--line-strong)",
-        borderRadius: "var(--radius-lg)",
-        boxShadow: "var(--shadow)",
+        borderRadius: "var(--radius)",
         overflow: "hidden",
       }}
     >
@@ -912,7 +873,7 @@ function BusinessPanel({
           gap: 16,
           padding: "13px 16px",
           borderBottom: open ? "1px solid var(--line)" : "none",
-          background: "rgba(255,255,255,0.012)",
+          background: "var(--tint-1)",
           cursor: "pointer",
         }}
       >
@@ -930,7 +891,6 @@ function BusinessPanel({
                   margin: 0,
                   fontSize: 16,
                   fontWeight: 500,
-                  letterSpacing: "-0.02em",
                   color: "var(--text)",
                   lineHeight: 1.2,
                   overflow: "hidden",
@@ -951,7 +911,7 @@ function BusinessPanel({
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 4,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: "var(--text-3)",
                     textDecoration: "none",
                     flex: "none",
@@ -962,7 +922,7 @@ function BusinessPanel({
                 </a>
               )}
             </div>
-            <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 3 }}>
+            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>
               {b.city ? `${b.city} · ` : ""}
               <span style={{ textTransform: "capitalize" }}>{niche}</span>
               <span style={{ margin: "0 8px", opacity: 0.4 }}>·</span>
@@ -978,24 +938,10 @@ function BusinessPanel({
             </div>
           )}
           <Link
+            className="lg-btn lg-btn-secondary"
             href={item.hasPack ? `${studioBase}&restore=pack` : studioBase}
             onClick={(e) => e.stopPropagation()}
-            style={{
-              flex: "none",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "7px 13px",
-              background:
-                "linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.03) 100%)",
-              color: "var(--text)",
-              border: "1px solid var(--line-strong)",
-              borderRadius: "var(--radius)",
-              fontSize: 12,
-              fontWeight: 600,
-              textDecoration: "none",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06), var(--shadow-sm)",
-            }}
+            style={{ flex: "none" }}
           >
             Open
             <ArrowUpRight size={14} strokeWidth={2} />
@@ -1038,8 +984,8 @@ function BusinessPanel({
                     alignItems: "center",
                     gap: 5,
                     marginTop: 8,
-                    fontSize: 11.5,
-                    fontWeight: 600,
+                    fontSize: 12,
+                    fontWeight: 500,
                     color: "var(--accent)",
                     textDecoration: "none",
                   }}
@@ -1139,8 +1085,8 @@ function BusinessPanel({
                           gap: 10,
                           padding: "9px 11px",
                           border: "1px solid var(--line)",
-                          borderRadius: 10,
-                          background: "rgba(255,255,255,0.015)",
+                          borderRadius: "var(--radius)",
+                          background: "var(--tint-1)",
                           textDecoration: "none",
                           color: "inherit",
                           transition: "border-color 140ms ease, background 140ms ease",
@@ -1156,11 +1102,11 @@ function BusinessPanel({
                             justifyContent: "center",
                             width: 28,
                             height: 28,
-                            borderRadius: 8,
+                            borderRadius: "var(--radius)",
                             background: "var(--accent-soft)",
                             color: "var(--accent)",
-                            fontSize: 10,
-                            fontWeight: 700,
+                            fontSize: 12,
+                            fontWeight: 500,
                           }}
                         >
                           <Icon size={14} strokeWidth={1.9} />
@@ -1169,8 +1115,8 @@ function BusinessPanel({
                           <span
                             style={{
                               display: "block",
-                              fontSize: 12.5,
-                              fontWeight: 600,
+                              fontSize: 13,
+                              fontWeight: 500,
                               color: "var(--text)",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
@@ -1185,7 +1131,7 @@ function BusinessPanel({
                             </span>
                             {d.label}
                           </span>
-                          <span style={{ fontSize: 10.5, color: "var(--text-subtle)" }}>
+                          <span style={{ fontSize: 12, color: "var(--text-subtle)" }}>
                             {d.short}
                           </span>
                         </span>
@@ -1196,7 +1142,7 @@ function BusinessPanel({
                 {item.packDate && (
                   <div
                     className="tnum"
-                    style={{ fontSize: 10.5, color: "var(--text-subtle)", marginTop: 10 }}
+                    style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 10 }}
                   >
                     Pack generated {fmtDate(item.packDate)}
                   </div>
@@ -1479,21 +1425,20 @@ export default function LibraryPage() {
   return (
     <>
       <TopBar title="Control Centre" subtitle="Every business, every asset" />
-      <div style={{ width: "100%", padding: "40px 56px 80px", maxWidth: 1320, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         <div className="rise" style={{ marginBottom: 24 }}>
           <h1
             className="lg-display"
             style={{
               margin: 0,
               fontSize: 32,
-              fontWeight: 700,
-              letterSpacing: "-0.03em",
+              fontWeight: 500,
               color: "var(--text)",
             }}
           >
             Control Centre
           </h1>
-          <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 6 }}>
+          <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
             {loading ? (
               "Loading…"
             ) : mode === "saved" ? (
@@ -1538,7 +1483,7 @@ export default function LibraryPage() {
               strokeWidth={1.8}
               style={{
                 position: "absolute",
-                left: 12,
+                left: 9,
                 top: "50%",
                 transform: "translateY(-50%)",
                 color: "var(--text-3)",
@@ -1548,33 +1493,15 @@ export default function LibraryPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search by business, city, industry…"
-              style={{
-                width: "100%",
-                padding: "10px 14px 10px 34px",
-                background: "var(--bg-deep)",
-                border: "1px solid var(--line)",
-                borderRadius: 10,
-                color: "var(--text)",
-                fontSize: 13.5,
-                fontFamily: "inherit",
-                outline: "none",
-              }}
+              className="lg-field w-full"
+              style={{ paddingLeft: 30 }}
             />
           </div>
           <select
             value={niche}
             onChange={(e) => setNiche(e.target.value)}
-            style={{
-              padding: "10px 12px",
-              background: "var(--bg-deep)",
-              border: "1px solid var(--line)",
-              borderRadius: 10,
-              color: "var(--text)",
-              fontSize: 13.5,
-              fontFamily: "inherit",
-              outline: "none",
-              minWidth: 180,
-            }}
+            className="lg-field"
+            style={{ minWidth: 180 }}
           >
             <option value="all">All niches</option>
             {niches.map((n) => (
@@ -1594,11 +1521,11 @@ export default function LibraryPage() {
                 style={{
                   height: 220,
                   background:
-                    "linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.06), rgba(255,255,255,0.03))",
+                    "linear-gradient(90deg, var(--tint-1), var(--tint-2), var(--tint-1))",
                   backgroundSize: "200% 100%",
                   animation: "lg-shimmer 1.4s ease-in-out infinite",
                   border: "1px solid var(--line)",
-                  borderRadius: 16,
+                  borderRadius: "var(--radius)",
                 }}
               />
             ))}
@@ -1611,9 +1538,9 @@ export default function LibraryPage() {
             style={{
               padding: 20,
               border: "1px solid var(--line)",
-              borderRadius: 12,
+              borderRadius: "var(--radius)",
               color: "var(--text-2)",
-              fontSize: 13.5,
+              fontSize: 14,
             }}
           >
             Couldn&apos;t load control centre: {error}
@@ -1624,8 +1551,8 @@ export default function LibraryPage() {
           <div
             style={{
               padding: "48px 24px",
-              border: "1px dashed var(--line)",
-              borderRadius: 14,
+              border: "1px solid var(--line)",
+              borderRadius: "var(--radius)",
               textAlign: "center",
               color: "var(--text-2)",
             }}
@@ -1635,8 +1562,8 @@ export default function LibraryPage() {
                 display: "inline-flex",
                 width: 44,
                 height: 44,
-                borderRadius: 12,
-                background: "rgba(255,255,255,0.04)",
+                borderRadius: "var(--radius)",
+                background: "var(--tint-2)",
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: 14,
@@ -1644,30 +1571,19 @@ export default function LibraryPage() {
             >
               <LibraryIcon size={20} strokeWidth={1.6} style={{ color: "var(--text-3)" }} />
             </div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
               {items.length === 0 ? "No saved businesses yet" : "No matches"}
             </div>
-            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 6 }}>
+            <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
               {items.length === 0
                 ? "Save a business from Find opportunities and it'll appear here."
                 : "Try a different search term or niche filter."}
             </div>
             {items.length === 0 && (
               <Link
+                className="lg-btn lg-btn-primary"
                 href="/businesses"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  marginTop: 18,
-                  padding: "9px 16px",
-                  background: "var(--text)",
-                  color: "var(--bg-deep)",
-                  borderRadius: 999,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  textDecoration: "none",
-                }}
+                style={{ marginTop: 18 }}
               >
                 <Sparkles size={13} strokeWidth={2} /> Find opportunities
               </Link>
@@ -1723,8 +1639,8 @@ export default function LibraryPage() {
           <div
             style={{
               padding: "48px 24px",
-              border: "1px dashed var(--line)",
-              borderRadius: 14,
+              border: "1px solid var(--line)",
+              borderRadius: "var(--radius)",
               textAlign: "center",
               color: "var(--text-2)",
             }}
@@ -1734,8 +1650,8 @@ export default function LibraryPage() {
                 display: "inline-flex",
                 width: 44,
                 height: 44,
-                borderRadius: 12,
-                background: "rgba(255,255,255,0.04)",
+                borderRadius: "var(--radius)",
+                background: "var(--tint-2)",
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: 14,
@@ -1743,30 +1659,19 @@ export default function LibraryPage() {
             >
               <LibraryIcon size={20} strokeWidth={1.6} style={{ color: "var(--text-3)" }} />
             </div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
               {saved.length === 0 ? "No saved businesses yet" : "No matches"}
             </div>
-            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 6 }}>
+            <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
               {saved.length === 0
                 ? "Search Google Places on Opportunities and save a business — it'll appear here."
                 : "Try a different search term or niche filter."}
             </div>
             {saved.length === 0 && (
               <Link
+                className="lg-btn lg-btn-primary"
                 href="/businesses"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  marginTop: 18,
-                  padding: "9px 16px",
-                  background: "var(--text)",
-                  color: "var(--bg-deep)",
-                  borderRadius: 999,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  textDecoration: "none",
-                }}
+                style={{ marginTop: 18 }}
               >
                 <Sparkles size={13} strokeWidth={2} /> Find opportunities
               </Link>
@@ -1789,19 +1694,8 @@ function ModeTab({
 }) {
   return (
     <button
+      className={`lg-btn ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
       onClick={onClick}
-      style={{
-        padding: "6px 13px",
-        fontSize: 12.5,
-        fontWeight: 600,
-        color: active ? "var(--text)" : "var(--text-3)",
-        background: active ? "rgba(255,255,255,0.06)" : "transparent",
-        border: `1px solid ${active ? "var(--line-strong)" : "transparent"}`,
-        borderRadius: 8,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        transition: "color var(--t), background var(--t), border-color var(--t)",
-      }}
     >
       {children}
     </button>

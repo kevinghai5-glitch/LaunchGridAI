@@ -30,8 +30,9 @@
        color-scheme, scrollbars, a bare `*` border-color, min-width — goes
        under `.lg-app` and NOWHERE else. See "THE FENCE" at the bottom.
 
-   `.lg-app` is applied in src/app/(dashboard)/layout.tsx. It is NOT on <html>,
-   so no client-facing route can inherit it.
+   `.lg-app` is applied by components/dashboard/ThemeShell.tsx, which only the
+   (dashboard) and (auth) layouts render. It is NOT on <html>, so no client-facing
+   route can inherit it.
 
    DO NOT declare --ink, --ink-muted, --heading, --good, --critical,
    --accent-tint, --serif, --high, --med or --low here. Those are the
@@ -44,331 +45,168 @@
 
 
 /* ───────────────────────────────────────────────────────────────────────────
-   A · OWNER PALETTE — LIGHT.  Defined as supplied. NOT the shipped state.
-   Reachable only by putting .lg-theme-light on an element. Nothing does.
-   Block B below re-declares every one of these on :root, so :root is DARK.
+   THE PALETTE — matched to spacexsi.com (measured 2026-12-15), dark and light.
+
+   Monochrome: white on black, or black on paper. Cards are a flat fill with no
+   border and no shadow. Two colours exist besides the ink, and each
+   has one job:
+     --cobalt   a small filled square: the NEW badge, the unread count, eyebrow icons
+     --signal   the 8px tick at the left end of a section rule
+
+   DARK is the default and is what :root carries. LIGHT applies when the shell is
+   data-theme="light". It is declared on <html> as well as on the shell because
+   Radix dialogs, menus and sonner toasts portal to <body>, OUTSIDE the shell;
+   :has(.lg-app…) keeps that inside the fence.
+
+   `--accent` is the site's "primary": the ink itself. It marks what is selected
+   or pressable, and --accent-text is the ink that sits on a fill of it. The
+   site's own green, amber and red are used as supplied in dark. In light they
+   miss AA as text (2.3–3.8:1 on white), so those three are darkened to pass.
    ─────────────────────────────────────────────────────────────────────────── */
 :root,
-.lg-theme-light {
-  --background: #faf9f5;
-  --foreground: #3d3929;
-  --card: #faf9f5;
-  --card-foreground: #141413;
-  --popover: #ffffff;
-  --popover-foreground: #28261b;
-  --primary: #c96442;
-  --primary-foreground: #ffffff;
-  --secondary: #e9e6dc;
-  --secondary-foreground: #535146;
-  --muted: #ede9de;
-  --muted-foreground: #83827d;
-  --border: #dad9d4;
-  --input: #b4b2a7;
-  --ring: #c96442;
-  /* his light --destructive is #141413 (near-black). Transcribed as supplied;
-     see the note in B — it is almost certainly meant to be a red. Light is not
-     shipped, so it is inert. */
-  --destructive: #141413;
-  --destructive-foreground: #ffffff;
-  --chart-1: #b05730;
-  --chart-2: #9c87f5;
-  --chart-3: #ded8c4;
-  --chart-4: #dbd3f0;
-  --chart-5: #b4552d;
-  --sidebar: #f5f4ee;
-  --sidebar-foreground: #3d3d3a;
-  --sidebar-primary: #c96442;
-  --sidebar-primary-foreground: #fbfbfb;
-  --sidebar-accent: #e9e6dc;
-  --sidebar-accent-foreground: #343434;
-  --sidebar-border: #ebebeb;
-  --sidebar-ring: #b5b5b5;
+.lg-app,
+[data-theme="dark"] {
+  --bg: #000000;
+  --sidebar: #000000;
+  --surface: #141414;
+  --surface-2: #1f1f1f;
+  --surface-hi: #272727;
+  --soft: #3a3a3a;         /* secondary button */
+  --soft-hover: #474747;
 
-  /* His shadcn "accent" is a SUBTLE SURFACE, not a brand colour. Renamed on
-     purpose — see the collision note in B. */
-  --accent-subtle: #e9e6dc;
-  --accent-subtle-foreground: #28261b;
+  --line: #292929;
+  --line-strong: #3a3a3a;
+  --line-bright: #5c5c5c;
 
-  /* Derived extensions (--lgx-*): steps his palette does not supply but the
-     dashboard's existing 4-step text ladder and 5-step surface ladder need. */
-  --lgx-surface-2: #efece1;
-  --lgx-surface-hi: #e4e0d4;
-  --lgx-glass: rgba(250, 249, 245, 0.82);
-  --lgx-line-bright: #9a9789;
-  --lgx-text-3: #5f5c4e;
-  --lgx-text-4: #83827d;
-  --lgx-accent-hover: #b25635;
-  --lgx-accent-ink: #ffffff;
-  --lgx-accent-soft: rgba(201, 100, 66, 0.12);
-  --lgx-accent-grad: linear-gradient(140deg, #d97757 0%, #c96442 46%, #a04425 100%);
-  --lgx-accent-grad-hover: linear-gradient(140deg, #e08a6c 0%, #d17150 46%, #b25635 100%);
-  --lgx-money: #2f7d57;
-  --lgx-money-soft: rgba(47, 125, 87, 0.10);
-  --lgx-warn: #8a6d1f;
-  --lgx-warn-soft: rgba(138, 109, 31, 0.11);
-  --lgx-danger-soft: rgba(168, 68, 59, 0.11);
+  --text: #ffffff;
+  --text-2: #cccccc;
+  --text-3: #a1a1a1;       /* the site's 60% white, as it lands on a card */
+  --text-4: #8f8f8f;
+
+  --accent: #ffffff;
+  --accent-hover: #cccccc;
+  --accent-text: #000000;
+  --accent-soft: #272727;
+
+  --money: #4ade80;
+  --money-soft: rgba(74, 222, 128, 0.12);
+  --warn: #f8c630;
+  --warn-soft: rgba(248, 198, 48, 0.12);
+  --danger: #e66565;
+  --danger-soft: rgba(230, 101, 101, 0.12);
+
+  --glass: rgba(0, 0, 0, 0.8);
+  --scrim: rgba(0, 0, 0, 0.72);
+  /* overlays of the ink, for a fill that has to work on any surface */
+  --tint-1: rgba(255, 255, 255, 0.03);
+  --tint-2: rgba(255, 255, 255, 0.06);
+  --tint-3: rgba(255, 255, 255, 0.1);
+}
+
+.lg-app[data-theme="light"],
+html:has(.lg-app[data-theme="light"]) {
+  --bg: #f4f5f6;
+  --sidebar: #f4f5f6;
+  --surface: #ffffff;
+  --surface-2: #eaebeb;
+  --surface-hi: #e0e1e2;
+  --soft: #e0e1e2;
+  --soft-hover: #d2d4d5;
+
+  --line: #e0e1e2;
+  --line-strong: #d2d4d5;
+  --line-bright: #a9b2bc;
+
+  --text: #000000;
+  --text-2: #36383a;
+  --text-3: #5c5d5e;
+  --text-4: #676869;
+
+  --accent: #000000;
+  --accent-hover: #1f2228;
+  --accent-text: #ffffff;
+  --accent-soft: #eaebeb;
+
+  --money: #0d7235;
+  --money-soft: rgba(33, 196, 93, 0.14);
+  --warn: #805300;
+  --warn-soft: rgba(231, 176, 8, 0.18);
+  --danger: #bd1e1e;
+  --danger-soft: rgba(239, 67, 67, 0.12);
+
+  --glass: rgba(244, 245, 246, 0.85);
+  --scrim: rgba(0, 0, 0, 0.45);
+  --tint-1: rgba(0, 0, 0, 0.025);
+  --tint-2: rgba(0, 0, 0, 0.05);
+  --tint-3: rgba(0, 0, 0, 0.08);
 }
 
 
 /* ───────────────────────────────────────────────────────────────────────────
-   B · OWNER PALETTE — DARK.  ***THIS IS THE SHIPPED STATE.***
+   STRUCTURE + ALIASES — the same in both themes.
 
-   Applied unconditionally on :root. Not behind a toggle, not behind
-   prefers-color-scheme — a light OS setting cannot produce a light dashboard.
-   It is declared AFTER block A with equal specificity, so it wins on :root.
+   Shadows are empty, as on the site. The site's corners are fully square; Kevin
+   asked for "very slightly rounded", so 4px for cards and controls and 2px for
+   badges, ticks and bars. Change the shape of the whole app here.
 
-   Also declared on .lg-app so the dashboard shell carries the palette itself
-   and stays correct even if it is ever mounted under a light ancestor.
-
-   ── TWO DELIBERATE DEVIATIONS FROM THE SUPPLIED NAMES ──
-
-   1. `--accent` is NOT set to his #1a1915.
-      In his palette `--accent` is shadcn's subtle hover SURFACE (a near-black).
-      In this codebase `--accent` is the BRAND accent and it is read at 196 call
-      sites as text, icon, border and dot colour. Setting it to #1a1915 would
-      turn all 196 near-black on a near-black surface. His value is preserved
-      verbatim under `--accent-subtle` / `--accent-subtle-foreground`, and
-      `--accent` maps to his `--primary` (#d97757) in block D, which is what the
-      196 call sites actually mean.
-
-   2. `--primary-foreground` / `--accent-text` use his #1a1915, not his #ffffff.
-      White on flat #d97757 measures 3.12:1 — below AA for normal text. His own
-      #1a1915 on #d97757 measures 5.63:1 and preserves this design's existing
-      dark-ink-on-accent treatment. Gradient fills keep white text: white on the
-      gradient's deep end (#b05730) is 4.94:1 and passes.
-      To go back to his literal: set --lgx-accent-ink to #ffffff.
+   The aliases are older names the dashboard reads. A custom property that is a
+   var() resolves on the element that DECLARES it, so this block is on the shell
+   as well as :root: the shell can be light while :root is still dark (a browser
+   without :has()).
    ─────────────────────────────────────────────────────────────────────────── */
 :root,
-.lg-theme-dark,
-.dark,
-[data-theme="dark"],
 .lg-app {
-  --background: #262624;
-  --foreground: #c3c0b6;
-  --card: #262624;
-  --card-foreground: #faf9f5;
-  --popover: #30302e;
-  --popover-foreground: #e5e5e2;
-  --primary: #d97757;
-  --primary-foreground: #ffffff;
-  --secondary: #faf9f5;
-  --secondary-foreground: #30302e;
-  --muted: #1b1b19;
-  --muted-foreground: #b7b5a9;
-  --border: #3e3e38;
-  --input: #52514a;
-  --ring: #d97757;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --chart-1: #b05730;
-  --chart-2: #9c87f5;
-  --chart-3: #1a1915;
-  --chart-4: #2f2b48;
-  --chart-5: #b4552d;
-  --sidebar: #1f1e1d;
-  --sidebar-foreground: #c3c0b6;
-  --sidebar-primary: #343434;
-  --sidebar-primary-foreground: #fbfbfb;
-  --sidebar-accent: #0f0f0e;
-  --sidebar-accent-foreground: #c3c0b6;
-  /* NOTE: his --sidebar-border is #ebebeb — near-WHITE, on a #1f1e1d sidebar.
-     Transcribed as supplied. Nothing reads var(--sidebar-border) today, so it
-     is inert; do not wire it into the sidebar without picking a dark value. */
-  --sidebar-border: #ebebeb;
-  --sidebar-ring: #b5b5b5;
+  --cobalt: #0055ff;
+  --cobalt-text: #ffffff;
+  --signal: #ff1a1a;
 
-  /* his shadcn "accent" surface — renamed, see deviation 1 above */
-  --accent-subtle: #1a1915;
-  --accent-subtle-foreground: #f5f4ee;
+  --radius: 4px;
+  --radius-sm: 2px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
 
-  /* ── Derived extensions (--lgx-*). Everything the dashboard needs that his
-        palette does not supply. Each is either a value from his own set or a
-        step held to his hue family; contrast noted against --surface #262624. */
-  --lgx-surface-2: #30302e;   /* = his --popover                              */
-  --lgx-surface-hi: #3a3934;  /* derived: between his popover and his border   */
-  --lgx-glass: rgba(31, 30, 29, 0.82);        /* his --sidebar at 82%          */
-  --lgx-line-bright: #6b6961; /* derived: one step above his --input           */
-  --lgx-text-3: #a8a69b;      /* derived, hue 51 — 6.20:1 on card             */
-  --lgx-text-4: #939185;      /* derived, hue 51 — 4.79:1 on card             */
-  --lgx-accent-hover: #e89478;/* derived lighter terracotta — 6.45:1 on card  */
-  --lgx-accent-ink: #1a1915;  /* his --chart-3/--accent — 5.63:1 on #d97757   */
-  --lgx-accent-soft: rgba(217, 119, 87, 0.18);
-  --lgx-accent-grad: linear-gradient(140deg, #e89478 0%, #d97757 46%, #b05730 100%);
-  --lgx-accent-grad-hover: linear-gradient(140deg, #efa48b 0%, #e08363 46%, #bd6034 100%);
-  /* MONEY. His palette has no money token and no green at all. This keeps the
-     existing product meaning ("this number is revenue") by holding the old
-     green's hue family while dropping chroma so it sits beside terracotta
-     instead of fighting it. hue 149, 6.88:1 on card, 7.83:1 on canvas. */
-  --lgx-money: #6dbf95;
-  --lgx-money-soft: rgba(109, 191, 149, 0.11);
-  /* WARN. Also absent from his palette. Pushed to hue 44 — 30 degrees off the
-     terracotta accent (hue 15) so a warn pill cannot be mistaken for a brand
-     accent at pill size. 7.30:1 on card. */
-  --lgx-warn: #d4b04a;
-  --lgx-warn-soft: rgba(212, 176, 74, 0.12);
-  --lgx-danger-soft: rgba(239, 68, 68, 0.13);
-}
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
 
+  --t: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition: var(--t);
 
-/* ───────────────────────────────────────────────────────────────────────────
-   C · STRUCTURE — theme-independent. Geometry, motion, type, depth.
-   `--radius: 0.5rem` is the owner's supplied value. --radius-sm follows it down
-   so the scale stays monotonic; lg/xl/2xl are unchanged so existing cards keep
-   their silhouette while two other workflows are editing those components.
-   ─────────────────────────────────────────────────────────────────────────── */
-:root {
-  --radius-sm: 6px;
-  --radius: 0.5rem;
-  --radius-lg: 18px;
-  --radius-xl: 22px;
-  --radius-2xl: 28px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
-  --space-16: 64px;
-  --transition: 240ms cubic-bezier(0.32, 0.72, 0, 1);
-  --t: 240ms cubic-bezier(0.32, 0.72, 0, 1);
-
-  /* fonts — SF Pro first (Apple design language) */
-  --font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro";
-  --font-display: var(--font-sf), var(--font-sans), "Segoe UI", sans-serif;
-
-  /* shadows — soft, diffuse, layered depth */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.20);
-  --shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.28), 0 8px 24px -12px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 8px 28px -8px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.22);
-  --shadow-xl: 0 24px 60px -16px rgba(0, 0, 0, 0.6), 0 4px 16px rgba(0, 0, 0, 0.28);
-}
-
-
-/* ───────────────────────────────────────────────────────────────────────────
-   D · THE MAP.  Every pre-existing token name, redefined in terms of A/B.
-
-   This block is the whole point. The dashboard styles itself INLINE from these
-   names at ~1,500 call sites across files this workflow does not own. Nothing
-   here is renamed and nothing is removed, so every one of those call sites
-   picks up the new palette with no edit.
-
-   It is declared on the union of A's and B's selectors, not on :root alone.
-   A custom property whose value is a var() resolves on the element where it is
-   DECLARED, so a map at :root would freeze A/B's values from :root and a
-   nested .lg-theme-light could never re-derive it.
-
-   SURFACE LADDER — the one structural judgement call. His --background and
-   --card are the same colour (#262624). This dashboard is built on cards being
-   distinguishable from the canvas, so his single #262624 is placed on the CARD
-   (--surface, 74 call sites) and the canvas takes his --muted (#1b1b19), which
-   is a real value from his own palette and correctly darker. The full ladder
-   uses only his values plus one derived step:
-     #1f1e1d canvas = elevated = NAV  <  #262624 card  <  #30302e raised
-     <  #3a3934 active(derived)  <  #3e3e38 line  <  #52514a line-strong
-   OWNER RULING (2026-08-01): every page canvas matches the NAV BAR — "that's
-   Claude's real colour". The canvas therefore references the SAME token the
-   sidebar paints with, so the two can never drift apart; the original darker
-   step (his --muted, #1b1b19) remains in use for insets that sit BELOW the
-   canvas. Card separation now rides on the #1f1e1d → #262624 step plus the
-   border, which is exactly how Claude's own UI separates its panels.
-   ─────────────────────────────────────────────────────────────────────────── */
-:root,
-.lg-theme-light,
-.lg-theme-dark,
-.dark,
-[data-theme="dark"],
-.lg-app {
-  /* base / surfaces */
-  --bg: var(--sidebar);
-  --bg-deep: var(--sidebar);
+  --bg-deep: var(--bg);
   --bg-elevated: var(--sidebar);
-  --surface: var(--card);
-  --surface-2: var(--lgx-surface-2);
-  --surface-hi: var(--lgx-surface-hi);
-  --glass: var(--lgx-glass);
+  --surface-hover: var(--surface-2);
+  --surface-active: var(--surface-hi);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --text-muted: var(--text-3);
+  --text-subtle: var(--text-3);
+  --success: var(--money);
+  --success-soft: var(--money-soft);
+  --warning: var(--warn);
+  --warning-soft: var(--warn-soft);
 
-  /* legacy surface aliases used across existing components */
-  --surface-hover: var(--lgx-surface-2);
-  --surface-active: var(--lgx-surface-hi);
-
-  /* lines. His --border is visible on canvas (1.60:1), card (1.41:1) and
-     raised (1.23:1) — comparable to the translucent hairlines it replaces. It
-     goes flat against --surface-hi; use --line-strong (1.45:1) or
-     --line-bright (2.07:1) on the highest surface. */
-  --line: var(--border);
-  --line-strong: var(--input);
-  --line-bright: var(--lgx-line-bright);
-  --border-strong: var(--input);
-
-  /* text ladder. --text and --text-2 come straight from his palette and land
-     correctly in BOTH themes because they map by MEANING, not by lightness:
-     card-foreground is the strongest ink either way. 3 and 4 are derived,
-     matching the contrast of the steps they replace (4.79:1 vs 4.71:1). */
-  --text: var(--card-foreground);        /* #faf9f5 — 14.39:1 on card */
-  --text-2: var(--foreground);           /* #c3c0b6 —  8.33:1 on card */
-  --text-3: var(--lgx-text-3);           /* #a8a69b —  6.20:1 on card */
-  --text-4: var(--lgx-text-4);           /* #939185 —  4.79:1 on card */
-  --text-muted: var(--muted-foreground); /* #b7b5a9 —  7.36:1 on card */
-  --text-subtle: var(--lgx-text-3);
-
-  /* accent — the BRAND accent, his --primary. See deviation 1 in block B. */
-  --accent: var(--primary);
-  --accent-2: var(--chart-5);
-  --accent-hover: var(--lgx-accent-hover);
-  --accent-soft: var(--lgx-accent-soft);
-  --accent-glow: var(--lgx-accent-soft);
-  --accent-text: var(--lgx-accent-ink);
-  --accent-fill: var(--chart-1);
-  /* white, not his #f5f4ee: on the #b05730 fill that is 4.94:1 rather than
-     4.48:1, and it matches the #fff that .lg-grad / .lg-pill-active already use
-     on the same deep end of the accent gradient. */
-  --accent-fill-text: #ffffff;
-  --accent-grad: var(--lgx-accent-grad);
-  --accent-grad-hover: var(--lgx-accent-grad-hover);
-
-  /* money / status */
-  --money: var(--lgx-money);
-  --money-soft: var(--lgx-money-soft);
-  --success: var(--lgx-money);
-  --success-soft: var(--lgx-money-soft);
-  --warn: var(--lgx-warn);
-  --warn-soft: var(--lgx-warn-soft);
-  --warning: var(--lgx-warn);
-  --warning-soft: var(--lgx-warn-soft);
-  /* Danger ink. His --destructive (#ef4444, kept verbatim on its own token)
-     measures 4.42:1 on the #1f1e1d canvas and 4.03:1 on a card — under the
-     4.5:1 body-text bar on both. Same treatment as --text-3/--text-4: a
-     derived value in the same hue, lightened just enough to clear AA on every
-     reading surface (5.06:1 canvas · 4.61:1 card). Buttons filled WITH
-     --destructive keep his value — this token is for danger TEXT. */
-  --danger: #f25a5a;
-  --danger-soft: var(--lgx-danger-soft);
-
-  /* shadcn aliases. Kept pointed at the ladder so the CSS variable and the
-     Tailwind utility of the same name always agree (see tailwind.config.ts).
-     This intentionally overrides his literal --background (#262624): here
-     "background" means the canvas, and his #262624 lives on --card/--surface. */
+  /* shadcn names, read by tailwind.config.ts */
   --background: var(--bg);
-  /* --foreground is DELIBERATELY NOT overridden to var(--text). It keeps his
-     literal #c3c0b6, because --text-2 above derives from it. Pointing it at
-     --text made --text-2 resolve to #faf9f5 — identical to --text — silently
-     collapsing the 4-step text ladder to 3 steps everywhere --text-2 is used
-     (110 call sites). Tailwind's `foreground` points here too, so the variable
-     and the utility still agree. */
-
-  /* --accent-foreground is shadcn's pair for the SUBTLE accent SURFACE, not for
-     the brand accent — so it takes his #f5f4ee, and tailwind.config.ts points
-     `accent.foreground` at the same place. Keeping these two in agreement also
-     fixes a live bug: Button's `ghost` and `outline` variants apply
-     `hover:text-accent-foreground` over a 5%-white overlay, and while
-     --accent-foreground resolved to the old dark --accent-text those labels went
-     nearly invisible on hover.
-     --primary-foreground takes the AA-passing dark ink; see deviation 2 above. */
-  --accent-foreground: var(--accent-subtle-foreground);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: var(--accent);
   --primary-foreground: var(--accent-text);
+  --secondary: var(--soft);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-3);
+  /* shadcn's "accent" is the subtle hover SURFACE, not --accent */
+  --accent-subtle: var(--surface-2);
+  --accent-subtle-foreground: var(--text);
+  --destructive: #d61f1f;
+  --destructive-foreground: #ffffff;
+  --input: var(--line);
+  --ring: var(--accent);
 }
 
 
@@ -415,44 +253,40 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    THE FENCE — everything that PAINTS.
 
-   `.lg-app` is applied in src/app/(dashboard)/layout.tsx and nowhere else that
-   a prospect can reach. Every rule below was previously global; each one is
-   listed with what it used to bleed onto:
-
-     background / color / font-family  ·  the canvas and body ink
-     font-feature-settings             ·  Inter stylistic alternates were being
-                                          applied to the teaser's and the
-                                          proposal's body copy
-     letter-spacing -0.011em           ·  was tightening the client documents'
-                                          serif headlines
-     ::selection                       ·  near-white text on a blue tint =
-                                          unreadable selection on cream
-     :focus-visible                    ·  royal-blue ring on the teaser's one
-                                          gold CTA; browser default now
-     ::-webkit-scrollbar               ·  a 5%-white thumb, invisible on cream
-     * { border-color }                ·  operator hairline as the default for
-                                          any Tailwind `border` utility
-     min-width: 1320px                 ·  forced a 1320px viewport on the
-                                          prospect's PHONE (see .lg-dashboard)
-     accent-color / color-scheme       ·  new, and scoped from the start so
-                                          native controls and scrollbars stay
-                                          light on the client documents
+   Every rule here needs `.lg-app` (or :has(.lg-app)) to match, so none of it can
+   reach a page a prospect opens. If you are about to write a bare `body`, `*` or
+   `::selection` rule, it belongs here instead.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* Hanken Grotesk: the closest licensed match to the site's proprietary face (set
+   width within about 1%). Declared on <body>, not :root, because next/font puts
+   --font-app on <body> and a var() resolves where it is declared. */
+.lg-app,
+html:has(.lg-app) body {
+  --font-ui: var(--font-app), "Helvetica Neue", Arial, sans-serif;
+}
+
+/* 14px medium is the site's base: body, nav, labels and buttons are all that.
+   Hierarchy comes from the ink (white, 60% white) and from size, not weight. */
 .lg-app {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sf), var(--font-sans), "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  /* Inter feature settings → humanist, SF-Pro-like glyphs (single-story a/g,
-     open digits) so the webfont fallback matches the Apple system font. */
-  font-feature-settings: "cv01", "cv03", "cv04", "cv11", "ss01";
-  letter-spacing: -0.011em;
-  /* native checkboxes, radios, range inputs and the native scrollbar */
   accent-color: var(--accent);
   color-scheme: dark;
+}
+.lg-app[data-theme="light"] { color-scheme: light; }
+
+/* Dialogs, menus and toasts portal to <body>, outside the shell. */
+html:has(.lg-app) body {
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-weight: 500;
 }
 
 /* Tailwind preflight defaults bare borders to currentColor. Inside the app,
@@ -463,25 +297,37 @@
   border-color: var(--line);
 }
 
+/* The site has no bold and no second typeface: emphasis is full ink. The client
+   offer is embedded on the call screen (.lgp) and keeps its own type. */
+.lg-app :is(b, strong):not(.lgp *) { font-weight: 500; color: var(--text); }
+.lg-app :is(pre, code, kbd, samp):not(.lgp *) { font-family: inherit; }
+
 .lg-app ::selection {
-  background: var(--accent-soft);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .lg-app :focus-visible {
-  outline: 1.5px solid var(--accent);
+  outline: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
   outline-offset: 2px;
-  border-radius: 4px;
 }
+
+/* FIELDS. The site's rule is that a field shows its state on its border: quiet
+   at rest, ink when focused. The border wins over inline styles on purpose. */
+.lg-app :is(input, textarea, select):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
+  outline: none;
+  border-color: var(--accent) !important;
+}
+.lg-app :is(input, textarea)::placeholder { color: var(--text-4); opacity: 1; }
 
 /* SCROLLBARS. The DOCUMENT scrollbar belongs to <html>, not to .lg-app — the
    dashboard shell is min-width:1320px inside the viewport, so both axes scroll
    on the document. Styling it therefore has to be reached from <html>, which is
    shared with the client-facing routes. Gated on :has(.lg-app), the same way the
-   canvas is, so the operator keeps dark scrollbars and a prospect keeps the
-   native light ones. `color-scheme` is what themes the native scrollbar and the
-   native form controls; it must be on <html> to reach the document scrollbar. */
+   canvas is. `color-scheme` themes the native scrollbar and form controls; it
+   must be on <html> to reach the document scrollbar. */
 html:has(.lg-app) { color-scheme: dark; }
+html:has(.lg-app[data-theme="light"]) { color-scheme: light; }
 
 html:has(.lg-app)::-webkit-scrollbar,
 html:has(.lg-app) ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -489,22 +335,21 @@ html:has(.lg-app)::-webkit-scrollbar-track,
 html:has(.lg-app) ::-webkit-scrollbar-track { background: transparent; }
 html:has(.lg-app)::-webkit-scrollbar-thumb,
 html:has(.lg-app) ::-webkit-scrollbar-thumb {
-  background: rgba(250, 249, 245, 0.06);
-  border-radius: 99px;
+  background: var(--tint-3);
   border: 3px solid transparent;
   background-clip: padding-box;
 }
 html:has(.lg-app)::-webkit-scrollbar-thumb:hover,
 html:has(.lg-app) ::-webkit-scrollbar-thumb:hover {
-  background: rgba(250, 249, 245, 0.12);
-  background-clip: padding-box;
+  background: var(--line-bright);
   border: 3px solid transparent;
+  background-clip: padding-box;
 }
 
 /* Dashboard-only structural minimum. The operator's tables need the width; the
    prospect's phone must never be told to render 1320px, which is what this
    rule did for as long as it sat on `body`. Deliberately NOT on .lg-app, so
-   the class stays safe to reuse on narrow operator surfaces such as /login. */
+   the class stays safe on /login, which has to fit a phone. */
 .lg-dashboard {
   min-width: 1320px;
 }
@@ -550,255 +395,204 @@ html:has(.lg-app) ::-webkit-scrollbar-thumb:hover {
 
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   OPT-IN CLASSES.  Everything below is reached only by an explicit class name.
-   Verified unreachable from both client-facing routes: /a/[publicId] renders
-   zero className attributes, and /p/[publicId] uses only `mx-auto` and
-   `text-center` (pure Tailwind layout, no colour). Safe to keep global.
+   OPT-IN CLASSES.  Everything below is reached only by an explicit class name,
+   and /p/[publicId] renders only `mx-auto` and `text-center` from Tailwind, so
+   none of it can reach a client page. scripts/verify-theme.ts proves that.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 @layer utilities {
-  .lg-mono,
-  .mono { font-family: var(--font-mono), ui-monospace, "SF Mono", monospace; font-feature-settings: "ss01"; }
-  .lg-display,
-  .disp { font-family: var(--font-display); letter-spacing: -0.022em; }
+  /* The site sets figures in the same face as everything else, so "mono" here
+     means aligned digits rather than a second typeface. */
+  .lg-mono { font-family: inherit; font-variant-numeric: tabular-nums; }
+  .lg-display { font-family: inherit; }
   .tnum { font-variant-numeric: tabular-nums; }
 }
 
-/* ───────── Helpers ───────── */
-.rise > * { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
-.rise > *:nth-child(1) { animation-delay: 0.02s; }
-.rise > *:nth-child(2) { animation-delay: 0.08s; }
-.rise > *:nth-child(3) { animation-delay: 0.14s; }
-.rise > *:nth-child(4) { animation-delay: 0.20s; }
-.rise > *:nth-child(5) { animation-delay: 0.26s; }
-.rise > *:nth-child(6) { animation-delay: 0.32s; }
-.rise > *:nth-child(7) { animation-delay: 0.38s; }
-.rise > *:nth-child(8) { animation-delay: 0.44s; }
+.rise > * { animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.rise > *:nth-child(2) { animation-delay: 0.04s; }
+.rise > *:nth-child(3) { animation-delay: 0.08s; }
+.rise > *:nth-child(4) { animation-delay: 0.12s; }
+.rise > *:nth-child(n + 5) { animation-delay: 0.16s; }
 
-.lg-rise > * { animation: lg-rise-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
-.lg-rise > *:nth-child(1) { animation-delay: 0.02s; }
-.lg-rise > *:nth-child(2) { animation-delay: 0.08s; }
-.lg-rise > *:nth-child(3) { animation-delay: 0.14s; }
-.lg-rise > *:nth-child(4) { animation-delay: 0.20s; }
-.lg-rise > *:nth-child(5) { animation-delay: 0.26s; }
-.lg-rise > *:nth-child(6) { animation-delay: 0.32s; }
+.fade-in { animation: fade 0.3s ease both; }
 
-.fade-in,
-.lg-fade-in { animation: fade 0.5s ease both; }
-
-/* live dot — subtle ping */
+/* Small status square with a soft ping */
 .live-dot {
-  width: 6px; height: 6px; border-radius: 99px;
+  width: 6px; height: 6px;
   background: currentColor;
+  border-radius: 1px;
   position: relative;
 }
 .live-dot::after {
-  content: ""; position: absolute; inset: 0; border-radius: 99px;
+  content: ""; position: absolute; inset: 0;
   background: currentColor; opacity: 0.4;
   animation: pingRing 2.2s cubic-bezier(0, 0.55, 0.45, 1) infinite;
 }
 
-/* ── WHY THESE FOUR CARD PRIMITIVES SET `color` ──
-   A card that paints its own dark fill must also establish its own text colour,
-   or it depends on an ancestor to do it. Inside `.lg-app` that is a no-op. It
-   matters OUTSIDE the fence: /signup is the one operator page that is not in the
-   (dashboard) group, and it renders `<Button variant="outline">` inside
-   `.glass-card`. That shadcn variant sets no base colour, so it inherited it
-   from `body` — and `body` no longer paints, precisely so it cannot reach the
-   two client-facing routes. Declaring it here fixes /signup without a global
-   rule and without touching button.tsx or the auth pages.
-
-   Safe because these are OPT-IN CLASSES: /a/[publicId] renders no className at
-   all and /p/[publicId] uses only mx-auto and text-center, so no client-facing
-   document can pick one up. */
-
-/* surface — flat elevated card: solid fill, hairline border, soft shadow */
-.surface {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-}
-
-/* glass — subtle frosted depth for floating panels */
-.glass {
-  background: var(--glass);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(28px) saturate(170%);
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
-}
-
-/* hover lift — refined Apple micro-interaction */
-.hover-lift {
-  transition: transform var(--t), border-color var(--t), background var(--t), box-shadow var(--t);
-  will-change: transform;
-}
-.hover-lift:hover {
-  transform: translateY(-2px);
-  background: var(--surface-2);
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-lg);
-}
-.hover-lift:active {
-  transform: translateY(0) scale(0.997);
-  box-shadow: var(--shadow);
-  transition-duration: 90ms;
-}
-
-.lg-hover-lift {
-  transition: transform 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
-              box-shadow 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
-              border-color 220ms;
-}
-.lg-hover-lift:hover {
-  transform: translateY(-1px);
-  border-color: var(--line-bright);
-}
-
-/* shimmer text */
-.shimmer-text {
-  background: linear-gradient(90deg,
-    var(--text-3) 0%, var(--text-3) 40%,
-    var(--text) 50%, var(--text-3) 60%, var(--text-3) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-  animation: shimmer 3s ease-in-out infinite;
-}
-.lg-shimmer-text {
-  background: linear-gradient(90deg,
-    var(--text) 0%, var(--text) 40%,
-    var(--accent) 50%, var(--text) 60%, var(--text) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-  animation: lg-shimmer-x 3s ease-in-out infinite;
-}
-
-/* bar — thin, soft */
-.bar {
-  position: relative; height: 3px; border-radius: 99px;
-  background: rgba(250, 249, 245, 0.07); overflow: hidden;
-}
-.bar > span {
-  position: absolute; inset: 0; transform-origin: left center;
-  background: var(--accent-grad);
-  animation: barFill 1.2s cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-
-/* row hover */
-.row-hover { transition: background var(--t), transform var(--t); }
-.row-hover:hover { background: rgba(250, 249, 245, 0.05); transform: translateX(2px); }
-.row-hover:active { background: rgba(250, 249, 245, 0.07); transition-duration: 90ms; }
-
-/* faint grid */
-.grid-bg,
-.bg-grid {
-  background-image:
-    linear-gradient(rgba(250, 249, 245, 0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(250, 249, 245, 0.015) 1px, transparent 1px);
-  background-size: 40px 40px;
-  background-position: -1px -1px;
-}
-
-/* Backward-compat utility classes for landing + older pages */
+/* CARDS: a flat fill and nothing else. */
+.surface,
+.panel,
 .glass-card {
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-.panel {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-}
-.glow-blue,
-.glow-blue-sm {
-  box-shadow: 0 0 20px var(--accent-glow);
-}
-.bg-hero-glow {
-  background: radial-gradient(
-    ellipse 80% 60% at 50% -10%,
-    var(--accent-glow),
-    transparent 70%
-  );
-}
-.text-gradient {
-  background: linear-gradient(90deg, var(--text), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+  border: 0;
+  border-radius: var(--radius);
 }
 
-/* ───────── Whop/Apple primitives ─────────
-   Shared building blocks so every tab speaks the same visual language:
-   bold tight titles, flat cards, rounded-full status pills, dashed
-   separators, dashed-underline links, and rounded icon buttons. */
+.hover-lift,
+.lg-hover-lift { transition: background var(--t), border-color var(--t); }
+.hover-lift:hover,
+.lg-hover-lift:hover { background: var(--surface-2); }
 
-/* Titles — bold + tight, the reference's headline voice */
-.lg-title { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.025em; color: var(--text); }
-.lg-eyebrow {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--text-3);
+.row-hover { transition: background var(--t); }
+.row-hover:hover { background: var(--tint-2); }
+.row-hover:active { background: var(--tint-3); }
+
+/* SECTION RULE: a hairline that starts with the red tick. */
+.lg-rule { position: relative; height: 1px; background: var(--line); }
+.lg-rule::before {
+  content: ""; position: absolute; left: 0; top: 0;
+  width: 8px; height: 1px; background: var(--signal);
 }
 
-/* Dashed divider between list rows (the reference's row separators) */
-.lg-divider { height: 0; border: 0; border-top: 1px dashed var(--line-bright); margin: 0; }
+/* Cards that sit edge to edge, parted by a 1px line of canvas. */
+.lg-strip { display: grid; gap: 1px; }
 
-/* Dashed-underline link ("Learn more") */
+.bar {
+  position: relative; height: 4px;
+  background: var(--tint-3); overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.bar > span {
+  position: absolute; inset: 0; transform-origin: left center;
+  background: var(--accent);
+  animation: barFill 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lg-eyebrow { font-size: 14px; line-height: 16px; font-weight: 500; color: var(--text-3); }
+
 .lg-dashed-link {
-  font-weight: 600; color: var(--text);
-  text-decoration: underline; text-decoration-style: dashed;
-  text-underline-offset: 5px; text-decoration-color: var(--line-bright);
+  font-weight: 500; color: var(--text);
+  text-decoration: underline; text-underline-offset: 4px;
+  text-decoration-color: var(--line-bright);
   transition: text-decoration-color var(--t), color var(--t);
 }
-.lg-dashed-link:hover { text-decoration-color: var(--text-3); }
+.lg-dashed-link:hover { color: var(--text); text-decoration-color: currentColor; }
 
-/* Rounded-square icon button (the reference's gear) */
+/* BUTTONS. One shape: 32px tall, 14px medium.
+     primary  ink fill      secondary  soft fill
+     outline  hairline      ghost      text only      danger  red text */
+.lg-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 10px;
+  font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px;
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+  color: var(--text); background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  transition: color var(--t), background-color var(--t), border-color var(--t), scale var(--t);
+}
+.lg-btn:active { scale: 0.98; }
+.lg-btn:disabled,
+.lg-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; scale: none; }
+.lg-btn-primary { background: var(--accent); color: var(--accent-text); }
+.lg-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.lg-btn-secondary { background: var(--soft); }
+.lg-btn-secondary:hover:not(:disabled) { background: var(--soft-hover); }
+.lg-btn-outline { border-color: var(--line); color: var(--text-3); }
+.lg-btn-outline:hover:not(:disabled) { border-color: var(--line-bright); color: var(--text); }
+.lg-btn-ghost { color: var(--text-3); }
+.lg-btn-ghost:hover:not(:disabled) { color: var(--text); }
+/* a choice inside a card, and a tab or toggle that is currently on */
+.lg-btn-chip { background: var(--surface-2); color: var(--text-2); }
+.lg-btn-chip:hover:not(:disabled) { background: var(--surface-hi); color: var(--text); }
+.lg-btn-on { background: var(--surface-2); }
+.lg-btn-success { background: var(--money-soft); color: var(--money); }
+.lg-btn-sm { height: 28px; padding: 0 8px; font-size: 13px; }
+.lg-btn-danger { border-color: var(--line); color: var(--danger); }
+.lg-btn-danger:hover:not(:disabled) { background: var(--danger-soft); border-color: transparent; }
+
+/* FIELD: 32px, hairline, no fill. Focus is handled in the fence. */
+.lg-field {
+  height: 32px; padding: 0 8px;
+  font-family: inherit; font-size: 14px; font-weight: 500;
+  color: var(--text); background: transparent;
+  border: 1px solid var(--line); border-radius: var(--radius);
+}
+/* on a card the canvas hairline disappears, so step it up once */
+:is(.surface, .panel, .glass-card, .lg-raised) :is(.lg-field, .lg-btn-outline:not(:hover)) { border-color: var(--line-strong); }
+
+select.lg-field {
+  appearance: none; cursor: pointer; padding-right: 28px;
+  background: transparent url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2'><path d='M6 9l6 6 6-6'/></svg>") no-repeat right 8px center;
+}
+select.lg-field option { color: var(--text); background: var(--surface); }
+
+/* Square icon button: top bar, sidebar, dialog close. */
 .lg-icon-btn {
+  position: relative;
+  display: inline-grid; place-items: center; flex: none;
+  width: 32px; height: 32px; padding: 0;
+  color: var(--text-3); background: transparent;
+  border: 1px solid transparent; border-radius: var(--radius);
+  cursor: pointer;
+  transition: color var(--t), background-color var(--t);
+}
+.lg-icon-btn:hover,
+.lg-icon-btn[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
+
+/* Side navigation: 60% ink at rest, full ink on hover and when current. */
+.lg-nav-link {
+  display: flex; align-items: center; gap: 10px;
+  height: 32px; padding: 0 8px;
+  font-size: 14px; white-space: nowrap; text-decoration: none;
+  color: var(--text-3); border-radius: var(--radius);
+  transition: color var(--t), background-color var(--t);
+}
+.lg-nav-link:hover { color: var(--text); }
+.lg-nav-link[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+
+/* Popover menu */
+.lg-menu {
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 4px;
+}
+.lg-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 32px; padding: 6px 8px;
+  font-family: inherit; font-size: 14px; font-weight: 500; text-align: left;
+  color: var(--text-2); background: transparent;
+  border: 0; border-radius: var(--radius-sm); cursor: pointer;
+  transition: color var(--t), background-color var(--t);
+}
+.lg-menu-item:hover { background: var(--surface-2); color: var(--text); }
+.lg-menu-item-danger,
+.lg-menu-item-danger:hover { color: var(--danger); }
+
+/* The one loud mark: a small cobalt block, white caps. */
+.lg-tag {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; border-radius: 10px;
-  background: var(--surface-2); border: 1px solid var(--line-strong);
-  color: var(--text-2); cursor: pointer;
-  transition: background var(--t), border-color var(--t), color var(--t);
+  min-width: 18px; height: 18px; padding: 0 5px;
+  font-size: 11px; font-weight: 600; line-height: 1;
+  color: var(--cobalt-text); background: var(--cobalt);
+  border-radius: var(--radius-sm);
 }
-.lg-icon-btn:hover { background: var(--surface-hi); border-color: var(--line-bright); color: var(--text); }
-
-/* Status pills — rounded-full, two reference tones (filled-accent / subtle) */
-.lg-pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 12px; border-radius: 999px;
-  font-size: 12.5px; font-weight: 600; line-height: 1;
-  letter-spacing: -0.005em; white-space: nowrap;
+.lg-kbd {
+  display: inline-grid; place-items: center;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  font-size: 11px; line-height: 1; color: var(--text-3);
+  background: var(--surface-2); border-radius: var(--radius-sm);
 }
-/* white on the gradient's deep end (#b05730) is 4.94:1 — passes AA */
-.lg-pill-active { background: var(--accent-grad); color: #fff; }
-.lg-pill-muted { background: var(--surface-hi); color: var(--text-2); }
-.lg-pill-success { background: var(--success-soft); color: var(--success); }
-.lg-pill-warn { background: var(--warn-soft); color: var(--warn); }
-.lg-pill-danger { background: var(--danger-soft); color: var(--danger); }
 
-/* premium gradient fill for accent buttons/CTAs (also legacy shadcn Button) */
-.lg-grad { background: var(--accent-grad); color: #fff; border: 1px solid transparent; }
-.lg-grad:hover { background: var(--accent-grad-hover); }
-
-/* Sonner overrides — inherit theme tokens.
-   Attribute-scoped, and <Toaster /> only ever renders a toast in response to a
-   toast() call from operator UI. The public routes are Server Components and
-   never call it, so this cannot paint on a client-facing page. */
+/* Sonner. <Toaster /> sits on <body> and only ever renders from operator UI. */
 [data-sonner-toaster] [data-sonner-toast] {
   background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
   color: var(--text) !important;
+  font-family: var(--font-ui) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

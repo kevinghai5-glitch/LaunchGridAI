@@ -243,16 +243,16 @@ export default function CalendarPage() {
   return (
     <>
       <TopBar title="Calendar" subtitle="Your booked Zooms & callbacks" />
-      <div style={{ width: "100%", padding: "40px 56px 80px", maxWidth: 1280, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         {/* header */}
         <div className="rise" style={{ marginBottom: 18 }}>
           <h1
             className="lg-display"
-            style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-0.032em", color: "var(--text)" }}
+            style={{ fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
           >
             Calendar
           </h1>
-          <p style={{ marginTop: 6, fontSize: 13.5, color: "var(--text-3)" }}>
+          <p style={{ marginTop: 6, fontSize: 14, color: "var(--text-3)" }}>
             {mode === "zoom"
               ? "Run your booked Zooms"
               : loading
@@ -283,18 +283,18 @@ export default function CalendarPage() {
         {/* legend */}
         <div
           className="flex flex-wrap items-center"
-          style={{ gap: 14, marginBottom: 14, fontSize: 11.5, color: "var(--text-subtle)" }}
+          style={{ gap: 14, marginBottom: 14, fontSize: 12, color: "var(--text-subtle)" }}
         >
           <span className="flex items-center" style={{ gap: 5 }}>
-            <span style={{ width: 9, height: 9, borderRadius: 2, background: "var(--money)" }} /> Zoom
+            <span style={{ width: 9, height: 9, borderRadius: "var(--radius-sm)", background: "var(--money)" }} /> Zoom
           </span>
           <span className="flex items-center" style={{ gap: 5 }}>
-            <span style={{ width: 9, height: 9, borderRadius: 2, background: "var(--accent)" }} /> Callback
+            <span style={{ width: 9, height: 9, borderRadius: "var(--radius-sm)", background: "var(--accent)" }} /> Callback
           </span>
         </div>
 
         {error && (
-          <div className="panel p-5 text-sm" style={{ color: "var(--danger, #f87171)" }}>
+          <div className="panel p-5 text-sm" style={{ color: "var(--danger)" }}>
             {error}
           </div>
         )}
@@ -305,7 +305,7 @@ export default function CalendarPage() {
             className="panel"
             style={{
               border: "1px solid var(--line)",
-              borderRadius: "var(--radius-lg)",
+              borderRadius: "var(--radius)",
               overflow: "hidden",
             }}
           >
@@ -329,14 +329,14 @@ export default function CalendarPage() {
                       borderRight: "1px solid var(--line)",
                     }}
                   >
-                    <div style={{ fontSize: 10.5, color: "var(--text-4)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    <div style={{ fontSize: 12, color: "var(--text-4)" }}>
                       {d.toLocaleDateString(undefined, { weekday: "short" })}
                     </div>
                     <div
                       className="lg-display"
                       style={{
-                        fontSize: 18,
-                        fontWeight: 700,
+                        fontSize: 20,
+                        fontWeight: 400,
                         marginTop: 2,
                         color: isCurrent ? "var(--accent)" : "var(--text)",
                       }}
@@ -354,18 +354,16 @@ export default function CalendarPage() {
                 display: "grid",
                 gridTemplateColumns: `56px repeat(${days.length}, 1fr)`,
                 borderBottom: "1px solid var(--line)",
-                background: "rgba(255,255,255,0.015)",
+                background: "var(--tint-1)",
               }}
             >
               <div
                 style={{
                   borderRight: "1px solid var(--line)",
-                  fontSize: 9.5,
+                  fontSize: 12,
                   color: "var(--text-4)",
                   padding: "8px 6px",
                   textAlign: "right",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.04em",
                 }}
               >
                 all-day
@@ -379,19 +377,8 @@ export default function CalendarPage() {
                   >
                     {n > 0 && (
                       <Link
+                        className="lg-btn lg-btn-sm lg-btn-chip"
                         href="/call-queue"
-                        className="flex items-center"
-                        style={{
-                          gap: 6,
-                          padding: "5px 9px",
-                          borderRadius: 7,
-                          background: "rgba(255,255,255,0.05)",
-                          border: "1px solid var(--line-strong)",
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          color: "var(--text-2)",
-                          textDecoration: "none",
-                        }}
                       >
                         <Phone size={11} strokeWidth={2} />
                         {n} cold call{n === 1 ? "" : "s"}
@@ -418,7 +405,7 @@ export default function CalendarPage() {
                     key={h}
                     style={{
                       height: HOUR_PX,
-                      fontSize: 10,
+                      fontSize: 12,
                       color: "var(--text-4)",
                       textAlign: "right",
                       paddingRight: 8,
@@ -490,7 +477,7 @@ export default function CalendarPage() {
                       const height = Math.max(22, (durMin / 60) * HOUR_PX - 2);
                       const isZoom = ev.type === "ZOOM";
                       const fg = isZoom ? "var(--money)" : "var(--accent)";
-                      const bg = isZoom ? "rgba(74,222,128,0.12)" : "var(--accent-soft)";
+                      const bg = isZoom ? "var(--money-soft)" : "var(--accent-soft)";
                       return (
                         <button
                           key={ev.id}
@@ -511,7 +498,7 @@ export default function CalendarPage() {
                             right: 3,
                             height,
                             padding: "4px 7px",
-                            borderRadius: 6,
+                            borderRadius: "var(--radius)",
                             background: bg,
                             borderLeft: `2px solid ${fg}`,
                             border: "none",
@@ -523,7 +510,7 @@ export default function CalendarPage() {
                         >
                           <div
                             className="flex items-center"
-                            style={{ gap: 4, fontSize: 11, fontWeight: 600, color: fg }}
+                            style={{ gap: 4, fontSize: 12, fontWeight: 500, color: fg }}
                           >
                             {isZoom ? (
                               <Video size={11} strokeWidth={2} />
@@ -542,7 +529,7 @@ export default function CalendarPage() {
                             </span>
                           </div>
                           {height > 34 && (
-                            <div className="lg-mono" style={{ fontSize: 9.5, color: "var(--text-3)", marginTop: 2 }}>
+                            <div className="lg-mono" style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>
                               {start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
                             </div>
                           )}
@@ -557,7 +544,7 @@ export default function CalendarPage() {
         )}
 
         {!loading && !error && events.length === 0 && (
-          <p style={{ marginTop: 16, fontSize: 13, color: "var(--text-3)", textAlign: "center" }}>
+          <p style={{ marginTop: 16, fontSize: 14, color: "var(--text-3)", textAlign: "center" }}>
             No Zooms or callbacks scheduled in this range. Book one from{" "}
             <Link href="/call-queue" style={{ color: "var(--accent)" }}>
               the call queue
@@ -593,19 +580,8 @@ function ModeTab({
 }) {
   return (
     <button
+      className={`lg-btn ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
       onClick={onClick}
-      style={{
-        padding: "6px 13px",
-        fontSize: 12.5,
-        fontWeight: 600,
-        color: active ? "var(--text)" : "var(--text-3)",
-        background: active ? "rgba(255,255,255,0.06)" : "transparent",
-        border: `1px solid ${active ? "var(--line-strong)" : "transparent"}`,
-        borderRadius: 8,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        transition: "color var(--t), background var(--t), border-color var(--t)",
-      }}
     >
       {children}
     </button>
@@ -633,7 +609,7 @@ function EventDetail({
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(0,0,0,0.5)",
+        background: "var(--scrim)",
         display: "grid",
         placeItems: "center",
         zIndex: 50,
@@ -647,45 +623,33 @@ function EventDetail({
           width: "100%",
           maxWidth: 420,
           background: "var(--surface)",
-          border: "1px solid var(--line-strong)",
-          borderRadius: "var(--radius-lg)",
+          borderRadius: "var(--radius)",
           padding: 22,
-          boxShadow: "var(--shadow-lg, 0 20px 60px rgba(0,0,0,0.5))",
         }}
       >
         <div className="flex items-start" style={{ gap: 12, justifyContent: "space-between" }}>
           <div>
             <div
               className="flex items-center"
-              style={{ gap: 6, fontSize: 11, fontWeight: 600, color: fg, textTransform: "uppercase", letterSpacing: "0.04em" }}
+              style={{ gap: 6, fontSize: 12, fontWeight: 500, color: fg }}
             >
               {isZoom ? <Video size={12} strokeWidth={2} /> : <PhoneForwarded size={12} strokeWidth={2} />}
               {isZoom ? "Booked Zoom" : "Callback"}
             </div>
-            <h2 className="lg-display" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: "var(--text)" }}>
+            <h2 className="lg-display" style={{ fontSize: 20, fontWeight: 400, marginTop: 4, color: "var(--text)" }}>
               {ev.name}
             </h2>
           </div>
           <button
             onClick={onClose}
             aria-label="Close"
-            className="grid place-items-center"
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 7,
-              background: "transparent",
-              border: "1px solid var(--line)",
-              color: "var(--text-3)",
-              cursor: "pointer",
-              flex: "none",
-            }}
+            className="lg-icon-btn"
           >
             <X size={15} strokeWidth={2} />
           </button>
         </div>
 
-        <div className="lg-mono" style={{ fontSize: 13, color: "var(--text-2)", marginTop: 10 }}>
+        <div className="lg-mono" style={{ fontSize: 14, color: "var(--text-2)", marginTop: 10 }}>
           {start.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })} ·{" "}
           {start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} –{" "}
           {end.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
@@ -694,7 +658,7 @@ function EventDetail({
         {/* contact + signals */}
         <div
           className="flex flex-wrap items-center"
-          style={{ gap: 12, marginTop: 12, fontSize: 12.5, color: "var(--text-3)" }}
+          style={{ gap: 12, marginTop: 12, fontSize: 13, color: "var(--text-3)" }}
         >
           {ev.phone && (
             <span className="flex items-center" style={{ gap: 5 }}>
@@ -704,7 +668,7 @@ function EventDetail({
           {ev.city && <span>{ev.city}</span>}
           {ev.enrichment.rating != null && (
             <span className="flex items-center" style={{ gap: 4 }}>
-              <Star size={12} strokeWidth={1.9} style={{ color: "oklch(0.82 0.14 85)" }} />
+              <Star size={12} strokeWidth={1.9} style={{ color: "var(--warn)" }} />
               {ev.enrichment.rating}
               {ev.enrichment.reviewCount != null && (
                 <span style={{ color: "var(--text-4)" }}> ({ev.enrichment.reviewCount})</span>
@@ -724,25 +688,25 @@ function EventDetail({
             style={{
               marginTop: 14,
               padding: "11px 13px",
-              borderRadius: 9,
-              background: "rgba(255,255,255,0.02)",
+              borderRadius: "var(--radius)",
+              background: "var(--tint-1)",
               border: "1px solid var(--line)",
             }}
           >
-            <div className="flex items-center" style={{ gap: 6, fontSize: 12, fontWeight: 600, color: "var(--text-2)" }}>
-              <AlertTriangle size={12} strokeWidth={2} style={{ color: "oklch(0.82 0.14 85)" }} />
+            <div className="flex items-center" style={{ gap: 6, fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>
+              <AlertTriangle size={12} strokeWidth={2} style={{ color: "var(--warn)" }} />
               {ev.enrichment.topLeak || ev.enrichment.painPoint || "Talking points"}
               {ev.enrichment.headlineCost && (
                 <span style={{ color: "var(--money)", marginLeft: "auto" }}>{ev.enrichment.headlineCost}</span>
               )}
             </div>
             {ev.enrichment.painPoint && ev.enrichment.topLeak && (
-              <p style={{ marginTop: 8, fontSize: 12, color: "var(--text-3)", lineHeight: 1.55 }}>
+              <p style={{ marginTop: 8, fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>
                 {ev.enrichment.painPoint}
               </p>
             )}
             {ev.enrichment.outreachAngle && (
-              <p style={{ marginTop: 6, fontSize: 12, color: "var(--text-3)", lineHeight: 1.55 }}>
+              <p style={{ marginTop: 6, fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>
                 <span style={{ color: "var(--text-4)" }}>Angle: </span>
                 {ev.enrichment.outreachAngle}
               </p>
@@ -754,57 +718,24 @@ function EventDetail({
         <div className="flex flex-wrap items-center" style={{ gap: 8, marginTop: 16 }}>
           {isZoom && (
             <Link
+              className="lg-btn lg-btn-primary"
               href={`/call/${ev.businessId}`}
-              className="flex items-center"
-              style={{
-                gap: 6,
-                padding: "8px 14px",
-                borderRadius: 8,
-                background: "var(--money)",
-                border: "1px solid var(--money)",
-                color: "#06210f",
-                fontSize: 12.5,
-                fontWeight: 700,
-                textDecoration: "none",
-              }}
             >
               <Video size={13} strokeWidth={2.2} /> Start Zoom
             </Link>
           )}
           <Link
+            className="lg-btn lg-btn-secondary"
             href={`/businesses/${ev.businessId}`}
-            className="flex items-center"
-            style={{
-              gap: 6,
-              padding: "8px 14px",
-              borderRadius: 8,
-              background: "var(--accent-soft)",
-              border: "1px solid oklch(0.55 0.18 248 / 0.4)",
-              color: "var(--accent)",
-              fontSize: 12.5,
-              fontWeight: 600,
-              textDecoration: "none",
-            }}
           >
             Open lead <ArrowRight size={13} strokeWidth={2} />
           </Link>
           {ev.website && (
             <a
+              className="lg-btn lg-btn-outline"
               href={ev.website}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center"
-              style={{
-                gap: 6,
-                padding: "8px 14px",
-                borderRadius: 8,
-                background: "transparent",
-                border: "1px solid var(--line)",
-                color: "var(--text-2)",
-                fontSize: 12.5,
-                fontWeight: 600,
-                textDecoration: "none",
-              }}
             >
               Website <ExternalLink size={12} strokeWidth={2} />
             </a>
@@ -823,40 +754,16 @@ function EventDetail({
           }}
         >
           <button
+            className="lg-btn lg-btn-outline"
             onClick={() => onChangeType(isZoom ? "CALLBACK" : "ZOOM")}
-            className="flex items-center"
-            style={{
-              gap: 6,
-              padding: "7px 12px",
-              borderRadius: 8,
-              background: "transparent",
-              border: "1px solid var(--line)",
-              color: "var(--text-2)",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-              fontFamily: "inherit",
-            }}
           >
             <RefreshCw size={12} strokeWidth={2} />
             Switch to {isZoom ? "Callback" : "Zoom"}
           </button>
           <button
+            className="lg-btn lg-btn-ghost"
             onClick={onCancel}
-            className="flex items-center"
-            style={{
-              gap: 6,
-              padding: "7px 12px",
-              borderRadius: 8,
-              background: "transparent",
-              border: "1px solid var(--line)",
-              color: "var(--text-3)",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-              fontFamily: "inherit",
-              marginLeft: "auto",
-            }}
+            style={{ marginLeft: "auto" }}
           >
             <Undo2 size={12} strokeWidth={2} />
             Back to queue

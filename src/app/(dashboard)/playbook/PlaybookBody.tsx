@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Quote,
   type LucideIcon,
+  BookOpen,
 } from "lucide-react";
 import { Surface, Pill } from "@/components/dashboard/os";
 import { LgButton } from "@/components/ui/lg-button";
@@ -53,20 +54,22 @@ export function PlaybookBody() {
   const [active, setActive] = useState<SectionId>("overview");
 
   return (
-    <div style={{ padding: "40px 56px 80px", maxWidth: 1320, margin: "0 auto" }}>
+    <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
       {/* Editorial hero */}
       <div className="rise" style={{ marginBottom: 36 }}>
-        <Pill tone="accent" dot>
+        <div className="lg-eyebrow flex items-center" style={{ gap: 8 }}>
+          <span aria-hidden className="grid place-items-center" style={{ width: 16, height: 16, background: "var(--cobalt)", color: "var(--cobalt-text)", borderRadius: "var(--radius-sm)" }}>
+            <BookOpen size={10} strokeWidth={2} />
+          </span>
           Sales enablement
-        </Pill>
+        </div>
         <h1
           className="lg-display"
           style={{
             margin: "16px 0 0",
-            fontSize: 34,
-            fontWeight: 700,
-            letterSpacing: "-0.032em",
-            lineHeight: 1.12,
+            fontSize: 32,
+            fontWeight: 500,
+            lineHeight: "40px",
             maxWidth: 720,
             color: "var(--text)",
           }}
@@ -74,7 +77,7 @@ export function PlaybookBody() {
           Everything you need to sell the Growth Asset Pack
           <span style={{ color: "var(--text-3)" }}> — without winging it.</span>
         </h1>
-        <p style={{ margin: "14px 0 0", maxWidth: 660, fontSize: 14.5, lineHeight: 1.6, color: "var(--text-3)" }}>
+        <p style={{ margin: "14px 0 0", maxWidth: 660, fontSize: 14, lineHeight: 1.6, color: "var(--text-3)" }}>
           A complete, repeatable playbook: know exactly what each deliverable is worth, what to
           charge, what to say on every call, and how to answer any objection. Built around the same
           assets Studio generates from real business data.
@@ -99,9 +102,9 @@ export function PlaybookBody() {
                 style={{
                   gap: 12,
                   padding: "11px 12px",
-                  borderRadius: 10,
-                  background: on ? "var(--surface-hi)" : "transparent",
-                  border: on ? "1px solid var(--line-strong)" : "1px solid transparent",
+                  borderRadius: "var(--radius)",
+                  background: on ? "var(--surface-2)" : "transparent",
+                  border: 0,
                   cursor: "pointer",
                   fontFamily: "inherit",
                   color: "inherit",
@@ -120,10 +123,9 @@ export function PlaybookBody() {
                   style={{
                     width: 30,
                     height: 30,
-                    borderRadius: 8,
-                    background: on ? "var(--accent-soft)" : "var(--surface-2)",
-                    color: on ? "var(--accent)" : "var(--text-3)",
-                    border: "1px solid var(--line)",
+                    borderRadius: "var(--radius)",
+                    background: on ? "var(--accent)" : "var(--surface-2)",
+                    color: on ? "var(--accent-text)" : "var(--text-3)",
                   }}
                 >
                   <Icon size={14} strokeWidth={1.75} />
@@ -131,17 +133,17 @@ export function PlaybookBody() {
                 <div style={{ minWidth: 0 }}>
                   <div
                     style={{
-                      fontSize: 13,
-                      fontWeight: 600,
+                      fontSize: 14,
+                      fontWeight: 500,
                       color: on ? "var(--text)" : "var(--text-2)",
                       lineHeight: 1.3,
                     }}
                   >
                     {s.label}
                   </div>
-                  <div style={{ fontSize: 11, color: "var(--text-4)", marginTop: 1 }}>{s.blurb}</div>
+                  <div style={{ fontSize: 12, color: "var(--text-4)", marginTop: 1 }}>{s.blurb}</div>
                 </div>
-                <span className="lg-mono flex-none" style={{ fontSize: 10, color: "var(--text-4)" }}>
+                <span className="lg-mono flex-none" style={{ fontSize: 12, color: "var(--text-4)" }}>
                   {String(i + 1).padStart(2, "0")}
                 </span>
               </button>
@@ -173,11 +175,9 @@ function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: string; 
       <div
         className="lg-mono"
         style={{
-          fontSize: 11,
-          fontWeight: 700,
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
-          color: "var(--accent)",
+          fontSize: 14,
+          fontWeight: 500,
+          color: "var(--text-3)",
           marginBottom: 8,
         }}
       >
@@ -185,7 +185,7 @@ function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: string; 
       </div>
       <h2
         className="lg-display"
-        style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.025em", color: "var(--text)" }}
+        style={{ margin: 0, fontSize: 24, fontWeight: 400, color: "var(--text)" }}
       >
         {title}
       </h2>
@@ -211,14 +211,14 @@ function Block({
     <Surface
       padded={0}
       style={{
-        padding: "22px 24px",
+        padding: 24,
         ...(accent ? { borderLeft: `2px solid ${accent}` } : {}),
       }}
     >
       {title && (
         <div
           className="lg-display"
-          style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.01em", color: "var(--text)", marginBottom: 14 }}
+          style={{ fontSize: 16, fontWeight: 500, color: "var(--text)", marginBottom: 14 }}
         >
           {title}
         </div>
@@ -242,21 +242,8 @@ function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) 
   };
   return (
     <button
+      className={`lg-btn lg-btn-sm ${done ? "lg-btn-success" : "lg-btn-chip"}`}
       onClick={copy}
-      className="inline-flex items-center"
-      style={{
-        gap: 6,
-        padding: "5px 10px",
-        fontSize: 11.5,
-        fontWeight: 600,
-        background: "var(--surface-2)",
-        border: "1px solid var(--line-strong)",
-        borderRadius: 7,
-        color: done ? "var(--money)" : "var(--text-2)",
-        cursor: "pointer",
-        fontFamily: "inherit",
-        transition: "color var(--t)",
-      }}
     >
       {done ? <Check size={12} strokeWidth={2.5} /> : <Copy size={12} strokeWidth={1.75} />}
       {done ? "Copied" : label}
@@ -270,9 +257,9 @@ function Point({ children, color = "var(--accent)" }: { children: React.ReactNod
     <div className="flex items-start" style={{ gap: 10 }}>
       <span
         className="flex-none"
-        style={{ width: 6, height: 6, borderRadius: 99, background: color, marginTop: 7 }}
+        style={{ width: 6, height: 6, borderRadius: "var(--radius-sm)", background: color, marginTop: 7 }}
       />
-      <span style={{ fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>{children}</span>
+      <span style={{ fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>{children}</span>
     </div>
   );
 }
@@ -331,14 +318,14 @@ function Overview({ onJump }: { onJump: (s: SectionId) => void }) {
 
       <Surface
         padded={0}
-        style={{ padding: "20px 24px", background: "var(--accent-soft)", border: "1px solid color-mix(in oklab, var(--accent) 25%, transparent)" }}
+        style={{ padding: 24, background: "var(--surface-2)" }}
       >
         <div className="flex items-center justify-between" style={{ gap: 16, flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
               Ready to run a real play?
             </div>
-            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>
+            <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 3 }}>
               Generate a pack you can demo, then work the process end-to-end.
             </div>
           </div>
@@ -373,12 +360,12 @@ function StatTile({
     <Surface padded={0} style={{ padding: "20px 22px" }}>
       <div
         className="lg-display tnum"
-        style={{ fontSize: 30, fontWeight: 680, letterSpacing: "-0.03em", color: accent, lineHeight: 1 }}
+        style={{ fontSize: 32, lineHeight: "40px", fontWeight: 500, color: accent }}
       >
         {value}
       </div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginTop: 12 }}>{label}</div>
-      <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 3 }}>{sub}</div>
+      <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)", marginTop: 12 }}>{label}</div>
+      <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>{sub}</div>
     </Surface>
   );
 }
@@ -455,28 +442,27 @@ function Deliverables() {
                 style={{
                   width: 44,
                   height: 44,
-                  borderRadius: 11,
+                  borderRadius: "var(--radius)",
                   background: "var(--accent-soft)",
                   color: "var(--accent)",
-                  border: "1px solid color-mix(in oklab, var(--accent) 25%, transparent)",
                 }}
               >
                 <Icon size={19} strokeWidth={1.75} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="flex items-center" style={{ gap: 10, flexWrap: "wrap" }}>
-                  <span className="lg-mono" style={{ fontSize: 11, color: "var(--text-4)" }}>
+                  <span className="lg-mono" style={{ fontSize: 12, color: "var(--text-4)" }}>
                     FILE {d.n}
                   </span>
                   <Pill tone="neutral">{d.file}</Pill>
                 </div>
                 <h3
                   className="lg-display"
-                  style={{ margin: "8px 0 0", fontSize: 18, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--text)" }}
+                  style={{ margin: "8px 0 0", fontSize: 20, fontWeight: 400, color: "var(--text)" }}
                 >
                   {d.title}
                 </h3>
-                <p style={{ margin: "8px 0 0", fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>
+                <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
                   {d.what}
                 </p>
               </div>
@@ -490,7 +476,7 @@ function Deliverables() {
             <div
               style={{
                 padding: "14px 16px",
-                borderRadius: 10,
+                borderRadius: "var(--radius)",
                 background: "var(--surface-2)",
                 border: "1px solid var(--line)",
               }}
@@ -498,7 +484,7 @@ function Deliverables() {
               <div className="flex items-center justify-between" style={{ gap: 12, marginBottom: 8 }}>
                 <span
                   className="lg-mono"
-                  style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--accent)" }}
+                  style={{ fontSize: 12, fontWeight: 500, color: "var(--accent)" }}
                 >
                   Say this
                 </span>
@@ -519,8 +505,8 @@ function MiniCol({ label, text, tone }: { label: string; text: string; tone: "wa
   const c = tone === "warn" ? "var(--warn)" : "var(--money)";
   return (
     <div>
-      <div style={{ fontSize: 11.5, fontWeight: 600, color: c, marginBottom: 6 }}>{label}</div>
-      <div style={{ fontSize: 13, lineHeight: 1.55, color: "var(--text-2)" }}>{text}</div>
+      <div style={{ fontSize: 12, fontWeight: 500, color: c, marginBottom: 6 }}>{label}</div>
+      <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--text-2)" }}>{text}</div>
     </div>
   );
 }
@@ -550,7 +536,7 @@ function Economics() {
 
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 14 }}>
         <Block title="Setup fee — $6,500 one-time" accent="var(--text)">
-          <p style={{ margin: "0 0 12px", fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>
+          <p style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
             This is the <strong style={{ color: "var(--text)" }}>build of the infrastructure</strong> — four
             deliverables engineered from their real data. Frame it as an asset they own, not a fee.
           </p>
@@ -560,7 +546,7 @@ function Economics() {
           </div>
         </Block>
         <Block title="Retainer — $1,000/mo" accent="var(--money)">
-          <p style={{ margin: "0 0 12px", fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>
+          <p style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
             The <strong style={{ color: "var(--text)" }}>engine that keeps it running</strong>: ongoing
             optimization, A/B tests, reporting, and managing the sequences. This is recurring revenue.
           </p>
@@ -575,15 +561,15 @@ function Economics() {
         <div className="flex items-end" style={{ gap: 8, flexWrap: "wrap" }}>
           <span
             className="lg-display tnum"
-            style={{ fontSize: 38, fontWeight: 680, letterSpacing: "-0.035em", color: "var(--money)", lineHeight: 1 }}
+            style={{ fontSize: 32, lineHeight: "40px", fontWeight: 400, color: "var(--money)" }}
           >
             $18,500
           </span>
-          <span style={{ fontSize: 13, color: "var(--text-3)", paddingBottom: 4 }}>
+          <span style={{ fontSize: 14, color: "var(--text-3)", paddingBottom: 4 }}>
             per client, year one ($6,500 setup + 12 × $1,000)
           </span>
         </div>
-        <p style={{ margin: "12px 0 0", fontSize: 13, color: "var(--text-3)", lineHeight: 1.6 }}>
+        <p style={{ margin: "12px 0 0", fontSize: 14, color: "var(--text-3)", lineHeight: 1.6 }}>
           Just <strong style={{ color: "var(--text)" }}>five clients</strong> is roughly $92k in year-one
           contract value — and the retainers compound every month they renew.
         </p>
@@ -600,11 +586,11 @@ function Economics() {
       >
         <div className="flex items-center" style={{ gap: 10, marginBottom: 6 }}>
           <TrendingUp size={16} strokeWidth={1.75} style={{ color: "var(--money)" }} />
-          <h3 className="lg-display" style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--text)" }}>
+          <h3 className="lg-display" style={{ margin: 0, fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
             Live ROI calculator
           </h3>
         </div>
-        <p style={{ margin: "0 0 18px", fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>
+        <p style={{ margin: "0 0 18px", fontSize: 14, color: "var(--text-3)", lineHeight: 1.55 }}>
           Walk the prospect through this on the call. Plug in their numbers — the price sells itself.
         </p>
 
@@ -628,12 +614,12 @@ function Economics() {
           />
           <div>
             <div className="flex items-baseline justify-between" style={{ marginBottom: 8 }}>
-              <span style={{ fontSize: 12, color: "var(--text-3)" }}>Monthly retainer</span>
-              <span className="lg-mono tnum" style={{ fontSize: 13, fontWeight: 600, color: "var(--money)" }}>
+              <span style={{ fontSize: 13, color: "var(--text-3)" }}>Monthly retainer</span>
+              <span className="lg-mono tnum" style={{ fontSize: 14, fontWeight: 500, color: "var(--money)" }}>
                 ${retainer.toLocaleString()}
               </span>
             </div>
-            <p style={{ margin: 0, fontSize: 11.5, color: "var(--text-4)", lineHeight: 1.5 }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--text-4)", lineHeight: 1.5 }}>
               Fixed. The retainer is not negotiable — the only flex is the 50% deposit split on the setup.
             </p>
           </div>
@@ -650,7 +636,7 @@ function Economics() {
           <ResultTile label="Year-one ROI" value={`${Math.round(roi).toLocaleString()}%`} tone={roi >= 0 ? "money" : "warn"} />
         </div>
 
-        <p style={{ margin: "16px 0 0", fontSize: 12, color: "var(--text-4)", lineHeight: 1.5 }}>
+        <p style={{ margin: "16px 0 0", fontSize: 13, color: "var(--text-4)", lineHeight: 1.5 }}>
           Planning estimates for the sales conversation — not a guarantee. Always frame projections as
           illustrative.
         </p>
@@ -679,8 +665,8 @@ function Slider({
   return (
     <div>
       <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
-        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{label}</span>
-        <span className="lg-mono tnum" style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
+        <span style={{ fontSize: 13, color: "var(--text-3)" }}>{label}</span>
+        <span className="lg-mono tnum" style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
           {prefix}
           {value.toLocaleString()}
         </span>
@@ -704,13 +690,13 @@ function ResultTile({ label, value, tone }: { label: string; value: string; tone
     <div
       style={{
         padding: "14px 14px",
-        borderRadius: 10,
+        borderRadius: "var(--radius)",
         background: "var(--surface-2)",
         border: "1px solid var(--line)",
       }}
     >
-      <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 8 }}>{label}</div>
-      <div className="lg-display tnum" style={{ fontSize: 19, fontWeight: 600, letterSpacing: "-0.02em", color: c }}>
+      <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 8 }}>{label}</div>
+      <div className="lg-display tnum" style={{ fontSize: 20, fontWeight: 400, color: c }}>
         {value}
       </div>
     </div>
@@ -795,10 +781,8 @@ function FieldLabel({ children, accent }: { children: React.ReactNode; accent?: 
     <span
       className="lg-mono"
       style={{
-        fontSize: 10.5,
-        fontWeight: 700,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
+        fontSize: 12,
+        fontWeight: 500,
         color: accent ? "var(--accent)" : "var(--text-4)",
       }}
     >
@@ -827,7 +811,7 @@ function Process() {
                 style={{
                   width: 42,
                   height: 42,
-                  borderRadius: 12,
+                  borderRadius: "var(--radius)",
                   background: "var(--surface-2)",
                   border: "1px solid var(--line-strong)",
                   fontSize: 20,
@@ -843,11 +827,11 @@ function Process() {
             <div style={{ flex: 1, minWidth: 0, paddingBottom: i < FLOW.length - 1 ? 22 : 18 }}>
               <div
                 className="lg-display"
-                style={{ fontSize: 16, fontWeight: 600, letterSpacing: "-0.012em", color: "var(--text)", marginTop: 9 }}
+                style={{ fontSize: 16, fontWeight: 500, color: "var(--text)", marginTop: 9 }}
               >
                 {s.label}
               </div>
-              <div style={{ fontSize: 13.5, lineHeight: 1.55, color: "var(--text-3)", marginTop: 5 }}>{s.sub}</div>
+              <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--text-3)", marginTop: 5 }}>{s.sub}</div>
               {s.tool && (
                 <div style={{ marginTop: 12 }}>
                   <Link href={s.tool.href}>
@@ -867,13 +851,13 @@ function Process() {
         <div className="flex items-center" style={{ gap: 10, marginBottom: 5 }}>
           <h3
             className="lg-display"
-            style={{ margin: 0, fontSize: 18, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--text)" }}
+            style={{ margin: 0, fontSize: 20, fontWeight: 400, color: "var(--text)" }}
           >
             Inside the Zoom call
           </h3>
           <Pill tone="accent">45-min structure</Pill>
         </div>
-        <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-3)" }}>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--text-3)" }}>
           Three moves: make the gaps hurt, pivot to the fix, then prescribe the proposal as the cure.
         </p>
       </div>
@@ -888,11 +872,11 @@ function Process() {
                   style={{
                     width: 38,
                     height: 38,
-                    borderRadius: 10,
+                    borderRadius: "var(--radius)",
                     background: "var(--surface-2)",
                     border: "1px solid var(--line-strong)",
                     fontSize: 16,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     color: "var(--accent)",
                   }}
                 >
@@ -901,9 +885,8 @@ function Process() {
                 <span
                   className="lg-mono"
                   style={{
-                    fontSize: 10,
-                    fontWeight: 600,
-                    letterSpacing: "0.02em",
+                    fontSize: 12,
+                    fontWeight: 500,
                     color: "var(--text-4)",
                     textAlign: "center",
                     whiteSpace: "nowrap",
@@ -916,22 +899,22 @@ function Process() {
                 <div className="flex items-baseline" style={{ gap: 9, flexWrap: "wrap" }}>
                   <h3
                     className="lg-display"
-                    style={{ margin: 0, fontSize: 17, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--text)" }}
+                    style={{ margin: 0, fontSize: 20, fontWeight: 400, color: "var(--text)" }}
                   >
                     {m.title}
                   </h3>
-                  <span style={{ fontSize: 13, color: "var(--accent)", fontWeight: 500 }}>{m.tag}</span>
+                  <span style={{ fontSize: 14, color: "var(--accent)", fontWeight: 500 }}>{m.tag}</span>
                 </div>
 
                 <div style={{ marginTop: 14 }}>
                   <FieldLabel>Objective</FieldLabel>
-                  <p style={{ margin: "3px 0 0", fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>
+                  <p style={{ margin: "3px 0 0", fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
                     {m.objective}
                   </p>
                 </div>
                 <div style={{ marginTop: 12 }}>
                   <FieldLabel>Execution</FieldLabel>
-                  <p style={{ margin: "3px 0 0", fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>
+                  <p style={{ margin: "3px 0 0", fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
                     {m.execution}
                   </p>
                 </div>
@@ -941,7 +924,7 @@ function Process() {
                   style={{
                     marginTop: 14,
                     padding: "13px 15px",
-                    borderRadius: 10,
+                    borderRadius: "var(--radius)",
                     background: "var(--accent-soft)",
                     borderLeft: "2px solid var(--accent)",
                   }}
@@ -1057,11 +1040,11 @@ function Scripts() {
             <div style={{ minWidth: 0 }}>
               <h3
                 className="lg-display"
-                style={{ margin: 0, fontSize: 16, fontWeight: 600, letterSpacing: "-0.012em", color: "var(--text)" }}
+                style={{ margin: 0, fontSize: 16, fontWeight: 500, color: "var(--text)" }}
               >
                 {s.title}
               </h3>
-              <div className="flex items-center" style={{ gap: 7, marginTop: 5, fontSize: 12, color: "var(--text-3)" }}>
+              <div className="flex items-center" style={{ gap: 7, marginTop: 5, fontSize: 13, color: "var(--text-3)" }}>
                 <Clock size={12} strokeWidth={1.75} />
                 {s.when}
               </div>
@@ -1072,15 +1055,14 @@ function Scripts() {
             style={{
               margin: "12px 0 0",
               padding: "16px 18px",
-              borderRadius: 10,
+              borderRadius: "var(--radius)",
               // recessed well for the script text — the canvas step below the card
               background: "var(--bg-deep)",
               border: "1px solid var(--line)",
-              fontSize: 13,
+              fontSize: 14,
               lineHeight: 1.65,
               color: "var(--text-2)",
               whiteSpace: "pre-wrap",
-              fontFamily: "var(--font-sans), system-ui, sans-serif",
             }}
           >
             {s.body}
@@ -1158,12 +1140,11 @@ function Discovery() {
         style={{
           padding: "18px 22px",
           background: "var(--accent-soft)",
-          border: "1px solid color-mix(in oklab, var(--accent) 22%, transparent)",
         }}
       >
         <div className="flex items-start" style={{ gap: 12 }}>
           <Quote size={18} strokeWidth={1.75} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
-          <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: "var(--text-2)" }}>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
             <strong style={{ color: "var(--text)" }}>Rule of thumb:</strong> talk 30%, listen 70%. The
             moment they say &ldquo;yeah, we don&apos;t really follow up&rdquo; or quote you a customer&apos;s
             value — write it down and repeat it back when you present.
@@ -1237,7 +1218,7 @@ function Objections() {
               style={{
                 width: 30,
                 height: 30,
-                borderRadius: 8,
+                borderRadius: "var(--radius)",
                 background: "var(--warn-soft)",
                 color: "var(--warn)",
                 border: "1px solid color-mix(in oklab, var(--warn) 30%, transparent)",
@@ -1246,10 +1227,10 @@ function Objections() {
               <ShieldCheck size={15} strokeWidth={1.75} />
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="lg-display" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)" }}>
+              <div className="lg-display" style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
                 &ldquo;{o.objection}&rdquo;
               </div>
-              <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 4, fontWeight: 600 }}>
+              <div style={{ fontSize: 13, color: "var(--accent)", marginTop: 4, fontWeight: 500 }}>
                 {o.reframe}
               </div>
             </div>
@@ -1257,7 +1238,7 @@ function Objections() {
           <div
             style={{
               padding: "14px 16px",
-              borderRadius: 10,
+              borderRadius: "var(--radius)",
               background: "var(--surface-2)",
               border: "1px solid var(--line)",
             }}
@@ -1265,13 +1246,13 @@ function Objections() {
             <div className="flex items-center justify-between" style={{ gap: 12, marginBottom: 8 }}>
               <span
                 className="lg-mono"
-                style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--money)" }}
+                style={{ fontSize: 12, fontWeight: 500, color: "var(--money)" }}
               >
                 Your response
               </span>
               <CopyButton text={o.response} />
             </div>
-            <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, color: "var(--text-2)" }}>{o.response}</p>
+            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: "var(--text-2)" }}>{o.response}</p>
           </div>
         </Surface>
       ))}
@@ -1309,7 +1290,7 @@ function Positioning() {
       </div>
 
       <Block title="The core narrative" accent="var(--accent)">
-        <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.7, color: "var(--text-2)" }}>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: "var(--text-2)" }}>
           &ldquo;Most local businesses don&apos;t have a traffic problem — they have a system problem.
           People find them, get a little interested, and then nothing happens: no follow-up, no
           reminders, no reason to come back. I build the system that catches every one of those
@@ -1353,14 +1334,14 @@ function Positioning() {
 function VsCard({ them, theirWeakness, you }: { them: string; theirWeakness: string; you: string }) {
   return (
     <Surface padded={0} style={{ padding: "20px 22px" }}>
-      <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 4 }}>vs.</div>
-      <div className="lg-display" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", marginBottom: 12 }}>
+      <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 4 }}>vs.</div>
+      <div className="lg-display" style={{ fontSize: 16, fontWeight: 500, color: "var(--text)", marginBottom: 12 }}>
         {them}
       </div>
-      <div style={{ fontSize: 12, fontWeight: 600, color: "var(--warn)", marginBottom: 5 }}>Their weakness</div>
-      <p style={{ margin: "0 0 14px", fontSize: 13, lineHeight: 1.55, color: "var(--text-2)" }}>{theirWeakness}</p>
-      <div style={{ fontSize: 12, fontWeight: 600, color: "var(--money)", marginBottom: 5 }}>Your edge</div>
-      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: "var(--text-2)" }}>{you}</p>
+      <div style={{ fontSize: 13, fontWeight: 500, color: "var(--warn)", marginBottom: 5 }}>Their weakness</div>
+      <p style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.55, color: "var(--text-2)" }}>{theirWeakness}</p>
+      <div style={{ fontSize: 13, fontWeight: 500, color: "var(--money)", marginBottom: 5 }}>Your edge</div>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: "var(--text-2)" }}>{you}</p>
     </Surface>
   );
 }
@@ -1373,8 +1354,8 @@ const ghostChip: React.CSSProperties = {
   gap: 6,
   padding: "0 14px",
   height: 30,
-  fontSize: 13,
-  fontWeight: 600,
+  fontSize: 14,
+  fontWeight: 500,
   background: "transparent",
   border: "1px solid var(--line-strong)",
   borderRadius: "var(--radius)",

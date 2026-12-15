@@ -190,23 +190,23 @@ export default function CrmPage() {
   return (
     <>
       <TopBar title="CRM" subtitle="Every lead, cold to closed" />
-      <div style={{ padding: "40px 56px 80px", maxWidth: 1600, margin: "0 auto" }}>
+      <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         {/* Header */}
         <div className="rise" style={{ marginBottom: 28 }}>
           <h1
             className="lg-display"
-            style={{ margin: 0, fontSize: 32, fontWeight: 700, letterSpacing: "-0.03em", color: "var(--text)" }}
+            style={{ margin: 0, fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
           >
             CRM
           </h1>
-          <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 6 }}>
+          <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
             {stats.total} leads · {formatCurrency(stats.activeMRR)} active MRR ·{" "}
             {formatCurrency(stats.pipelineMRR)} in motion
           </div>
         </div>
 
         {/* KPIs */}
-        <div className="rise grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 20, marginBottom: 24 }}>
+        <div className="rise grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 24 }}>
           <KpiCard label="Active MRR" value={formatCurrency(stats.activeMRR)} sub={`${stats.won} retainers live`} color="money" />
           <KpiCard label="In pipeline" value={formatCurrency(stats.pipelineMRR)} sub={`${stats.inMotion} leads in motion`} />
           <KpiCard label="Total leads" value={stats.total.toLocaleString()} sub="Across all stages" />
@@ -223,13 +223,13 @@ export default function CrmPage() {
         </div>
 
         {loading && (
-          <div style={{ padding: 60, textAlign: "center", color: "var(--text-3)", fontSize: 13.5 }}>
+          <div style={{ padding: 60, textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
             Loading leads…
           </div>
         )}
 
         {!loading && leads.length === 0 && (
-          <div style={{ padding: 48, textAlign: "center", color: "var(--text-3)", fontSize: 13.5 }}>
+          <div style={{ padding: 48, textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
             No leads yet. Generate prospects from Opportunities to fill your CRM.
           </div>
         )}
@@ -262,15 +262,15 @@ export default function CrmPage() {
                   {/* column header */}
                   <div style={{ padding: "2px 2px 8px" }}>
                     <div className="flex items-center justify-between" style={{ marginBottom: 4 }}>
-                      <span className="flex items-center" style={{ gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>
-                        <span style={{ width: 7, height: 7, borderRadius: 2, background: accent }} />
+                      <span className="flex items-center" style={{ gap: 6, fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>
+                        <span style={{ width: 7, height: 7, borderRadius: "var(--radius-sm)", background: accent }} />
                         {s.label}
                       </span>
-                      <span className="lg-mono tnum" style={{ fontSize: 11, color: "var(--text-4)" }}>
+                      <span className="lg-mono tnum" style={{ fontSize: 12, color: "var(--text-4)" }}>
                         {stageLeads.length}
                       </span>
                     </div>
-                    <div style={{ fontSize: 10.5, color: "var(--text-4)" }}>
+                    <div style={{ fontSize: 12, color: "var(--text-4)" }}>
                       {s.money && mrr > 0 ? `${formatCurrency(mrr)}/mo` : s.hint}
                     </div>
                   </div>
@@ -287,8 +287,8 @@ export default function CrmPage() {
                       gap: 8,
                       minHeight: 56,
                       padding: isOver ? 6 : 0,
-                      borderRadius: 12,
-                      border: isOver ? "1px dashed var(--accent)" : "1px solid transparent",
+                      borderRadius: "var(--radius)",
+                      border: isOver ? "1px solid var(--accent)" : "1px solid transparent",
                       background: isOver ? "var(--accent-soft)" : "transparent",
                       transition: "background var(--t), border-color var(--t)",
                     }}
@@ -297,9 +297,9 @@ export default function CrmPage() {
                       <div
                         style={{
                           padding: "16px 12px",
-                          border: "1px dashed var(--line)",
-                          borderRadius: 10,
-                          fontSize: 11,
+                          border: "1px solid var(--line)",
+                          borderRadius: "var(--radius)",
+                          fontSize: 12,
                           color: "var(--text-4)",
                           textAlign: "center",
                         }}
@@ -331,9 +331,9 @@ export default function CrmPage() {
         {!loading && leads.length > 0 && view === "table" && (
           <div
             className="surface"
-            style={{ border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}
+            style={{ border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}
           >
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
                 <tr style={{ background: "var(--surface-2)", textAlign: "left" }}>
                   <Th>Lead</Th>
@@ -363,7 +363,7 @@ export default function CrmPage() {
                             onClick={() => setActiveLeadId(l.id)}
                             style={{
                               color: "var(--text)",
-                              fontWeight: 600,
+                              fontWeight: 500,
                               background: "none",
                               border: "none",
                               padding: 0,
@@ -374,7 +374,7 @@ export default function CrmPage() {
                           >
                             {l.name}
                           </button>
-                          <div style={{ fontSize: 11.5, color: "var(--text-4)", marginTop: 2 }}>
+                          <div style={{ fontSize: 12, color: "var(--text-4)", marginTop: 2 }}>
                             {[l.city, l.industry].filter(Boolean).join(" · ")}
                           </div>
                         </Td>
@@ -468,29 +468,29 @@ function LeadCard({
     >
       <div
         className="lg-display"
-        style={{ fontSize: 13.5, fontWeight: 600, letterSpacing: "-0.012em", color: "var(--text)" }}
+        style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
       >
         {lead.name}
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-4)", marginTop: 2 }}>
+      <div style={{ fontSize: 12, color: "var(--text-4)", marginTop: 2 }}>
         {[lead.city, lead.industry].filter(Boolean).join(" · ") || "—"}
       </div>
       {lead.nextAction && (
-        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 8 }}>
+        <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 8 }}>
           {lead.nextAction}
         </div>
       )}
       <div className="flex items-center justify-between" style={{ marginTop: 10 }}>
         {lead.phone ? (
-          <span className="flex items-center" style={{ gap: 4, fontSize: 11, color: "var(--text-4)" }}>
+          <span className="flex items-center" style={{ gap: 4, fontSize: 12, color: "var(--text-4)" }}>
             <Phone size={10} strokeWidth={1.9} />
             {lead.attemptCount > 0 ? `${lead.attemptCount} att.` : "Not called"}
           </span>
         ) : (
-          <span style={{ fontSize: 11, color: "var(--text-4)" }}>No phone</span>
+          <span style={{ fontSize: 12, color: "var(--text-4)" }}>No phone</span>
         )}
         {money && lead.monthlyValue > 0 && (
-          <span className="lg-mono tnum" style={{ fontSize: 12, fontWeight: 600, color: "var(--money)" }}>
+          <span className="lg-mono tnum" style={{ fontSize: 13, fontWeight: 500, color: "var(--money)" }}>
             ${lead.monthlyValue.toLocaleString()}
           </span>
         )}
@@ -543,7 +543,7 @@ function CrmLeadModal({
         // black in light and dark alike (shadcn's own DialogOverlay is bg-black/80).
         // Routing it through a theme token would make it lighten the page in the
         // light theme, which is the opposite of what a scrim is for.
-        background: "rgba(0,0,0,0.6)",
+        background: "var(--scrim)",
         backdropFilter: "blur(3px)",
         display: "grid",
         placeItems: "center",
@@ -560,29 +560,15 @@ function CrmLeadModal({
           maxHeight: "88vh",
           overflowY: "auto",
           padding: 0,
-          borderRadius: 16,
+          borderRadius: "var(--radius)",
           position: "relative",
         }}
       >
         <button
+          className="lg-icon-btn"
           onClick={onClose}
           aria-label="Close"
-          className="grid place-items-center"
-          style={{
-            position: "absolute",
-            top: 14,
-            right: 14,
-            zIndex: 2,
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            // DELIBERATE LITERAL: this close button floats over the modal's hero
-            // artwork, so it needs a dark scrim behind the glyph regardless of theme.
-            background: "rgba(0,0,0,0.4)",
-            border: "1px solid var(--line)",
-            color: "var(--text-2)",
-            cursor: "pointer",
-          }}
+          style={{ position: "absolute", top: 14, right: 14, zIndex: 2 }}
         >
           <X size={15} strokeWidth={1.8} />
         </button>
@@ -590,21 +576,21 @@ function CrmLeadModal({
         <div style={{ padding: "24px 24px 24px" }}>
           <div
             className="lg-display"
-            style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: "var(--text)", paddingRight: 40 }}
+            style={{ fontSize: 20, fontWeight: 400, color: "var(--text)", paddingRight: 40 }}
           >
             {lead.name}
           </div>
-          <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 3 }}>
+          <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>
             {[lead.city, lead.industry].filter(Boolean).join(" · ") || "—"}
           </div>
 
           <div
             className="flex items-center"
-            style={{ gap: 10, marginTop: 10, fontSize: 13, color: "var(--text-2)" }}
+            style={{ gap: 10, marginTop: 10, fontSize: 14, color: "var(--text-2)" }}
           >
             {(lead.rating ?? 0) > 0 && (
               <span className="flex items-center" style={{ gap: 5 }}>
-                <Star size={13} strokeWidth={1.7} style={{ fill: "var(--money)", color: "var(--money)" }} />
+                <Star size={13} strokeWidth={1.7} style={{ fill: "var(--warn)", color: "var(--warn)" }} />
                 {lead.rating?.toFixed(1)}
               </span>
             )}
@@ -617,24 +603,24 @@ function CrmLeadModal({
           </div>
 
           <div className="flex" style={{ gap: 12, marginTop: 18 }}>
-            <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: 10 }}>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 3 }}>
+            <div style={{ flex: 1, padding: "12px 14px", borderRadius: "var(--radius)", background: "var(--surface-2)" }}>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 3 }}>
                 Review band
               </div>
               <div
                 className="lg-display tnum"
-                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: band ? "var(--text)" : "var(--text-4)" }}
+                style={{ fontSize: 20, fontWeight: 400, color: band ? "var(--text)" : "var(--text-4)" }}
               >
                 {band ?? "under 5"}
               </div>
             </div>
-            <div className="surface" style={{ flex: 1, padding: "12px 14px", borderRadius: 10 }}>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 3 }}>
+            <div style={{ flex: 1, padding: "12px 14px", borderRadius: "var(--radius)", background: "var(--surface-2)" }}>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 3 }}>
                 Attempts
               </div>
               <div
                 className="lg-display tnum"
-                style={{ fontSize: 22, fontWeight: 680, letterSpacing: "-0.02em", color: "var(--text)" }}
+                style={{ fontSize: 20, fontWeight: 400, color: "var(--text)" }}
               >
                 {lead.attemptCount}
               </div>
@@ -657,13 +643,13 @@ function CrmLeadModal({
           </div>
 
           {lead.nextAction && (
-            <div style={{ marginTop: 16, fontSize: 13, color: "var(--text-2)", lineHeight: 1.6 }}>
+            <div style={{ marginTop: 16, fontSize: 14, color: "var(--text-2)", lineHeight: 1.6 }}>
               <span style={{ color: "var(--text-3)" }}>Next · </span>
               {lead.nextAction}
             </div>
           )}
           {lead.lastCall && (
-            <div style={{ marginTop: 6, fontSize: 12.5, color: "var(--text-3)" }}>
+            <div style={{ marginTop: 6, fontSize: 13, color: "var(--text-3)" }}>
               Last call: {lead.lastCall.disposition.replace(/_/g, " ").toLowerCase()} · {relDate(lead.lastCall.calledAt)}
               {lead.lastCall.note ? ` — ${lead.lastCall.note}` : ""}
             </div>
@@ -671,7 +657,7 @@ function CrmLeadModal({
 
           {gaps.length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 8 }}>
                 Likely funnel gaps
               </div>
               <div className="flex" style={{ flexWrap: "wrap", gap: 6 }}>
@@ -679,9 +665,9 @@ function CrmLeadModal({
                   <span
                     key={g}
                     style={{
-                      fontSize: 12,
+                      fontSize: 13,
                       padding: "4px 10px",
-                      borderRadius: 999,
+                      borderRadius: "var(--radius)",
                       background: "var(--surface-2)",
                       border: "1px solid var(--line)",
                       color: "var(--text-2)",
@@ -695,7 +681,7 @@ function CrmLeadModal({
           )}
 
           <div style={{ marginTop: 18 }}>
-            <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
+            <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 8 }}>
               Stage
             </div>
             <StageSelect value={lead.stage} onChange={onStageChange} />
@@ -735,7 +721,7 @@ function CrmLeadModal({
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center"
-              style={{ gap: 6, marginLeft: "auto", fontSize: 12.5, color: "var(--text-3)", textDecoration: "none" }}
+              style={{ gap: 6, marginLeft: "auto", fontSize: 13, color: "var(--text-3)", textDecoration: "none" }}
             >
               Google Maps <ExternalLink size={12} strokeWidth={1.7} />
             </a>
@@ -760,7 +746,7 @@ function DetailRow({
   external?: boolean;
 }) {
   const inner = (
-    <div className="flex items-center" style={{ gap: 10, padding: "7px 0", fontSize: 13, color: "var(--text-2)" }}>
+    <div className="flex items-center" style={{ gap: 10, padding: "7px 0", fontSize: 14, color: "var(--text-2)" }}>
       <span style={{ color: "var(--text-4)", flexShrink: 0 }}>{icon}</span>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{text}</span>
     </div>
@@ -799,14 +785,14 @@ function StageSelect({
       onChange={(e) => onChange(e.target.value as CrmStageId)}
       onClick={(e) => e.stopPropagation()}
       style={{
-        fontSize: 11,
-        fontWeight: 600,
+        fontSize: 12,
+        fontWeight: 500,
         fontFamily: "inherit",
         padding: "3px 24px 3px 10px",
-        borderRadius: 999,
+        borderRadius: "var(--radius-sm)",
         color: toneColor(stage?.tone ?? "neutral"),
         background: "var(--surface-hi)",
-        border: "1px solid var(--line)",
+        border: "1px solid transparent",
         cursor: "pointer",
         appearance: "none",
         outline: "none",
@@ -850,7 +836,7 @@ function InlineText({
         style={{
           background: "transparent",
           border: "1px solid transparent",
-          borderRadius: 6,
+          borderRadius: "var(--radius)",
           padding: "3px 7px",
           margin: "-3px -7px",
           textAlign: "left",
@@ -898,7 +884,7 @@ function InlineText({
         color: "var(--text)",
         background: "var(--bg-deep)",
         border: "1px solid var(--accent)",
-        borderRadius: 6,
+        borderRadius: "var(--radius)",
         padding: "3px 7px",
         margin: "-3px -7px",
         width: "100%",
@@ -921,21 +907,8 @@ function ViewTab({
 }) {
   return (
     <button
+      className={`lg-btn ${active ? "lg-btn-on" : "lg-btn-ghost"}`}
       onClick={onClick}
-      className="flex items-center"
-      style={{
-        gap: 7,
-        padding: "7px 13px",
-        fontSize: 12.5,
-        fontWeight: 600,
-        color: active ? "var(--text)" : "var(--text-3)",
-        background: active ? "var(--surface-hi)" : "transparent",
-        border: `1px solid ${active ? "var(--line-strong)" : "transparent"}`,
-        borderRadius: 8,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        transition: "color var(--t), background var(--t)",
-      }}
     >
       {icon}
       {children}
@@ -948,10 +921,8 @@ function Th({ children, align }: { children: React.ReactNode; align?: "right" })
     <th
       style={{
         padding: "11px 16px",
-        fontSize: 10.5,
-        fontWeight: 600,
-        letterSpacing: "0.06em",
-        textTransform: "uppercase",
+        fontSize: 13,
+        fontWeight: 500,
         color: "var(--text-4)",
         textAlign: align ?? "left",
       }}
@@ -1097,11 +1068,8 @@ function AddBookedBar({ onAdded }: { onAdded: () => void }) {
           }}
           placeholder="Business that booked"
           aria-label="Business that booked"
-          style={{
-            flex: 1, minWidth: 0, height: 30, padding: "0 9px", fontSize: 12,
-            background: "var(--bg-deep)", border: "1px solid var(--line)",
-            borderRadius: 7, color: "var(--text)", fontFamily: "inherit",
-          }}
+          className="lg-field"
+          style={{ flex: 1, minWidth: 0 }}
         />
         <input
           value={city}
@@ -1111,11 +1079,8 @@ function AddBookedBar({ onAdded }: { onAdded: () => void }) {
           }}
           placeholder="City"
           aria-label="City"
-          style={{
-            width: 74, height: 30, padding: "0 9px", fontSize: 12,
-            background: "var(--bg-deep)", border: "1px solid var(--line)",
-            borderRadius: 7, color: "var(--text)", fontFamily: "inherit",
-          }}
+          className="lg-field"
+          style={{ width: 88 }}
         />
         <LgButton variant="secondary" size="sm" onClick={search} disabled={busy || !name.trim()}>
           {busy ? "…" : "Find"}
@@ -1126,7 +1091,7 @@ function AddBookedBar({ onAdded }: { onAdded: () => void }) {
         <div
           style={{
             display: "flex", flexDirection: "column", gap: 4, padding: 6,
-            border: "1px solid var(--line)", borderRadius: 9, background: "var(--bg-deep)",
+            border: "1px solid var(--line)", borderRadius: "var(--radius)", background: "var(--bg-deep)",
           }}
         >
           {results.slice(0, 5).map((r) => (
@@ -1137,13 +1102,13 @@ function AddBookedBar({ onAdded }: { onAdded: () => void }) {
               disabled={busy}
               className="text-left"
               style={{
-                padding: "6px 8px", borderRadius: 6, border: "none",
+                padding: "6px 8px", borderRadius: "var(--radius)", border: "none",
                 background: "transparent", cursor: busy ? "default" : "pointer",
                 color: "var(--text)", fontFamily: "inherit",
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 600 }}>{r.name}</div>
-              <div style={{ fontSize: 10.5, color: "var(--text-4)" }}>
+              <div style={{ fontSize: 13, fontWeight: 500 }}>{r.name}</div>
+              <div style={{ fontSize: 12, color: "var(--text-4)" }}>
                 {r.address || "No address on file"}
               </div>
             </button>

@@ -172,10 +172,10 @@ function FactLine({
         minWidth: 0,
       }}
     >
-      <span style={{ fontSize: 11, color: "var(--text-subtle)", flex: "0 0 84px" }}>{label}</span>
+      <span style={{ fontSize: 12, color: "var(--text-subtle)", flex: "0 0 84px" }}>{label}</span>
       <span
         style={{
-          fontSize: 12,
+          fontSize: 13,
           fontVariantNumeric: "tabular-nums",
           color: seen ? "var(--text)" : "var(--text-subtle)",
           flex: 1,
@@ -196,22 +196,6 @@ function copyToClipboard(text: string, okMessage: string) {
     .then(() => toast.success(okMessage))
     .catch(() => toast.error("Couldn't copy"));
 }
-
-const actionStyle = (enabled: boolean): React.CSSProperties => ({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 5,
-  fontSize: 11,
-  fontWeight: 600,
-  fontFamily: "inherit",
-  color: "var(--text-3)",
-  background: "transparent",
-  border: "1px solid var(--line)",
-  borderRadius: 6,
-  padding: "3px 8px",
-  cursor: enabled ? "pointer" : "default",
-  opacity: enabled ? 1 : 0.5,
-});
 
 export interface ObservedFactsRowProps {
   facts: ObservedFacts | null | undefined;
@@ -329,12 +313,12 @@ export function ObservedFactsRow({
         verdict={f.clickToCall.verdict}
       />
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 2 }}>
         <button
           type="button"
           disabled={line === ""}
           title={line === "" ? "Nothing measured yet — run research first" : "Copy a one-line summary for call notes"}
-          style={actionStyle(line !== "")}
+          className="lg-btn lg-btn-sm lg-btn-outline"
           onClick={() => copyToClipboard(line, "Call line copied")}
         >
           <Copy size={12} strokeWidth={2} />
@@ -348,7 +332,7 @@ export function ObservedFactsRow({
               ? "Nothing measured yet — run research first"
               : "Copy the three-sentence “just email me” note"
           }
-          style={actionStyle(email !== "")}
+          className="lg-btn lg-btn-sm lg-btn-outline"
           onClick={() =>
             BOOKING_URL
               ? copyToClipboard(email, "Email copied")
@@ -366,7 +350,7 @@ export function ObservedFactsRow({
             type="button"
             disabled={measuring}
             title="Measures this business now: one mobile PageSpeed run + one page fetch. No full research scan."
-            style={actionStyle(!measuring)}
+            className="lg-btn lg-btn-sm lg-btn-outline"
             onClick={runMeasure}
           >
             <Gauge size={12} strokeWidth={2} />
@@ -375,7 +359,7 @@ export function ObservedFactsRow({
         )}
         {/* Provenance, said out loud: a stale row must be stale on its face. */}
         {scannedLabel && (
-          <span style={{ fontSize: 10.5, color: "var(--text-subtle)", marginLeft: "auto" }}>
+          <span style={{ fontSize: 12, color: "var(--text-subtle)", marginLeft: "auto" }}>
             seen {scannedLabel}
           </span>
         )}

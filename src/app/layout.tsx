@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
+import { Hanken_Grotesk, Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "sonner";
@@ -31,6 +31,16 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+// The operator dashboard's face. Declared here because dialogs and toasts portal
+// to <body>, but only rules fenced behind .lg-app ever read it, and preload is
+// off, so a prospect's page never downloads it.
+const hanken = Hanken_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-app",
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "ReclaimedHQ — Build AI Systems Local Businesses Will Pay Monthly For",
   description:
@@ -48,17 +58,11 @@ export const metadata: Metadata = {
 //   /a/[publicId]   the cold-audit teaser a prospect opens from the pre-call email
 //   /p/[publicId]   the client offer, assembled from the saved calculator
 //
-// Both are cream/serif brand documents. So the dark dashboard theme is NOT
-// applied here — <html> carries no theme marker at all. It is applied in
-// src/app/(dashboard)/layout.tsx via `lg-app`, which is the only fence that
-// cannot be inherited by a route outside the (dashboard) group.
-//
-// `data-theme="dark"` used to sit on <html>. It was removed for exactly that
-// reason: it is the selector tailwind.config.ts keys the `dark:` variant to, and
-// on <html> that variant would have been live on a prospect's page too. Nothing
-// reads it here now — globals.css applies the dark palette on :root, and the
-// PAINT that palette drives is fenced behind `.lg-app`. Do not add a theme
-// class, a background, or a font to <html> or <body>: put it on `.lg-app`.
+// Both are cream/serif brand documents. So the dashboard theme is NOT applied
+// here — <html> carries no theme marker at all. It is applied by
+// components/dashboard/ThemeShell.tsx via `lg-app`, which only the (dashboard)
+// and (auth) layouts render. Do not add a theme class, a background, or a font
+// to <html> or <body>: put it on `.lg-app`.
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -66,7 +70,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${hanken.variable} font-sans antialiased`}>
         <Providers>
           {children}
           <Toaster position="bottom-right" />

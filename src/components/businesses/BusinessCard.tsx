@@ -69,10 +69,10 @@ export function BusinessCard({ business, industry, city, isSaved, onSaved }: Bus
     <div className="glass-card p-5 group hover:border-[color:var(--accent-soft)] transition-all duration-200">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex-1 min-w-0">
-          <h3 className="text-sm font-semibold text-[color:var(--text)] truncate">{business.name}</h3>
+          <h3 className="text-sm font-medium text-[color:var(--text)] truncate">{business.name}</h3>
           {business.rating > 0 && (
             <div className="flex items-center gap-1 mt-1">
-              <Star className="h-3 w-3 text-yellow-400 fill-yellow-400" />
+              <Star className="h-3 w-3 text-lg-warning fill-lg-warning" />
               <span className="text-xs text-[color:var(--text-3)]">
                 {business.rating.toFixed(1)} ({business.userRatingsTotal} reviews)
               </span>
@@ -126,7 +126,7 @@ export function BusinessCard({ business, industry, city, isSaved, onSaved }: Bus
       </div>
 
       {business.mapsUrl && (
-        <div className="mt-3 pt-3 border-t border-white/[0.06]">
+        <div className="mt-3 pt-3 border-t border-lg-line">
           <a
             href={business.mapsUrl}
             target="_blank"

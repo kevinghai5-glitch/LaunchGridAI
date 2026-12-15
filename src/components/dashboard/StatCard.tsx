@@ -42,39 +42,17 @@ export function StatCard({
   const display = useCountUp(numeric ? (value as number) : 0, 900);
   return (
     <div
-      className="lg-hover-lift relative overflow-hidden"
-      style={{
-        background: "var(--surface)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius-lg)",
-        padding: 20,
-      }}
+      className="surface relative overflow-hidden"
+      style={{ padding: 24 }}
     >
-      {tone === "accent" && (
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            width: 120,
-            height: 120,
-            background:
-              "radial-gradient(circle at top right, var(--accent-soft), transparent 70%)",
-            pointerEvents: "none",
-          }}
-        />
-      )}
       <div className="relative">
-        <div style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 500 }}>
+        <div style={{ fontSize: 13, color: "var(--text-muted)", fontWeight: 500 }}>
           {label}
         </div>
         <div
           style={{
-            fontFamily: "var(--font-sans), sans-serif",
-            fontSize: 30,
-            fontWeight: 700,
-            letterSpacing: "-0.028em",
+            fontSize: 32,
+            fontWeight: 500,
             marginTop: 6,
             color: "var(--text)",
             fontVariantNumeric: "tabular-nums",
@@ -87,14 +65,14 @@ export function StatCard({
           style={{ marginTop: 10 }}
         >
           {sub && (
-            <span style={{ fontSize: 12.5, color: "var(--text-subtle)" }}>{sub}</span>
+            <span style={{ fontSize: 13, color: "var(--text-subtle)" }}>{sub}</span>
           )}
           {trend && (
             <span
               style={{
-                fontSize: 11.5,
+                fontSize: 12,
                 color: "var(--success)",
-                fontWeight: 600,
+                fontWeight: 500,
               }}
             >
               {trend}

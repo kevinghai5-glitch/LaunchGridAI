@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Eye, Sparkles, Check, FileText, Radar, ArrowUpRight, BookOpen, ArrowRight } from "lucide-react";
+import { Eye, Sparkles, Check, FileText, Radar, ArrowUpRight, BookOpen, ChevronRight } from "lucide-react";
 import { LgButton } from "@/components/ui/lg-button";
+import { DotField } from "@/components/dashboard/DotField";
 import { Surface, PanelHeader, Spark, useCountUp } from "@/components/dashboard/os";
 import { CRM_BOARD_STAGES } from "@/lib/crm";
 
@@ -84,20 +85,21 @@ export function DashboardBody({
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
-    <div style={{ padding: "40px 56px 80px", maxWidth: 1280, margin: "0 auto" }}>
+    <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
       {/* Editorial hero */}
-      <div className="rise" style={{ marginBottom: 48 }}>
-        <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 10 }}>
+      <div className="relative" style={{ padding: "24px 0 48px" }}>
+        <DotField style={{ position: "absolute", right: 0, top: -24, width: 600 }} />
+        <div className="relative rise">
+        <div className="lg-eyebrow" style={{ marginBottom: 16 }}>
           {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
         </div>
         <h1
           className="lg-display"
           style={{
             margin: 0,
-            fontSize: 38,
-            fontWeight: 700,
-            letterSpacing: "-0.03em",
-            lineHeight: 1.12,
+            fontSize: 32,
+            fontWeight: 500,
+            lineHeight: "40px",
             maxWidth: 640,
             color: "var(--text)",
           }}
@@ -108,30 +110,31 @@ export function DashboardBody({
             Your acquisition engine is running.
           </span>
         </h1>
-        <div className="flex" style={{ gap: 10, marginTop: 28 }}>
+        <div className="flex" style={{ gap: 8, marginTop: 24 }}>
           <Link href="/businesses">
             <LgButton variant="primary" icon="search">
               Scan for opportunities
             </LgButton>
           </Link>
           <Link href="/studio">
-            <LgButton variant="ghost" icon="sparkles">
+            <LgButton variant="secondary" icon="sparkles">
               Open Studio
             </LgButton>
           </Link>
           <Link href="/playbook">
-            <LgButton variant="ghost">
-              <BookOpen size={15} strokeWidth={1.75} />
+            <LgButton variant="outline">
+              <BookOpen size={14} strokeWidth={1.75} />
               Sales Playbook
             </LgButton>
           </Link>
+        </div>
         </div>
       </div>
 
       {/* Headline numbers */}
       <div
         className="rise grid"
-        style={{ gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 40 }}
+        style={{ gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}
       >
         <MetricCard
           label="Active MRR"
@@ -156,46 +159,38 @@ export function DashboardBody({
       {/* Sales Playbook entry */}
       <Link href="/playbook" style={{ textDecoration: "none", color: "inherit" }}>
         <div
-          className="row-hover flex items-center"
-          style={{
-            gap: 18,
-            padding: "20px 24px",
-            marginBottom: 40,
-            borderRadius: 14,
-            background: "var(--accent-soft)",
-            border: "1px solid color-mix(in oklab, var(--accent) 22%, transparent)",
-          }}
+          className="surface hover-lift flex items-center"
+          style={{ gap: 16, padding: "16px 24px", marginBottom: 8 }}
         >
           <div
             className="grid place-items-center flex-none"
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 11,
-              background: "var(--surface-2)",
-              border: "1px solid color-mix(in oklab, var(--accent) 30%, transparent)",
-              color: "var(--accent)",
+              width: 32,
+              height: 32,
+              borderRadius: "var(--radius)",
+              background: "var(--cobalt)",
+              color: "var(--cobalt-text)",
             }}
           >
-            <BookOpen size={20} strokeWidth={1.75} />
+            <BookOpen size={16} strokeWidth={1.75} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
+            <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
               Sales Playbook
             </div>
-            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 3 }}>
+            <div style={{ fontSize: 14, color: "var(--text-3)" }}>
               Deliverables explained, pricing & ROI math, copy-paste scripts, and objection handling — everything to close the deal.
             </div>
           </div>
-          <div className="flex items-center flex-none" style={{ gap: 7, fontSize: 13, fontWeight: 600, color: "var(--accent)" }}>
+          <div className="flex items-center flex-none" style={{ gap: 4, fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
             Open playbook
-            <ArrowRight size={15} strokeWidth={1.75} />
+            <ChevronRight size={14} strokeWidth={1.75} />
           </div>
         </div>
       </Link>
 
       {/* Activity + Opportunities */}
-      <div className="grid" style={{ gridTemplateColumns: "1.4fr 1fr", gap: 20, marginBottom: 40 }}>
+      <div className="grid" style={{ gridTemplateColumns: "1.4fr 1fr", gap: 8, marginBottom: 8 }}>
         <Surface padded={0}>
           <PanelHeader
             title="Activity"
@@ -223,7 +218,7 @@ export function DashboardBody({
                       style={{
                         width: 28,
                         height: 28,
-                        borderRadius: 99,
+                        borderRadius: "var(--radius)",
                         background: "var(--surface-2)",
                         color: TONE_C[a.tone],
                       }}
@@ -231,11 +226,11 @@ export function DashboardBody({
                       <Icon size={13} strokeWidth={1.75} />
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>
+                      <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>
                         <span style={{ color: "var(--text)", fontWeight: 500 }}>{a.actor}</span> {a.what}
                       </div>
                     </div>
-                    <span style={{ fontSize: 12, color: "var(--text-3)", whiteSpace: "nowrap" }}>
+                    <span style={{ fontSize: 13, color: "var(--text-3)", whiteSpace: "nowrap" }}>
                       {a.when}
                     </span>
                   </div>
@@ -256,25 +251,25 @@ export function DashboardBody({
                 key={o.name}
                 href="/businesses"
                 className="row-hover flex items-center"
-                style={{ gap: 14, padding: "12px 10px", borderRadius: 10, textDecoration: "none", color: "inherit" }}
+                style={{ gap: 14, padding: "12px 10px", borderRadius: "var(--radius)", textDecoration: "none", color: "inherit" }}
               >
                 <div
                   className="grid place-items-center"
                   style={{
                     width: 40,
                     height: 40,
-                    borderRadius: 10,
+                    borderRadius: "var(--radius)",
                     background: "var(--surface-2)",
                     border: "1px solid var(--line)",
                   }}
                 >
-                  <span className="lg-mono tnum" style={{ fontSize: 11, fontWeight: 600, color: "var(--text)" }}>
+                  <span className="lg-mono tnum" style={{ fontSize: 12, fontWeight: 500, color: "var(--text)" }}>
                     {o.band}
                   </span>
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>{o.name}</div>
-                  <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>{o.name}</div>
+                  <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>
                     {o.city}
                     {o.weakness ? ` · ${o.weakness}` : ""}
                   </div>
@@ -288,7 +283,7 @@ export function DashboardBody({
       </div>
 
       {/* Recent generations + Pipeline */}
-      <div className="grid" style={{ gridTemplateColumns: "1fr 1.2fr", gap: 20 }}>
+      <div className="grid" style={{ gridTemplateColumns: "1fr 1.2fr", gap: 8 }}>
         <Surface padded={0}>
           <PanelHeader
             title="Recent generations"
@@ -309,16 +304,16 @@ export function DashboardBody({
               <div
                 key={i}
                 className="row-hover flex items-center"
-                style={{ gap: 12, padding: "11px 10px", borderRadius: 8 }}
+                style={{ gap: 12, padding: "11px 10px", borderRadius: "var(--radius)" }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>{g.title}</div>
-                  <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>{g.sub}</div>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>{g.title}</div>
+                  <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>{g.sub}</div>
                 </div>
                 {g.closed && (
-                  <span style={{ fontSize: 11.5, color: "var(--money)", fontWeight: 500 }}>Signed</span>
+                  <span style={{ fontSize: 12, color: "var(--money)", fontWeight: 500 }}>Signed</span>
                 )}
-                <span style={{ fontSize: 11.5, color: "var(--text-3)", minWidth: 60, textAlign: "right" }}>
+                <span style={{ fontSize: 12, color: "var(--text-3)", minWidth: 60, textAlign: "right" }}>
                   {g.time}
                 </span>
               </div>
@@ -367,19 +362,19 @@ function MetricCard({
 }) {
   const c = accent === "money" ? "var(--money)" : "var(--accent)";
   return (
-    <Surface hover padded={0} style={{ padding: "26px 28px", display: "flex", flexDirection: "column", gap: 18 }}>
-      <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{label}</div>
+    <Surface padded={0} style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ fontSize: 14, color: "var(--text-3)" }}>{label}</div>
       <div
         className="lg-display tnum"
-        style={{ fontSize: 44, fontWeight: 680, letterSpacing: "-0.04em", lineHeight: 1, color: "var(--text)" }}
+        style={{ fontSize: 32, fontWeight: 400, lineHeight: "40px", color: "var(--text)" }}
       >
         {value}
         <span style={{ fontSize: 16, color: "var(--text-3)", fontWeight: 500, marginLeft: 4 }}>{unit}</span>
       </div>
       <div className="flex items-end justify-between" style={{ gap: 12 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: c, fontWeight: 500 }}>{delta}</div>
-          <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 3 }}>{sub}</div>
+          <div style={{ fontSize: 13, color: c, fontWeight: 500 }}>{delta}</div>
+          <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 3 }}>{sub}</div>
         </div>
         {spark.length >= 2 && <Spark data={spark} color={c} w={120} h={32} />}
       </div>
@@ -392,7 +387,7 @@ function EmptyRow({ text }: { text: string }) {
     <div
       style={{
         padding: "22px 24px",
-        fontSize: 13,
+        fontSize: 14,
         color: "var(--text-3)",
         lineHeight: 1.5,
       }}
@@ -416,25 +411,25 @@ function PipelineFlow({ stageCounts }: { stageCounts: Record<string, number> }) 
             gridTemplateColumns: "120px 1fr 60px",
             gap: 16,
             padding: "10px 10px",
-            borderRadius: 8,
+            borderRadius: "var(--radius)",
             textDecoration: "none",
             color: "inherit",
           }}
         >
-          <span style={{ fontSize: 13, color: "var(--text-2)" }}>{s.label}</span>
+          <span style={{ fontSize: 14, color: "var(--text-2)" }}>{s.label}</span>
           <div className="bar">
             <span
               style={{
                 transform: `scaleX(${counts[i] / max || 0.04})`,
                 animationDelay: `${i * 0.08}s`,
-                background: s.id === "WON" ? "var(--money)" : "var(--accent-grad)",
+                background: s.id === "WON" ? "var(--money)" : "var(--accent)",
               }}
             />
           </div>
           <span
             className="lg-mono tnum"
             style={{
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: 500,
               textAlign: "right",
               color: s.id === "WON" ? "var(--money)" : "var(--text)",

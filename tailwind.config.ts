@@ -11,11 +11,10 @@ import type { Config } from "tailwindcss";
 // Every entry points at the SAME CSS variable that carries that name in
 // globals.css, so `bg-card` and `var(--card)` can never drift apart.
 //
-// darkMode is keyed to [data-theme="dark"], which is set on the dashboard shell
-// in src/app/(dashboard)/layout.tsx — NOT on <html>. That is deliberate: it
-// keeps the `dark:` variant from being live on the two client-facing routes
-// (/a/[publicId], /p/[publicId]) that share the root layout. No file currently
-// uses a `dark:` variant, so this is a fence for future code, not a live path.
+// darkMode is keyed to [data-theme="dark"], set on the dashboard shell by
+// components/dashboard/ThemeShell.tsx and NOT on <html>, so the `dark:` variant is
+// never live on the client-facing routes that share the root layout. No file uses
+// `dark:`: both themes are token swaps.
 const config: Config = {
   darkMode: ["selector", '[data-theme="dark"]'],
   content: [
@@ -64,30 +63,6 @@ const config: Config = {
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",
-        // Sidebar scale — new, from the owner's palette.
-        // NOTE: --sidebar-border is #ebebeb (near-white) in the supplied dark
-        // block. Transcribed as given; pick a dark value before using
-        // `border-sidebar-border` on the actual sidebar.
-        sidebar: {
-          DEFAULT: "var(--sidebar)",
-          foreground: "var(--sidebar-foreground)",
-          primary: "var(--sidebar-primary)",
-          "primary-foreground": "var(--sidebar-primary-foreground)",
-          accent: "var(--sidebar-accent)",
-          "accent-foreground": "var(--sidebar-accent-foreground)",
-          border: "var(--sidebar-border)",
-          ring: "var(--sidebar-ring)",
-        },
-        // Chart scale — new, from the owner's palette. chart-3 (#1a1915) and
-        // chart-4 (#2f2b48) are near-black; they are surface/fill values, not
-        // series colours that will read against a dark canvas.
-        chart: {
-          "1": "var(--chart-1)",
-          "2": "var(--chart-2)",
-          "3": "var(--chart-3)",
-          "4": "var(--chart-4)",
-          "5": "var(--chart-5)",
-        },
         // LaunchGrid semantic tokens (use via lg-bg, lg-surface, lg-accent, etc.)
         lg: {
           bg: "var(--bg)",
@@ -114,6 +89,7 @@ const config: Config = {
           "accent-hover": "var(--accent-hover)",
           "accent-soft": "var(--accent-soft)",
           "accent-text": "var(--accent-text)",
+          cobalt: "var(--cobalt)",
           money: "var(--money)",
           "money-soft": "var(--money-soft)",
           success: "var(--success)",
@@ -141,7 +117,7 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-sans)", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SF Mono", "monospace"],
-        display: ["var(--font-sans)", "-apple-system", "sans-serif"],
+        display: ["var(--font-ui)"],
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
