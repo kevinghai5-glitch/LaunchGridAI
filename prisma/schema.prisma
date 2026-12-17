@@ -52,6 +52,9 @@ model User {
   leadSearches      LeadSearch[]
   leadRuns          LeadRun[]
   leadExports       LeadExport[]
+  linkedinRuns      LinkedinRun[]
+  linkedinLeads     LinkedinLead[]
+  linkedinSearches  LinkedinSearch[]
 }
 
 model Account {
@@ -731,4 +734,66 @@ model LeadExport {
   @@unique([userId, channel, googlePlaceId])
   @@unique([userId, channel, email])
   @@index([runId])
+}
+
+// LinkedIn leads (src/lib/linkedin-leads.ts): the Outbound page's generator.
+// One run is one press of Generate, and one tab on the board.
+model LinkedinRun {
+  id          String    @id @default(cuid())
+  userId      String
+  niche       String // a NICHES label, "Roofing"
+  target      Int
+  status      String    @default("running") // "running" | "done"
+  searches    Int       @default(0)
+  note        String? // why it stopped short, in plain words
+  // Held by one step while it works, so two open tabs can't both search.
+  lockedUntil DateTime?
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime? // cleared from the board; the row stays
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads LinkedinLead[]
+
+  @@index([userId, createdAt])
+}
+
+// Every decision maker ever found. The unique handle is what "no repeats"
+// rests on; runId stays null until a run hands the person over, and a person
+// is handed over once.
+model LinkedinLead {
+  id          String    @id @default(cuid())
+  userId      String
+  handle      String    // the part after linkedin.com/in/, lowercased
+  url         String
+  name        String
+  role        String    // as LinkedIn states it: "Owner at Tri-S Pest Control"
+  location    String?
+  niche       String
+  connections Int?      // as LinkedIn states it; it stops counting at 500
+  followers   Int?
+  runId       String?
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime? // cleared; the row stays, so the person never comes back
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  LinkedinRun? @relation(fields: [runId], references: [id], onDelete: NoAction)
+
+  @@unique([userId, handle])
+  @@index([userId, niche, runId])
+  @@index([runId])
+}
+
+// Searches already done, so the same one is never spent twice.
+model LinkedinSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  niche     String
+  locality  String // "Tampa, FL"
+  variant   Int // which wording, see ROLE_QUERIES
+  found     Int
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, niche, locality, variant])
 }

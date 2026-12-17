@@ -16,6 +16,7 @@ import { ObservedFactsRow } from "@/components/businesses/ObservedFactsRow";
 import type { ObservedFacts } from "@/lib/observed-facts";
 import type { AssetPack } from "@/types";
 import { STATUS_META, type LeadStatus } from "@/lib/call-queue";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
 import {
   MapPin,
@@ -273,6 +274,7 @@ export default function BusinessDetailPage() {
 
   const assetSystems = business.generatedSystems.filter((s) => s.type === "ASSETS");
   const latestAssetPack = assetSystems[0]?.content as AssetPack | undefined;
+  const shownSystems = business.generatedSystems.filter((g) => ASSET_PACKS_ENABLED || g.type !== "ASSETS");
 
   return (
     <div className="flex flex-col min-h-full">
@@ -377,12 +379,14 @@ export default function BusinessDetailPage() {
               <Button variant="blue" className="w-full" asChild>
                 <Link href={`/library?businessId=${id}`}>
                   <Rocket className="h-4 w-4 mr-2" />
-                  Open in workspace
+                  {ASSET_PACKS_ENABLED ? "Open in workspace" : "Open in Prospects"}
                 </Link>
               </Button>
-              <p className="text-xs text-[color:var(--text-4)] -mt-1 mb-1">
-                Generate the growth pack from the Library control centre.
-              </p>
+              {ASSET_PACKS_ENABLED && (
+                <p className="text-xs text-[color:var(--text-4)] -mt-1 mb-1">
+                  Generate the growth pack from Prospects.
+                </p>
+              )}
             </div>
 
             {/* CRM record: status + notes */}
@@ -509,7 +513,7 @@ export default function BusinessDetailPage() {
             </div>
 
             {/* Generated Asset Pack */}
-            {latestAssetPack && (
+            {ASSET_PACKS_ENABLED && latestAssetPack && (
               <div className="glass-card p-5">
                 <div className="flex items-center gap-2 mb-4">
                   <Rocket className="h-4 w-4 text-[color:var(--accent)]" />
@@ -581,11 +585,11 @@ export default function BusinessDetailPage() {
             )}
 
             {/* Generated Systems */}
-            {business.generatedSystems.length > 0 && (
+            {shownSystems.length > 0 && (
               <div className="glass-card p-5">
                 <h3 className="text-sm font-medium text-[color:var(--text)] mb-4">Generated Systems</h3>
                 <div className="space-y-3">
-                  {business.generatedSystems.map((system) => (
+                  {shownSystems.map((system) => (
                     <div key={system.id} className="panel p-4 flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         {system.type === "LEAD" ? (

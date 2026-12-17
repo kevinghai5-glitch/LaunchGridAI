@@ -8,8 +8,9 @@
 //
 // So an unconfigured host is not papered over with a fallback: offerShareUrl
 // returns null, and every caller has to say what is missing. Two callers today —
-// the Library row and the calculator's copy button — and they must never
-// disagree about whether a link can be handed out.
+// the Library card and the calculator's copy button — and they must never
+// disagree about whether a link can be handed out. (On localhost the base is now
+// the live site, which reads the same database, so the copied link works.)
 //
 // The agreement link is decided here too, for the same reason: the offer page
 // and the pre-send check both call resolveAgreementUrl, so the button a client
@@ -17,9 +18,8 @@
 
 import {
   AGREEMENT_URL,
-  AGREEMENT_URL_ENV_VAR,
+  DEMO_PATH,
   PAYMENT_URL,
-  PAYMENT_URL_ENV_VAR,
   PUBLIC_BASE_URL,
   PUBLIC_URL_ENV_VAR,
 } from "@/lib/constants";
@@ -34,13 +34,21 @@ export function offerShareUrl(publicId: string): string | null {
   return PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}${offerPath(publicId)}` : null;
 }
 
+/** The demo's address for a client — one demo, the same for everyone. */
+export function demoShareUrl(): string | null {
+  return PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}${DEMO_PATH}` : null;
+}
+
 /** What to tell the operator when there is no shareable URL. Names the variable
  *  rather than saying "not configured", because the next thing he needs is the
  *  string to type, not a diagnosis. */
 export const SHARE_URL_UNSET = `Set ${PUBLIC_URL_ENV_VAR} in .env to copy a client link`;
 
 /** The pre-send line for a client whose offer would have no agreement button. */
-export const AGREEMENT_UNSET = `No agreement link for this client and ${AGREEMENT_URL_ENV_VAR} is unset — the client page hides its “Sign the agreement” button until you set one.`;
+export const AGREEMENT_UNSET =
+  "No agreement link yet, so the offer page has no “Sign the agreement” button.";
+/** …and for one with no payment button. */
+export const PAYMENT_UNSET = "No payment link yet, so the offer page has no “Pay now” button.";
 export const AGREEMENT_URL_INVALID =
   "Agreement link must be a full https:// address — or leave it blank to use the default agreement.";
 
@@ -92,7 +100,6 @@ export function preSendProblems(agreementUrl: string | null | undefined): string
   const out: string[] = [];
   if (!PUBLIC_BASE_URL) out.push(SHARE_URL_UNSET);
   if (!resolveAgreementUrl(agreementUrl)) out.push(AGREEMENT_UNSET);
-  if (!PAYMENT_URL)
-    out.push(`Set ${PAYMENT_URL_ENV_VAR} — the client page hides its “Pay now” button until you do.`);
+  if (!PAYMENT_URL) out.push(PAYMENT_UNSET);
   return out;
 }

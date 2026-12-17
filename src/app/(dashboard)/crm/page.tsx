@@ -18,6 +18,7 @@ import {
 import { TopBar } from "@/components/dashboard/TopBar";
 import { KpiCard } from "@/components/dashboard/os";
 import { LgButton } from "@/components/ui/lg-button";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 import { cityFromAddress, formatCurrency } from "@/lib/utils";
 import type { BusinessResult } from "@/types";
 import {
@@ -230,7 +231,7 @@ export default function CrmPage() {
 
         {!loading && leads.length === 0 && (
           <div style={{ padding: 48, textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
-            No leads yet. Generate prospects from Opportunities to fill your CRM.
+            No leads yet. Find businesses in Cold Call to fill your CRM.
           </div>
         )}
 
@@ -424,9 +425,9 @@ export default function CrmPage() {
           onClose={() => setActiveLeadId(null)}
           onStageChange={(toStage) => moveLead(activeLead.id, toStage)}
           onGenerate={() => {
-            // Open the Library workspace for this lead and immediately generate
-            // its asset pack (generate=1) — no detour through the detail page.
-            router.push(`/library?businessId=${activeLead.id}&generate=1`);
+            // Open this lead's card in the Library — and, while asset packs are
+            // switched on, start generating its pack (generate=1).
+            router.push(`/library?businessId=${activeLead.id}${ASSET_PACKS_ENABLED ? "&generate=1" : ""}`);
           }}
         />
       )}
@@ -714,7 +715,13 @@ function CrmLeadModal({
               size="md"
               onClick={onGenerate}
             >
-              <Sparkles size={14} strokeWidth={1.7} /> Generate asset pack
+              {ASSET_PACKS_ENABLED ? (
+                <>
+                  <Sparkles size={14} strokeWidth={1.7} /> Generate asset pack
+                </>
+              ) : (
+                "Open in Prospects"
+              )}
             </LgButton>
             <a
               href={mapsUrl}

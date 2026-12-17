@@ -25,7 +25,9 @@ import {
 } from "lucide-react";
 import { Surface, Pill } from "@/components/dashboard/os";
 import { LgButton } from "@/components/ui/lg-button";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
+import { WORKFLOWS } from "@/lib/workflow-catalogue";
 
 /* ───────────────────────── section registry ───────────────────────── */
 
@@ -39,7 +41,7 @@ type SectionId =
   | "objections"
   | "positioning";
 
-const SECTIONS: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
+const ALL_SECTIONS: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
   { id: "overview", label: "The Offer", icon: Package, blurb: "What you sell, in one frame" },
   { id: "deliverables", label: "The 4 Deliverables", icon: Layers, blurb: "Each asset & how to sell it" },
   { id: "economics", label: "Pricing & ROI", icon: DollarSign, blurb: "What to charge + the math" },
@@ -49,6 +51,9 @@ const SECTIONS: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "objections", label: "Objection Handling", icon: ShieldCheck, blurb: "Answers to every pushback" },
   { id: "positioning", label: "Positioning", icon: Target, blurb: "Why you, not the agency" },
 ];
+
+// The deliverables chapter is hidden with the asset packs it explains.
+const SECTIONS = ALL_SECTIONS.filter((s) => ASSET_PACKS_ENABLED || s.id !== "deliverables");
 
 export function PlaybookBody() {
   const [active, setActive] = useState<SectionId>("overview");
@@ -74,13 +79,12 @@ export function PlaybookBody() {
             color: "var(--text)",
           }}
         >
-          Everything you need to sell the Growth Asset Pack
+          Everything you need to sell the build
           <span style={{ color: "var(--text-3)" }}> — without winging it.</span>
         </h1>
         <p style={{ margin: "14px 0 0", maxWidth: 660, fontSize: 14, lineHeight: 1.6, color: "var(--text-3)" }}>
-          A complete, repeatable playbook: know exactly what each deliverable is worth, what to
-          charge, what to say on every call, and how to answer any objection. Built around the same
-          assets Studio generates from real business data.
+          A complete, repeatable playbook: what you sell, what to charge, what to say on every
+          call, and how to answer any objection.
         </p>
       </div>
 
@@ -272,11 +276,11 @@ function Overview({ onJump }: { onJump: (s: SectionId) => void }) {
       <SectionHead
         eyebrow="The Offer"
         title="You sell customer-acquisition infrastructure — not 'a website'"
-        sub="Local service businesses don't have a traffic problem; they have a conversion-and-follow-up problem. The Growth Asset Pack is the system that turns the attention they already get into booked, paying customers — and then keeps it running."
+        sub="Local service businesses don't have a traffic problem; they have a conversion-and-follow-up problem. What you build is the system that turns the attention they already get into booked, paying customers — and then keeps it running."
       />
 
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
-        <StatTile value="4" label="Done-for-you deliverables" sub="Diagnosis, blueprint, asset pack, rollout" />
+        <StatTile value={String(WORKFLOWS.length)} label="Automations" sub="Answer, chase, book, review" />
         <StatTile value="$6.5k" label="Setup fee" sub="One-time build" accent="var(--text)" />
         <StatTile value="$1,000" label="Monthly retainer" sub="Run + optimize" accent="var(--money)" />
       </div>
@@ -302,7 +306,7 @@ function Overview({ onJump }: { onJump: (s: SectionId) => void }) {
           <div className="flex flex-col" style={{ gap: 11 }}>
             <Point>It&apos;s built from <strong style={{ color: "var(--text)" }}>their real data</strong> — live site speed, screenshots, reviews, competitors. Not a generic template.</Point>
             <Point>It attacks the <strong style={{ color: "var(--text)" }}>expensive problem</strong>: leads that never convert or follow up.</Point>
-            <Point>It&apos;s a <strong style={{ color: "var(--text)" }}>tangible deliverable</strong> they can see and keep — easy to say yes to.</Point>
+            <Point>They can <strong style={{ color: "var(--text)" }}>watch it run</strong> in the demo before they pay — easy to say yes to.</Point>
             <Point>The retainer is justified by <strong style={{ color: "var(--text)" }}>ongoing optimization</strong>, not vague &ldquo;marketing.&rdquo;</Point>
           </div>
         </Block>
@@ -326,16 +330,16 @@ function Overview({ onJump }: { onJump: (s: SectionId) => void }) {
               Ready to run a real play?
             </div>
             <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 3 }}>
-              Generate a pack you can demo, then work the process end-to-end.
+              Open the business in Prospects, then work the process end-to-end.
             </div>
           </div>
           <div className="flex" style={{ gap: 8 }}>
             <button onClick={() => onJump("process")} style={ghostChip}>
               See the process <ArrowRight size={13} strokeWidth={1.75} />
             </button>
-            <Link href="/studio">
-              <LgButton variant="primary" size="sm" icon="sparkles">
-                Open Studio
+            <Link href="/library">
+              <LgButton variant="primary" size="sm">
+                Open Prospects
               </LgButton>
             </Link>
           </div>
@@ -537,8 +541,8 @@ function Economics() {
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 14 }}>
         <Block title="Setup fee — $6,500 one-time" accent="var(--text)">
           <p style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.6, color: "var(--text-2)" }}>
-            This is the <strong style={{ color: "var(--text)" }}>build of the infrastructure</strong> — four
-            deliverables engineered from their real data. Frame it as an asset they own, not a fee.
+            This is the <strong style={{ color: "var(--text)" }}>build of the infrastructure</strong>, set up
+            in their own account. Frame it as an asset they own, not a fee.
           </p>
           <div className="flex flex-col" style={{ gap: 9 }}>
             <Point>Bill 50% upfront, 50% on delivery to de-risk it for both sides.</Point>
@@ -714,15 +718,15 @@ const FLOW: { emoji: string; label: string; sub: string; tool?: { label: string;
   },
   {
     emoji: "💻",
-    label: "Book a Zoom meeting to pitch the assets",
-    sub: "Get them on a screen-share. On the call you show the four measured numbers for their business, then the prospect's proposal — real measurements do the selling, and a number can't be argued with.",
-    tool: { label: "Open Studio", href: "/studio" },
+    label: "Book a Zoom meeting",
+    sub: "Get them on a screen-share. Run the calculator with their numbers, show the demo, then open their offer page.",
+    tool: { label: "Open Prospects", href: "/library" },
   },
   {
     emoji: "💰",
     label: "Close",
     sub: "Sell the OUTCOME — more booked, paying customers — never the system or the files.",
-    tool: { label: "Open Library", href: "/library" },
+    tool: { label: "Open Prospects", href: "/library" },
   },
 ];
 
@@ -797,7 +801,7 @@ function Process() {
       <SectionHead
         eyebrow="Sales Process"
         title="Outreach to close, on one Zoom call"
-        sub="The whole motion: reach out to book the meeting, then let the cold audit and proposal do the selling on a screen-share. Always sell the outcome — never the files."
+        sub="The whole motion: reach out to book the meeting, then let the calculator, the demo and the offer page do the selling on a screen-share. Always sell the outcome — never the files."
       />
 
       {/* Top-level flow */}

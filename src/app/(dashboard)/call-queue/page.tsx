@@ -23,7 +23,6 @@ import {
 import { TopBar } from "@/components/dashboard/TopBar";
 import { DateNav, isSameDay, startOfDay } from "@/components/dashboard/DateNav";
 import { SdrPanel } from "./sdr-panel";
-import { LeadGeneratorCard } from "./lead-generator-card";
 import { SDR_PANEL_ENABLED } from "@/lib/sdr-batches";
 import {
   QUICK_DISPOSITIONS,
@@ -472,16 +471,19 @@ export default function CallQueuePage() {
             {/* Available on every view, not just today: re-pulling a past day's
                 no-answers is a normal second pass through the dialer. */}
             <ExportCsvButton date={dateKey} count={leads.length} disabled={loading} />
-            <button
-              className={`lg-btn ${sdrOpen ? "lg-btn-on" : "lg-btn-secondary"}`}
-              type="button"
-              onClick={() => setSdrOpen((o) => !o)}
-              aria-expanded={sdrOpen}
-              title={SDR_PANEL_ENABLED ? "Weekly per-setter CSVs" : "Call, LinkedIn and email lead lists"}
-            >
-              {sdrOpen ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
-              {SDR_PANEL_ENABLED ? "SDR batches" : "Lead generator"}
-            </button>
+            {/* Hidden while the SDR program is paused (sdr-batches.ts). */}
+            {SDR_PANEL_ENABLED && (
+              <button
+                className={`lg-btn ${sdrOpen ? "lg-btn-on" : "lg-btn-secondary"}`}
+                type="button"
+                onClick={() => setSdrOpen((o) => !o)}
+                aria-expanded={sdrOpen}
+                title="Weekly per-setter CSVs"
+              >
+                {sdrOpen ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
+                SDR batches
+              </button>
+            )}
             {/* Denominator is the REAL day: calls already logged plus what's
                 still queued. It used to be QUEUE_LIMIT, which only matched
                 reality back when every batch was exactly that size — after the
@@ -491,9 +493,7 @@ export default function CallQueuePage() {
           </div>
         </div>
 
-        {/* The SDR program is paused (sdr-batches.ts SDR_PANEL_ENABLED): the
-            same toggle opens the Lead generator in the panel's slot. */}
-        {sdrOpen && (SDR_PANEL_ENABLED ? <SdrPanel /> : <LeadGeneratorCard />)}
+        {SDR_PANEL_ENABLED && sdrOpen && <SdrPanel />}
 
         {/* legend */}
         {!loading && leads.length > 0 && (

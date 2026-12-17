@@ -24,6 +24,7 @@ import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Check, Loader2, Sparkles } from "lucide-react";
 import { TopBar } from "@/components/dashboard/TopBar";
+import { ASSET_PACKS_ENABLED, PER_CLIENT_AGREEMENT } from "@/lib/constants";
 import { parseAgreementUrl, resolveAgreementUrl } from "@/lib/share-link";
 import { QUESTIONS, SIZING } from "@/lib/workflow-catalogue";
 import {
@@ -162,8 +163,16 @@ export default function IntakePage() {
   // The one button: save what's on screen, then generate against it. Generating
   // from anything other than what the operator is looking at is how a document
   // ends up disagreeing with the screen it came from.
+  //
+  // While asset packs are switched off there is nothing to generate: the offer
+  // page reads what was just saved, so it saves and goes back to the card.
   const saveAndGenerate = async () => {
     if (!(await save())) return;
+    if (!ASSET_PACKS_ENABLED) {
+      toast.success("Saved. The offer page is up to date.");
+      router.push(`/library?businessId=${businessId}`);
+      return;
+    }
     setGenerating(true);
     try {
       const res = await fetch("/api/generate/assets", {
@@ -217,7 +226,7 @@ export default function IntakePage() {
           onClick={() => router.push("/library")}
           style={{ marginBottom: 18 }}
         >
-          <ArrowLeft size={14} /> Library
+          <ArrowLeft size={14} /> Prospects
         </button>
 
         {/* ── 1 · their numbers — 2 inputs ─────────────────────────────────── */}
@@ -310,7 +319,8 @@ export default function IntakePage() {
           </div>
         </Group>
 
-        {/* ── 4 · the agreement — 1 input ──────────────────────────────────── */}
+        {/* ── 4 · the agreement — 1 input. Hidden: one agreement for everyone. ── */}
+        {PER_CLIENT_AGREEMENT && (
         <Group title="The agreement" hint="Paste the link and it saves by itself. Leave blank to use the default agreement.">
           <label>
             <span style={{ display: "block", fontSize: 12, color: "var(--text-4)", marginBottom: 5 }}>Agreement link for this client</span>
@@ -356,6 +366,7 @@ export default function IntakePage() {
             </p>
           )}
         </Group>
+        )}
 
         {/* ── the one button ───────────────────────────────────────────────── */}
         <div className="flex items-center" style={{ gap: 12, marginTop: 22 }}>
@@ -366,8 +377,14 @@ export default function IntakePage() {
             disabled={busy}
             style={{ flex: 1 }}
           >
-            {generating ? <Loader2 size={15} className="animate-spin" /> : saving ? <Check size={15} /> : <Sparkles size={15} />}
-            {generating ? "Generating…" : saving ? "Saving…" : "Save & generate"}
+            {generating ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : saving || !ASSET_PACKS_ENABLED ? (
+              <Check size={15} />
+            ) : (
+              <Sparkles size={15} />
+            )}
+            {generating ? "Generating…" : saving ? "Saving…" : ASSET_PACKS_ENABLED ? "Save & generate" : "Save"}
           </button>
         </div>
       </div>

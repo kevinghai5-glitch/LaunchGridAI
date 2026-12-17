@@ -22,16 +22,15 @@ export const PROPOSAL_STATUSES = [
 //
 //   APP_URL          where the app is running RIGHT NOW. Falls back to
 //                    localhost so a fresh clone boots without configuration.
-//   PUBLIC_BASE_URL  where a link we hand to a CLIENT should point. `undefined`
-//                    until NEXT_PUBLIC_APP_URL names a real host.
+//   PUBLIC_BASE_URL  where a link we hand to a CLIENT should point. The live
+//                    site whenever APP_URL is this machine.
 //
 // They were one constant, and that is the bug. A share link built on
 // http://localhost:3000 looks perfectly correct in the operator's browser and is
 // dead the moment it reaches the client's inbox — the failure lands on the
 // client, days later, with no error anywhere. So the dev fallback is no longer
 // allowed to masquerade as a shareable address: every surface that copies a URL
-// for someone else reads PUBLIC_BASE_URL, and when that is undefined it says so
-// loudly instead of handing over a link that cannot work.
+// for someone else reads PUBLIC_BASE_URL, which is never this machine.
 export const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") || "http://localhost:3000";
 
@@ -40,8 +39,12 @@ export const APP_URL_IS_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|
   APP_URL
 );
 
-/** The base for any URL that leaves this machine. Undefined until configured. */
-export const PUBLIC_BASE_URL: string | undefined = APP_URL_IS_LOCAL ? undefined : APP_URL;
+/** The deployed app. Localhost reads the same database, so a client link copied
+ *  while working locally points here and opens the same page. */
+export const LIVE_URL = "https://reclaimed-outbound.vercel.app";
+
+/** The base for any URL that leaves this machine. Never localhost. */
+export const PUBLIC_BASE_URL: string | undefined = APP_URL_IS_LOCAL ? LIVE_URL : APP_URL;
 
 /** What to set, quoted verbatim wherever we have to explain the absence. */
 export const PUBLIC_URL_ENV_VAR = "NEXT_PUBLIC_APP_URL";
@@ -101,10 +104,37 @@ export const FIRST_YEAR_VALUE_CAD = SETUP_FEE_CAD + MONTHLY_RETAINER_CAD * 12;
 // The operator sees what is missing in the pre-send check (preSendProblems in
 // src/lib/share-link.ts) on the Library row and the Zoom runner.
 //
-// AGREEMENT_URL is only the DEFAULT: a client's own link (Business.agreementUrl,
-// set on the intake screen) wins over it — see resolveAgreementUrl.
+// ONE AGREEMENT FOR EVERY CLIENT (owner ruling, 2026-12-17): AGREEMENT_URL is
+// it. The per-client override (Business.agreementUrl) still resolves first, but
+// its box on the intake screen is hidden by PER_CLIENT_AGREEMENT below.
 export const AGREEMENT_URL = process.env.NEXT_PUBLIC_AGREEMENT_URL?.trim() || undefined;
 export const PAYMENT_URL = process.env.NEXT_PUBLIC_PAYMENT_URL?.trim() || undefined;
 
 export const AGREEMENT_URL_ENV_VAR = "NEXT_PUBLIC_AGREEMENT_URL";
 export const PAYMENT_URL_ENV_VAR = "NEXT_PUBLIC_PAYMENT_URL";
+
+/** Show the "agreement link for this client" box on the intake screen. Off: the
+ *  agreement is the same for everyone. */
+export const PER_CLIENT_AGREEMENT: boolean = false;
+
+// ── WHAT A CLIENT GETS ──────────────────────────────────────────────────────
+// Four things (owner ruling, 2026-12-17): the calculator, the demo, the offer
+// page, and the full scope one-pager. The Library card lists exactly these —
+// see src/components/businesses/ClientKit.tsx.
+
+/** The demo, the same for every client. public/demo.html, rewritten in
+ *  next.config. */
+export const DEMO_PATH = "/demo";
+
+/** The full scope one-pager. Not written yet: the card shows an empty slot until
+ *  this has a path. */
+export const SCOPE_PATH: string | undefined = undefined;
+
+/** The generated documents (Diagnosis, Build Plan, Asset Pack), Studio, and every
+ *  button that makes or opens one. HIDDEN, not removed: the code, the routes and
+ *  every saved pack stay. Flip to true to bring all of it back. */
+export const ASSET_PACKS_ENABLED: boolean = false;
+
+/** The Outscraper lists (call leads, LinkedIn, email batches) on Outbound.
+ *  HIDDEN, not removed: LinkedIn leads replaced them on that page. */
+export const LEAD_LISTS_ENABLED: boolean = false;

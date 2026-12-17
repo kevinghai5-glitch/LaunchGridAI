@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { ExternalLink, Trash2 } from "lucide-react";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 
 // Shared card used by both /library and the Opportunities "Saved" tab so the two
-// surfaces stay visually identical. Clicking opens the business in the Studio —
-// restoring its saved asset pack when one exists — rather than the bare detail page.
+// surfaces stay visually identical. Clicking opens the business's own page (the
+// Studio, with its saved pack, while asset packs are switched on).
 export interface SavedCardData {
   businessId: string;
   name: string;
@@ -24,6 +25,7 @@ export function SavedBusinessCard({
   onDelete?: () => void;
 }) {
   const niche = item.niche ?? "—";
+  const showPack = ASSET_PACKS_ENABLED && item.hasPack;
   const when = new Date(item.date).toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
@@ -32,7 +34,11 @@ export function SavedBusinessCard({
 
   return (
     <Link
-      href={`/studio?businessId=${item.businessId}${item.hasPack ? "&restore=pack" : ""}`}
+      href={
+        ASSET_PACKS_ENABLED
+          ? `/studio?businessId=${item.businessId}${item.hasPack ? "&restore=pack" : ""}`
+          : `/businesses/${item.businessId}`
+      }
       style={{
         position: "relative",
         display: "flex",
@@ -99,11 +105,11 @@ export function SavedBusinessCard({
         <span
           style={{
             fontSize: 12,
-            color: item.hasPack ? "var(--money)" : "var(--text-3)",
+            color: showPack ? "var(--money)" : "var(--text-3)",
             fontWeight: 500,
           }}
         >
-          {item.hasPack ? "Asset pack" : "Saved"}
+          {showPack ? "Asset pack" : "Saved"}
         </span>
         <span className="lg-mono tnum" style={{ fontSize: 12, color: "var(--text-2)" }}>
           {when}

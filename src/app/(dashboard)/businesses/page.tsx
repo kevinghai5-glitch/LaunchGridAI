@@ -29,6 +29,7 @@ import { LgButton } from "@/components/ui/lg-button";
 import { Stars } from "@/components/dashboard/os";
 import { SavedBusinessCard } from "@/components/businesses/SavedBusinessCard";
 import { LocalWindow } from "@/components/ui/local-window";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 import { cityFromAddress } from "@/lib/utils";
 import { callWindowForCity } from "@/lib/call-timing";
 import {
@@ -461,7 +462,7 @@ export default function BusinessesPage() {
   return (
     <>
       <TopBar
-        title="Opportunities"
+        title="Cold Call"
         subtitle={
           topMode === "daily"
             ? // Behind the same gate as the list — a count in the top bar is a
@@ -514,11 +515,11 @@ export default function BusinessesPage() {
                 className="lg-display"
                 style={{ margin: 0, fontSize: 32, lineHeight: "40px", fontWeight: 500, color: "var(--text)" }}
               >
-                Search opportunities
+                Search businesses
               </h1>
               <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
                 {mode === "name"
-                  ? "Know the business? Search it by name and generate an asset pack for it."
+                  ? `Know the business? Search it by name and ${ASSET_PACKS_ENABLED ? "generate an asset pack for it" : "save it"}.`
                   : "Hand-pick local businesses with measurable funnel gaps — pulled live from Google Places."}
               </div>
             </div>
@@ -653,7 +654,7 @@ export default function BusinessesPage() {
             )}
             {view === "results" && !searching && results.length === 0 && !showEmptySaved && (
               <div style={{ padding: "48px 0", textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
-                Run a search to surface opportunities.
+                Run a search to find businesses.
               </div>
             )}
           </>
@@ -2351,13 +2352,20 @@ function BusinessDetailModal({
             style={{ gap: 8, marginTop: 22, paddingTop: 18, borderTop: "1px solid var(--line)" }}
           >
             {!saved && (
-              <LgButton variant="secondary" size="md" onClick={handleSave} disabled={savingBusy}>
+              <LgButton
+                variant={ASSET_PACKS_ENABLED ? "secondary" : "primary"}
+                size="md"
+                onClick={handleSave}
+                disabled={savingBusy}
+              >
                 <Pin size={14} strokeWidth={1.7} /> {savingBusy ? "Saving…" : "Save"}
               </LgButton>
             )}
-            <LgButton variant="primary" size="md" onClick={handleGenerate} disabled={genBusy}>
-              <Sparkles size={14} strokeWidth={1.7} /> {genBusy ? "Opening…" : "Generate asset pack"}
-            </LgButton>
+            {ASSET_PACKS_ENABLED && (
+              <LgButton variant="primary" size="md" onClick={handleGenerate} disabled={genBusy}>
+                <Sparkles size={14} strokeWidth={1.7} /> {genBusy ? "Opening…" : "Generate asset pack"}
+              </LgButton>
+            )}
             {result.mapsUrl && (
               <a
                 href={result.mapsUrl}

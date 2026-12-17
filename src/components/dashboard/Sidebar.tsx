@@ -13,6 +13,7 @@ import {
   Workflow,
   FileText,
   Library,
+  Send,
   PhoneCall,
   // Used only by the commented-out Dial Status row below — kept so restoring
   // that one line is genuinely one line.
@@ -43,8 +44,11 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Find & Build",
     items: [
-      { id: "businesses", label: "Opportunities", icon: Target, href: "/businesses", badgeKey: "opportunities" },
-      { id: "library", label: "Library", icon: Library, href: "/library" },
+      // Shown as "Cold Call" and "Prospects" since Dec 2026. The routes and the
+      // code comments still use the old names, Opportunities and Library.
+      { id: "businesses", label: "Cold Call", icon: Target, href: "/businesses", badgeKey: "opportunities" },
+      { id: "library", label: "Prospects", icon: Library, href: "/library" },
+      { id: "outbound", label: "Outbound", icon: Send, href: "/outbound" },
     ],
   },
   {

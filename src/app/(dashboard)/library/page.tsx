@@ -10,6 +10,8 @@ import { formatCurrency } from "@/lib/utils";
 import { offerPath, offerShareUrl, preSendProblems, SHARE_URL_UNSET } from "@/lib/share-link";
 import { DELIVERABLES } from "@/lib/exporters/deliverables";
 import type { DeliverableId } from "@/types";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
+import { ClientKit } from "@/components/businesses/ClientKit";
 import { ObservedFactsRow } from "@/components/businesses/ObservedFactsRow";
 // Type-only: the compute lives server-side (the feed ships the small object);
 // importing VALUES from the lib here would drag the detection layer into the
@@ -568,10 +570,13 @@ function BusinessPanel({
   item,
   onChange,
   autoGenerate,
+  startOpen,
 }: {
   item: LibraryItem;
   onChange: (next: LibraryItem) => void;
   autoGenerate?: boolean;
+  /** Arrived here for this business (/library?businessId=…): open its card. */
+  startOpen?: boolean;
 }) {
   const b = item.business;
   const niche = b.industry ?? b.category ?? "—";
@@ -620,7 +625,7 @@ function BusinessPanel({
   // The drawer is deliberately NOT in this list any more: it floats over the page
   // and costs the panel no height, so whether it is open has nothing to do with
   // whether this business is expanded.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(startOpen));
   const open = expanded || packRunning;
 
   /**
@@ -933,24 +938,47 @@ function BusinessPanel({
         <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
           {!open && (
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <StatChip icon={Layers} label={item.hasPack ? "Pack" : "No pack"} on={item.hasPack} />
-              {item.offerPublicId && <StatChip icon={ScrollText} label="offer" on />}
+              {ASSET_PACKS_ENABLED && (
+                <StatChip icon={Layers} label={item.hasPack ? "Pack" : "No pack"} on={item.hasPack} />
+              )}
+              {item.offerPublicId && <StatChip icon={ScrollText} label="Offer live" on />}
             </div>
           )}
-          <Link
-            className="lg-btn lg-btn-secondary"
-            href={item.hasPack ? `${studioBase}&restore=pack` : studioBase}
-            onClick={(e) => e.stopPropagation()}
-            style={{ flex: "none" }}
-          >
-            Open
-            <ArrowUpRight size={14} strokeWidth={2} />
-          </Link>
+          {ASSET_PACKS_ENABLED ? (
+            <Link
+              className="lg-btn lg-btn-secondary"
+              href={item.hasPack ? `${studioBase}&restore=pack` : studioBase}
+              onClick={(e) => e.stopPropagation()}
+              style={{ flex: "none" }}
+            >
+              Open
+              <ArrowUpRight size={14} strokeWidth={2} />
+            </Link>
+          ) : (
+            <Link
+              className="lg-btn lg-btn-ghost"
+              href={`/businesses/${b.id}`}
+              onClick={(e) => e.stopPropagation()}
+              style={{ flex: "none" }}
+            >
+              Details
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Three-column work surface — revealed on expand */}
-      {open && (
+      {/* What this client gets — the four things, in order. */}
+      {open && !ASSET_PACKS_ENABLED && (
+        <ClientKit
+          businessId={item.businessId}
+          offerPublicId={item.offerPublicId}
+          agreementUrl={item.business.agreementUrl}
+        />
+      )}
+
+      {/* The old three-column work surface (offer, deliverables, observed facts).
+          Hidden with the asset packs — see ASSET_PACKS_ENABLED. */}
+      {open && ASSET_PACKS_ENABLED && (
       <div
         style={{
           display: "grid",
@@ -1214,6 +1242,8 @@ export default function LibraryPage() {
   // "Generate asset pack" button. autogenId is the business whose panel should
   // auto-open and immediately run the pack.
   const [autogenId, setAutogenId] = useState<string | null>(null);
+  /** The business this visit is about, from ?businessId= — opened and scrolled to. */
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -1325,8 +1355,9 @@ export default function LibraryPage() {
 
         if (!cancelled) {
           setItems(nextItems);
-          if (bizId && wantsGen && nextItems.some((i) => i.businessId === bizId)) {
-            setAutogenId(bizId);
+          if (bizId && nextItems.some((i) => i.businessId === bizId)) {
+            setFocusId(bizId);
+            if (wantsGen && ASSET_PACKS_ENABLED) setAutogenId(bizId);
           }
         }
         if (bizRes.ok) {
@@ -1344,13 +1375,13 @@ export default function LibraryPage() {
     };
   }, []);
 
-  // Once the target panel is in the DOM, scroll it into view so the running
-  // generation is what the operator sees on arrival.
+  // Once the target panel is in the DOM, scroll it into view so the business he
+  // came for is what he sees on arrival.
   useEffect(() => {
-    if (!autogenId || loading) return;
-    const el = document.getElementById(`biz-${autogenId}`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [autogenId, loading]);
+    if (!focusId || loading) return;
+    const el = document.getElementById(`biz-${focusId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusId, loading]);
 
   // Per-business pack info (hasPack + date) keyed by id, from the workspaces
   // fetch — lets the Saved cards show the same "Asset pack" badge/date.
@@ -1424,7 +1455,7 @@ export default function LibraryPage() {
 
   return (
     <>
-      <TopBar title="Control Centre" subtitle="Every business, every asset" />
+      <TopBar title="Prospects" subtitle="Every business that booked a Zoom" />
       <div style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1280, margin: "0 auto" }}>
         <div className="rise" style={{ marginBottom: 24 }}>
           <h1
@@ -1436,7 +1467,7 @@ export default function LibraryPage() {
               color: "var(--text)",
             }}
           >
-            Control Centre
+            Prospects
           </h1>
           <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
             {loading ? (
@@ -1448,10 +1479,14 @@ export default function LibraryPage() {
             ) : (
               <>
                 {items.length} business{items.length === 1 ? "" : "es"}
+                {ASSET_PACKS_ENABLED && (
+                  <>
+                    <span style={{ margin: "0 8px", opacity: 0.4 }}>·</span>
+                    {totals.packs} asset pack{totals.packs === 1 ? "" : "s"}
+                  </>
+                )}
                 <span style={{ margin: "0 8px", opacity: 0.4 }}>·</span>
-                {totals.packs} asset pack{totals.packs === 1 ? "" : "s"}
-                <span style={{ margin: "0 8px", opacity: 0.4 }}>·</span>
-                {totals.offers} client offer{totals.offers === 1 ? "" : "s"}
+                {totals.offers} offer page{totals.offers === 1 ? "" : "s"} live
               </>
             )}
           </div>
@@ -1572,11 +1607,11 @@ export default function LibraryPage() {
               <LibraryIcon size={20} strokeWidth={1.6} style={{ color: "var(--text-3)" }} />
             </div>
             <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text)" }}>
-              {items.length === 0 ? "No saved businesses yet" : "No matches"}
+              {items.length === 0 ? "Nobody here yet" : "No matches"}
             </div>
             <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
               {items.length === 0
-                ? "Save a business from Find opportunities and it'll appear here."
+                ? "Log a call as Zoom booked and the business appears here."
                 : "Try a different search term or niche filter."}
             </div>
             {items.length === 0 && (
@@ -1585,7 +1620,7 @@ export default function LibraryPage() {
                 href="/businesses"
                 style={{ marginTop: 18 }}
               >
-                <Sparkles size={13} strokeWidth={2} /> Find opportunities
+                <Sparkles size={13} strokeWidth={2} /> Find businesses to call
               </Link>
             )}
           </div>
@@ -1598,6 +1633,7 @@ export default function LibraryPage() {
                 key={item.id}
                 item={item}
                 autoGenerate={item.businessId === autogenId}
+                startOpen={item.businessId === focusId}
                 onChange={(next) =>
                   setItems((prev) => prev.map((it) => (it.id === next.id ? next : it)))
                 }
@@ -1664,7 +1700,7 @@ export default function LibraryPage() {
             </div>
             <div style={{ fontSize: 14, color: "var(--text-3)", marginTop: 6 }}>
               {saved.length === 0
-                ? "Search Google Places on Opportunities and save a business — it'll appear here."
+                ? "Search Google Places on Cold Call and save a business — it'll appear here."
                 : "Try a different search term or niche filter."}
             </div>
             {saved.length === 0 && (
@@ -1673,7 +1709,7 @@ export default function LibraryPage() {
                 href="/businesses"
                 style={{ marginTop: 18 }}
               >
-                <Sparkles size={13} strokeWidth={2} /> Find opportunities
+                <Sparkles size={13} strokeWidth={2} /> Find businesses to call
               </Link>
             )}
           </div>

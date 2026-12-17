@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma migrate deploy && next build",
+    "build": "prisma generate && prisma migrate deploy && npm run build:calculator-file && next build",
+    "build:calculator-file": "tsx scripts/build-calculator-file.ts",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
@@ -28,7 +29,7 @@
     "verify:call-timing": "tsx scripts/verify-call-timing.ts",
     "verify:export": "tsx scripts/verify-export.ts",
     "verify:dial-status": "tsx scripts/verify-dial-status.ts",
-    "verify:calculator": "tsx scripts/verify-calculator.ts",
+    "verify:calculator": "tsx scripts/verify-calculator.ts && tsx scripts/build-calculator-file.ts --check",
     "verify:offer": "tsx scripts/verify-offer-page.ts",
     "verify:build-plan": "tsx scripts/verify-build-plan.ts",
     "verify:deliverable-ui": "tsx scripts/verify-deliverable-ui.ts",
@@ -41,8 +42,9 @@
     "verify:sdr": "tsx scripts/verify-sdr-batches.ts",
     "verify:ranking": "tsx scripts/verify-prospect-ranking.ts",
     "verify:leads": "tsx scripts/verify-lead-generator.ts",
+    "verify:linkedin": "tsx scripts/verify-linkedin-leads.ts",
     "scan:baseline": "tsx scripts/scan-baseline.ts",
-    "verify:all": "npm run typecheck && npm run test && npm run verify:phase05 && npm run verify:phase06 && npm run verify:phase1 && npm run verify:phase2 && npm run verify:phase3 && npm run verify:phase4 && npm run verify:fabrication && npm run verify:facts && npm run verify:intake && npm run check:pack:sample && npm run verify:call-timing && npm run verify:export && npm run verify:dial-status && npm run verify:calculator && npm run verify:intake-screen && npm run verify:offer && npm run verify:build-plan && npm run verify:deliverable-ui && npm run verify:metros && npm run verify:screenshots && npm run verify:finding && npm run verify:owner-name && npm run verify:theme && npm run verify:sdr && npm run verify:ranking && npm run verify:leads",
+    "verify:all": "npm run typecheck && npm run test && npm run verify:phase05 && npm run verify:phase06 && npm run verify:phase1 && npm run verify:phase2 && npm run verify:phase3 && npm run verify:phase4 && npm run verify:fabrication && npm run verify:facts && npm run verify:intake && npm run check:pack:sample && npm run verify:call-timing && npm run verify:export && npm run verify:dial-status && npm run verify:calculator && npm run verify:intake-screen && npm run verify:offer && npm run verify:build-plan && npm run verify:deliverable-ui && npm run verify:metros && npm run verify:screenshots && npm run verify:finding && npm run verify:owner-name && npm run verify:theme && npm run verify:sdr && npm run verify:ranking && npm run verify:leads && npm run verify:linkedin",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -78,6 +80,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^18",

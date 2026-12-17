@@ -1,7 +1,6 @@
 "use client";
 
-// Lead generator — on the queue page, in the SDR panel's slot while the SDR
-// program is paused (sdr-batches.ts SDR_PANEL_ENABLED).
+// Lead generator — the Outbound page.
 //
 // Three independent rows — Call leads, LinkedIn leads, Email batch — each a
 // number, the estimate (expected / max) before Generate, a progress bar while

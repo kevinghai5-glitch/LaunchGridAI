@@ -124,7 +124,7 @@ check("G2 Business has dialStatusAt", /dialStatusAt\s+DateTime\?/.test(schema));
 check("G3 DialStatusEvent history model exists", /model DialStatusEvent \{/.test(schema));
 check(
   "G4 history table has no soft-delete (audit records are never removed)",
-  !/model DialStatusEvent \{[\s\S]*?deletedAt[\s\S]*?\n\}/.test(schema),
+  !/model DialStatusEvent \{[^}]*deletedAt/.test(schema), // [^}] stays inside this model
   "a dial-status audit trail must not be deletable"
 );
 const lib = read("src/lib/dial-status.ts");

@@ -1410,16 +1410,16 @@ export const WORKFLOWS: readonly WorkflowDefinition[] = [
  * The calculator lives in this file because every one of its questions is a
  * claim about which of the workflows above closes the gap it finds. Writing
  * the two side by side is what lets `mapsToWorkflows` be checked, and what lets
- * the calculator's "what we install" reveal, the Diagnosis's "what closes it"
- * line and the Zoom runner's "we deploy" column print the workflows' own names
+ * the Diagnosis's "what closes it" line and the Zoom runner's "we deploy"
+ * column print the workflows' own names
  * instead of three paraphrases of them.
  *
  * The arithmetic is in src/lib/leak-calculator.ts. Everything a prospect reads
  * is here.
  *
  * EVERY QUESTION ASKS WHAT HAPPENS, NEVER WHETHER THEY HAVE SOMETHING. "Do you
- * have follow-up?" gets a defensive yes. "You send a quote and they go quiet —
- * does anything chase them?" gets the truth, because the owner is describing a
+ * have follow-up?" gets a defensive yes. "You send a quote and they go quiet.
+ * What chases them?" gets the truth, because the owner is describing a
  * Tuesday rather than grading himself.
  * ==========================================================================*/
 
@@ -1438,15 +1438,15 @@ export interface SizingDef {
 export const SIZING: readonly SizingDef[] = [
   {
     id: "monthlyEnquiries",
-    label: "Enquiries a month",
+    label: "Enquiries a month (calls, forms and DMs)",
     prompt: "Roughly how many enquiries a month — calls, forms and DMs together?",
     placeholder: "e.g. 60",
   },
   {
     id: "avgJobValue",
-    label: "Average job",
+    label: "Average job value",
     prompt: "What's an average job worth to you?",
-    placeholder: "e.g. 3000",
+    placeholder: "e.g. $3,000",
   },
 ];
 
@@ -1461,14 +1461,14 @@ export interface QuestionOption {
   emergencyBand?: readonly [number, number];
   /** A "don't know" answer: priced at its own band, set per question, and labelled assumed. */
   assumed?: boolean;
-  /** The plain consequence line shown once this answer is picked. */
+  /** The plain line shown once this answer is picked: 12 words at most. */
   consequence: string;
 }
 
 export interface QuestionDef {
   id: string;
   label: string;
-  /** Asked word for word. `**bold**` marks the phrase that carries it. */
+  /** Asked word for word. */
   prompt: string;
   /** What we install to close it — resolved against WORKFLOWS by id, never
    *  retyped. verifyWorkflowCatalogue() fails on an id that does not resolve. */
@@ -1492,79 +1492,76 @@ export interface QuestionDef {
 export const QUESTIONS: readonly QuestionDef[] = [
   {
     id: "missed",
-    label: "Phone coverage",
-    prompt: "When a call comes in and **nobody gets to it**, what happens?",
+    label: "Missed calls",
+    prompt: "A call comes in and nobody picks up. What happens?",
     mapsToWorkflows: ["missed-call-text-back", "instant-lead-response", "owner-hot-lead-notification"],
     exposure: 0.15,
     options: [
-      { text: "They instantly get a text back", band: [0, 0], consequence: "Covered — missed callers get caught automatically." },
-      { text: "We call them back when we can", band: [0.25, 0.4], consequence: "So the caller waits on someone being free. In your trade the first company to call back usually gets the job." },
-      { text: "They hit voicemail and we hope they leave a message", band: [0.45, 0.65], consequence: "So a missed call becomes a voicemail nobody leaves. Most of those people just call the next result." },
-      { text: "We don't know how many we miss", band: [0.35, 0.55], assumed: true, consequence: "Not tracked — which means the number is unknown to you but not to your competitors." },
+      { text: "They get a text back right away", band: [0, 0], consequence: "Missed callers hear back right away." },
+      { text: "We call them back when we can", band: [0.25, 0.4], consequence: "The first company to call back usually gets the job." },
+      { text: "Voicemail, and we hope they leave a message", band: [0.45, 0.65], consequence: "Many won't leave one. They call the next company." },
+      { text: "Not sure how many we miss", band: [0.35, 0.55], assumed: true, consequence: "You can't win back a call you don't know about." },
     ],
   },
   {
     id: "afterhours",
-    label: "After hours & emergencies",
-    prompt:
-      "Someone calls or fills out your form at **8pm on a Tuesday**. What happens between then and the next morning — and is it any different if it's an emergency?",
+    label: "Nights and weekends",
+    prompt: "Someone reaches out at 8pm. What happens before morning?",
     mapsToWorkflows: ["after-hours-auto-reply", "instant-lead-response"],
     exposure: 0.28,
     options: [
-      { text: "Something answers within minutes — emergencies included", band: [0, 0], emergencyBand: [0, 0], consequence: "Nothing leaking here — nights, weekends and emergencies are covered." },
-      { text: "Voicemail till morning, but emergencies can reach someone", band: [0.15, 0.3], emergencyBand: [0, 0], consequence: "Emergencies get through, which is the expensive half. The routine enquiries wait about twelve hours, and most of them contact someone else before you open." },
-      { text: "Voicemail or email till morning — emergencies too", band: [0.15, 0.3], emergencyBand: [0.6, 0.85], consequence: "So an 8pm enquiry waits about twelve hours, and an emergency waits with it. Someone with an emergency calls the next company on the list — they don't wait for morning." },
-      { text: "Nothing until someone happens to check", band: [0.3, 0.5], emergencyBand: [0.7, 0.9], consequence: "So an evening enquiry sits untouched until somebody notices, emergencies included. By then they've usually booked a competitor." },
-      { text: "Honestly not sure", band: [0.22, 0.4], emergencyBand: [0.5, 0.75], assumed: true, consequence: "Not measured — and unmeasured after-hours enquiries are usually the biggest single gap, emergencies most of all." },
+      { text: "Someone answers within minutes, emergencies too", band: [0, 0], emergencyBand: [0, 0], consequence: "Nights, weekends and emergencies all get answered." },
+      { text: "Voicemail till morning, but emergencies reach someone", band: [0.15, 0.3], emergencyBand: [0, 0], consequence: "Emergencies get through. Everyone else waits until morning." },
+      { text: "Voicemail till morning, emergencies too", band: [0.15, 0.3], emergencyBand: [0.6, 0.85], consequence: "An emergency won't wait. They call the next company." },
+      { text: "Nothing until someone checks", band: [0.3, 0.5], emergencyBand: [0.7, 0.9], consequence: "By the time someone checks, they've often booked someone else." },
+      { text: "Not sure", band: [0.22, 0.4], emergencyBand: [0.5, 0.75], assumed: true, consequence: "Nights are easy to miss, and emergencies cost the most." },
     ],
   },
   {
     id: "speed",
-    label: "Response speed",
-    prompt: "When an enquiry comes in **during the day**, realistically how long before someone gets back to them?",
+    label: "Slow replies",
+    prompt: "During the day, how long until someone gets back to a new enquiry?",
     mapsToWorkflows: ["instant-lead-response"],
     exposure: 0.55,
     options: [
-      { text: "Under 5 minutes", band: [0, 0], consequence: "Fast enough — this isn't where you're leaking." },
-      { text: "Within a few hours", band: [0.04, 0.09], consequence: "A few hours is normal, and normal is the problem: whoever replies in minutes takes the job." },
-      { text: "Within a day or two", band: [0.12, 0.25], consequence: "At a day or two, most of these have already hired someone else." },
-      { text: "We don't track this", band: [0.1, 0.2], assumed: true, consequence: "Untracked response time — usually slower than the owner thinks." },
+      { text: "Under 5 minutes", band: [0, 0], consequence: "That's fast enough to win the job." },
+      { text: "A few hours", band: [0.04, 0.09], consequence: "In a few hours, a faster company can have the job." },
+      { text: "A day or two", band: [0.12, 0.25], consequence: "After a day or two, many have hired someone else." },
+      { text: "We don't track it", band: [0.1, 0.2], assumed: true, consequence: "If nobody tracks it, it's usually slower than you think." },
     ],
   },
   {
     id: "quotes",
-    label: "Quote follow-up",
-    prompt:
-      "You send a quote and **they go quiet**. Does anything chase them, or is it on whoever remembers? And the ones from last season?",
+    label: "Quotes that go quiet",
+    prompt: "You send a quote and they go quiet. What chases them?",
     mapsToWorkflows: ["estimate-follow-up", "lead-nurture-no-booking"],
     exposure: 0.3,
     options: [
-      { text: "Chased automatically — and last season's quotes get worked too", band: [0, 0], consequence: "Handled — quotes get chased properly, old ones included." },
-      { text: "Chased for a week or two, then last season's are left alone", band: [0.05, 0.12], consequence: "The first chase happens. But a quote that goes quiet in spring often closes in the fall — and by then nobody is still talking to them." },
-      { text: "One follow-up if someone remembers", band: [0.12, 0.22], consequence: "One attempt, if someone remembers. Most deals need five touches; you're stopping at one." },
-      { text: "Nothing — once it's sent, it's on them", band: [0.28, 0.45], consequence: "Nothing chases them — and they already told you they were interested enough to ask for a quote." },
+      { text: "It's automatic, old quotes too", band: [0, 0], consequence: "Every quote gets chased, old ones too." },
+      { text: "We chase for a week or two, then stop", band: [0.05, 0.12], consequence: "Good start, but some people decide after you stop." },
+      { text: "One follow-up, if someone remembers", band: [0.12, 0.22], consequence: "One follow-up is easy to miss, and some get none." },
+      { text: "Nothing", band: [0.28, 0.45], consequence: "They asked for a price, then never heard from you again." },
     ],
   },
   {
     id: "noshow",
-    label: "Missed visits",
-    prompt:
-      "Someone books and **doesn't turn up** — or you get there and nobody's home. Does anything go out before to remind them, or after to rebook?",
+    label: "No-shows",
+    prompt: "Someone books and isn't home when you show up. What happens before and after?",
     mapsToWorkflows: ["booking-confirmation-reminders", "appointment-cancelled-stop-reminders", "no-show-recovery"],
     exposure: 0.35,
     showFactor: 0.5,
     wastedTrip: true,
     options: [
-      { text: "Automated reminders before, and a recovery text after", band: [0, 0], consequence: "Covered — reminders and recovery are running." },
-      { text: "We call them if we notice", band: [0.08, 0.15], consequence: "So it depends on someone noticing — usually after the crew has already made the drive." },
-      { text: "Nothing", band: [0.12, 0.2], consequence: "So a missed visit is a paid-for lead, a wasted trip and an empty slot — and they never hear from you again." },
-      { text: "We don't track missed visits", band: [0.1, 0.18], assumed: true, consequence: "Untracked — the wasted trips are invisible, which is exactly why they keep happening." },
+      { text: "Reminders before, a rebook text after", band: [0, 0], consequence: "Reminders go out and no-shows get rebooked." },
+      { text: "We call them if we notice", band: [0.08, 0.15], consequence: "By the time you notice, the crew has already driven there." },
+      { text: "Nothing", band: [0.12, 0.2], consequence: "You lose the slot and the drive, and nobody rebooks them." },
+      { text: "We don't track it", band: [0.1, 0.18], assumed: true, consequence: "Wasted trips nobody counts keep happening." },
     ],
   },
   {
     id: "peak",
-    label: "Peak-week overflow",
-    prompt: "**Your busiest week of the year.** What happens to the enquiries nobody gets to?",
+    label: "Busy weeks",
+    prompt: "In your busiest week, what happens to the enquiries nobody gets to?",
     mapsToWorkflows: ["instant-lead-response", "after-hours-auto-reply", "missed-call-text-back"],
     // The surge a busy season brings, averaged across the year: roughly six weeks
     // at two and a half times normal volume, of which everything above what the
@@ -1572,10 +1569,10 @@ export const QUESTIONS: readonly QuestionDef[] = [
     // enquiries, spread over twelve.
     exposure: 0.17,
     options: [
-      { text: "They still get answered the same day", band: [0, 0], consequence: "Covered — even the busiest week gets answered." },
-      { text: "Some wait a day or two until things calm down", band: [0.15, 0.3], consequence: "In a busy week, a day or two is long enough for them to book whoever answered first." },
-      { text: "A lot of them never get a call back", band: [0.4, 0.6], consequence: "So your best week is also your leakiest — the enquiries you can't get to go to whoever can." },
-      { text: "Honestly not sure", band: [0.25, 0.45], assumed: true, consequence: "Not measured — and the busiest week is exactly when nobody has time to count." },
+      { text: "Still answered the same day", band: [0, 0], consequence: "Even your busiest week gets answered." },
+      { text: "Some wait a day or two", band: [0.15, 0.3], consequence: "In a busy week, they book whoever answers first." },
+      { text: "A lot never get a call back", band: [0.4, 0.6], consequence: "Those jobs go to whoever calls them back." },
+      { text: "Not sure", band: [0.25, 0.45], assumed: true, consequence: "Nobody has time to count when it's that busy." },
     ],
   },
 ];

@@ -11,9 +11,8 @@
 //
 // This group deliberately carries NO `lg-app` class either. That is the fence the
 // dark dashboard palette is applied behind — see the note in src/app/layout.tsx —
-// so a page here renders in the cream/serif brand the client documents use, which
-// is what the calculator was already styled for. It declares its own palette
-// locally for exactly this reason.
+// so a page here renders in its own brand. It declares its own palette locally
+// for exactly this reason.
 //
 // The URL is unchanged: a route group sets no path segment, so this is still
 // /library/[id]/calculator and every existing link keeps working.

@@ -448,6 +448,10 @@ html:has(.lg-app) ::-webkit-scrollbar-thumb:hover {
 .row-hover:hover { background: var(--tint-2); }
 .row-hover:active { background: var(--tint-3); }
 
+/* A LinkedIn lead: the name greys out once its profile has been opened. */
+.lg-lead { color: var(--text); text-decoration: none; }
+.lg-lead:visited { color: var(--text-4); }
+
 /* SECTION RULE: a hairline that starts with the red tick. */
 .lg-rule { position: relative; height: 1px; background: var(--line); }
 .lg-rule::before {

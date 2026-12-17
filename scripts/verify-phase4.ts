@@ -739,18 +739,11 @@ check("J1 · every rendered dollar figure a prospect can see carries the CAD mar
   // The two genuinely public surfaces, plus the operator screens that print a
   // price beside an audit figure — the exact place a mismatch is noticed.
   const FILES = [
-    // The two genuinely client-facing surfaces. They are scanned TOGETHER on
-    // purpose: the calculator is screen-shared live and the offer page is sent
-    // afterwards, so the same person reads both, and money formatted two ways
-    // across them is the exact failure this law exists to stop.
+    // The client-facing surface. The calculator was scanned here too until
+    // 2026-12-17, when Kevin asked for a plain "$" on that one page: it is said
+    // out loud on a call, and the marker made every figure harder to read. It is
+    // now the single exception, and J1c below holds it to that.
     "src/components/client/ClientOffer.tsx",
-    // (present), not (dashboard): moved 2026-09-01 because this page is
-    // screen-shared on a Zoom, and inside that group it inherited the sidebar
-    // and the motivation popup — so the prospect saw the operator's revenue and
-    // his private notes. The URL is unchanged; a route group adds no path
-    // segment. This scan fails loudly on a moved path rather than skipping it,
-    // which is how the move was caught.
-    "src/app/(present)/library/[id]/calculator/page.tsx",
     // The shared formatter both of them route through. Scanning it closes the
     // hole where the marker is stripped at the source and every caller stays
     // clean-looking.
@@ -842,7 +835,6 @@ check("J1b · no leak figure is formatted WITHOUT the marker by calling the bare
   // cadRange(), which put CAD in front.
   const FILES = [
     "src/components/client/ClientOffer.tsx",
-    "src/app/(present)/library/[id]/calculator/page.tsx",
     "src/components/call/ZoomRunner.tsx",
     "src/components/client/WorkflowDemo.tsx",
   ];
@@ -855,6 +847,14 @@ check("J1b · no leak figure is formatted WITHOUT the marker by calling the bare
   }
   show("surfaces calling the bare formatter", offenders.length ? offenders : "(none)");
   assert.equal(offenders.length, 0, `these format a leak figure without the CAD marker: ${offenders.join(", ")}`);
+});
+
+check("J1c · the calculator is the one exception: a plain $ throughout, never half and half", () => {
+  const code = readFileSync(resolve(REPO, "src/app/(present)/library/[id]/calculator/page.tsx"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+  assert(!/\bcad\(|\bcadRange\(|\bmarkCurrency\(/.test(code), "the calculator formats a figure with the CAD marker");
+  assert(/\brangeText\(/.test(code) && /\bmoney\(/.test(code), "the calculator must use the shared formatters, not its own");
 });
 
 check("J2 · the scan is not vacuous — it CATCHES an unmarked figure", () => {

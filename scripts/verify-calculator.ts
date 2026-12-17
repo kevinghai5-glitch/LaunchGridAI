@@ -69,6 +69,8 @@ function mild(over: Partial<CalculatorInputs> = {}): CalculatorInputs {
 eq("A0 two sizing questions, asked first", SIZING.map((q) => q.id).join(","), "monthlyEnquiries,avgJobValue");
 check("A0b …asked outright, in the owner's words",
   /how many enquiries a month/i.test(SIZING[0].prompt) && /average job worth/i.test(SIZING[1].prompt));
+eq("A0c …and labelled on the page", SIZING.map((q) => q.label).join(" | "),
+  "Enquiries a month (calls, forms and DMs) | Average job value");
 eq("A1 exactly six questions", LEAKS.length, 6);
 eq("A2 the six, in order", LEAKS.map((l) => l.id).join(","), IDS.join(","));
 check("A2b past customers is gone — it is scope question 3 on the Zoom, not a leak row",
@@ -104,6 +106,29 @@ eq("A11 the mappings the spec names",
   check("A12 a row's fix line names its workflows from the catalogue",
     phone.fix === "Missed Call Text-Back, Instant Lead Response and Owner Hot-Lead Alert.", phone.fix);
 }
+
+// ── R · THE WORDS MAY CHANGE, THE PRICING MAY NOT ────────────────────────────
+// Which answer maps to which band, spelled out. The wording above each band is
+// rewritten from time to time; a reworded answer that quietly lands on another
+// band would quote a client a different number, and nothing else would notice.
+eq("R1 every answer still prices at its own band",
+  JSON.stringify(LEAKS.map((q) => [q.id, q.exposure, q.showFactor ?? null, q.wastedTrip ?? false,
+    q.options.map((o) => [...o.band, ...(o.emergencyBand ?? []), o.assumed ? "?" : ""])])),
+  JSON.stringify([
+    ["missed", 0.15, null, false, [[0, 0, ""], [0.25, 0.4, ""], [0.45, 0.65, ""], [0.35, 0.55, "?"]]],
+    ["afterhours", 0.28, null, false, [[0, 0, 0, 0, ""], [0.15, 0.3, 0, 0, ""], [0.15, 0.3, 0.6, 0.85, ""], [0.3, 0.5, 0.7, 0.9, ""], [0.22, 0.4, 0.5, 0.75, "?"]]],
+    ["speed", 0.55, null, false, [[0, 0, ""], [0.04, 0.09, ""], [0.12, 0.25, ""], [0.1, 0.2, "?"]]],
+    ["quotes", 0.3, null, false, [[0, 0, ""], [0.05, 0.12, ""], [0.12, 0.22, ""], [0.28, 0.45, ""]]],
+    ["noshow", 0.35, 0.5, true, [[0, 0, ""], [0.08, 0.15, ""], [0.12, 0.2, ""], [0.1, 0.18, "?"]]],
+    ["peak", 0.17, null, false, [[0, 0, ""], [0.15, 0.3, ""], [0.4, 0.6, ""], [0.25, 0.45, "?"]]],
+  ]));
+eq("R2 the row names", LEAKS.map((q) => q.label).join(" | "),
+  "Missed calls | Nights and weekends | Slow replies | Quotes that go quiet | No-shows | Busy weeks");
+for (const q of LEAKS) for (const o of q.options) {
+  check(`R3 ${q.id}: the line under "${o.text}" is 12 words or fewer`, o.consequence.split(/\s+/).length <= 12, o.consequence);
+}
+check("R4 no em dash in any question, answer or result line",
+  !/—/.test(LEAKS.flatMap((q) => [q.label, q.prompt, ...q.options.flatMap((o) => [o.text, o.consequence])]).join("")));
 
 // ── B · ROWS RECONCILE WITH THE TOTAL (the ledger law) ───────────────────────
 // A prospect who adds the column must land exactly on the bottom line. This is
@@ -349,9 +374,26 @@ eq("H5 money is CAD-grouped", money(18500), "$18,500");
   for (const phrase of ["their answers", "the operator", "the prospect", "Kevin", "sales call", "screen-share"]) {
     check(`I1 no operator-facing phrase: "${phrase}"`, !new RegExp(phrase, "i").test(rendered));
   }
-  // The four measured values carry no money and no severity.
-  check("I2 the measured block states no dollar figure",
-    /No dollar figures on these/.test(page));
+  const code = strip(page);
+  check("I2 the measured section, its callout and the install panels are gone",
+    !/What I measured|scan can.?(?:&apos;)?t see|Show what we install|workflowById|bookingLink/.test(code));
+  check("I4 every answer is a button: no dropdown anywhere", !/<select|<option/.test(code) && /aria-pressed/.test(code));
+  // Money is "$" on this page and nowhere else a client reads: see verify-phase4 J1c.
+  check("I13 every question uses the same answer buttons", !/chip/i.test(page) && (page.match(/className="answer"/g) ?? []).length === 1);
+  check("I5 nothing on the page writes CAD", !/CAD \$|\bcad\(|\bcadRange\(/.test(code.replace("/CAD (?=\\$)/g", "")));
+  check("I6 the method sentence loses its CAD on the way in", /replace\(\/CAD \(\?=\\\$\)\/g, ""\)/.test(page) && /methodText\(computed\.derivation\)/.test(page));
+  check("I7 one typeface: no serif, no monospace", !/Georgia|[^-]serif'|--font-serif|--font-mono|monospace|Menlo/.test(code));
+  // The look is reclaimedhq.net/scan's, value for value. These are its hard rules.
+  const css = page.slice(page.indexOf("const CSS = `"), page.indexOf("`;", page.indexOf("const CSS = `")));
+  check("I8 capitals on the small gold label only",
+    (code.match(/text-transform|textTransform/g) ?? []).length === 1 && /\.eyebrow\{[^}]*text-transform:uppercase/.test(css));
+  check("I10 only the website's corners", Array.from(css.matchAll(/border-radius:([^;}]+)/g)).every((m) => ["9999px", "28px", "18px"].includes(m[1])));
+  check("I12 money lost is red, covered is green, and neither is gold",
+    /\.leak-amount\{[^}]*var\(--loss\)/.test(css) && /\.leak-covered\{[^}]*var\(--clean\)/.test(css) &&
+      /\.is-loss\{color:rgb\(var\(--loss\)\)/.test(css) && /\.is-clean\{color:rgb\(var\(--clean\)\)/.test(css));
+  check("I11 no colour outside the website's palette",
+    !/#[0-9a-fA-F]{3,8}\b/.test(css) && Array.from(css.matchAll(/rgba\(([^)]*)\)/g)).every((m) => m[1].startsWith("26,24,20,")));
+  check("I9 the cited research is gone", !/CallRail|InsideSales|MIT |sales-activity|reminder studies/i.test(code));
   for (const severity of ["worth_fixing", "severity", "critical", "urgent"]) {
     check(`I3 no severity language on the page: "${severity}"`, !new RegExp(severity, "i").test(strip(page)));
   }

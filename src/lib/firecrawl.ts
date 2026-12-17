@@ -9,7 +9,8 @@
 // Best-effort. Falls back gracefully — every function returns empty/null on any
 // failure so generation still proceeds with whatever signal is available.
 
-const FIRECRAWL_BASE = "https://api.firecrawl.dev/v1";
+// v2: Firecrawl switched /v1 off, and every call to it failed silently.
+const FIRECRAWL_BASE = "https://api.firecrawl.dev/v2";
 
 // Paths we'll opportunistically try on the same origin if the link map doesn't
 // surface them. Ordered by signal value.
@@ -118,6 +119,69 @@ export interface FirecrawlSearchResult {
   description: string;
 }
 
+/** A search that says why it came back empty: no key, out of credits, asked to
+ *  slow down, or anything else. */
+export type WebSearch =
+  | { ok: true; results: FirecrawlSearchResult[] }
+  | { ok: false; reason: "unconfigured" | "credits" | "rate" | "failed"; retryAfterMs?: number };
+
+/** One web search through Firecrawl's /search endpoint. Google operators such
+ *  as site: work. Costs 2 credits per 10 results. */
+export async function searchWeb(query: string, limit: number, timeoutMs = 25000): Promise<WebSearch> {
+  const apiKey = process.env.FIRECRAWL_API_KEY;
+  if (!apiKey || !query.trim()) return { ok: false, reason: "unconfigured" };
+  try {
+    const res = await fetch(`${FIRECRAWL_BASE}/search`, {
+      method: "POST",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ query, limit, sources: ["web"] }),
+    });
+    if (res.status === 402) return { ok: false, reason: "credits" };
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after"));
+      return { ok: false, reason: "rate", retryAfterMs: Number.isFinite(wait) && wait > 0 ? wait * 1000 : undefined };
+    }
+    if (!res.ok) return { ok: false, reason: "failed" };
+    const data = (await res.json()) as {
+      success?: boolean;
+      data?: { web?: { url?: string; title?: string; description?: string }[] };
+    };
+    if (!data.success) return { ok: false, reason: "failed" };
+    return {
+      ok: true,
+      results: (data.data?.web ?? []).map((d) => ({
+        url: d.url ?? "",
+        title: d.title ?? "",
+        description: d.description ?? "",
+      })),
+    };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+}
+
+/** The day this month's Firecrawl credits refill, or null. Free to read. */
+export async function creditsRefillOn(): Promise<Date | null> {
+  const apiKey = process.env.FIRECRAWL_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const res = await fetch(`${FIRECRAWL_BASE}/team/credit-usage`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    const body = (await res.json()) as { data?: { billingPeriodEnd?: string } };
+    const d = new Date(body.data?.billingPeriodEnd ?? "");
+    return Number.isNaN(d.getTime()) ? null : d;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Web search via Firecrawl's /search endpoint. Returns organic results
  * (title + description + url) — enough to read an owner name out of a snippet
@@ -127,35 +191,8 @@ export async function firecrawlSearch(
   query: string,
   limit = 6
 ): Promise<FirecrawlSearchResult[]> {
-  const apiKey = process.env.FIRECRAWL_API_KEY;
-  if (!apiKey || !query.trim()) return [];
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000);
-    const res = await fetch(`${FIRECRAWL_BASE}/search`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ query, limit }),
-    });
-    clearTimeout(timeout);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      success?: boolean;
-      data?: { url?: string; title?: string; description?: string }[];
-    };
-    if (!data.success || !Array.isArray(data.data)) return [];
-    return data.data.map((d) => ({
-      url: d.url ?? "",
-      title: d.title ?? "",
-      description: d.description ?? "",
-    }));
-  } catch {
-    return [];
-  }
+  const r = await searchWeb(query, limit);
+  return r.ok ? r.results : [];
 }
 
 // Pick up to N "high signal" subpage URLs from the homepage's link map, preferring

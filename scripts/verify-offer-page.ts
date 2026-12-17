@@ -46,7 +46,11 @@ import {
 import {
   AGREEMENT_URL,
   AGREEMENT_URL_ENV_VAR,
+  APP_URL,
   APP_URL_IS_LOCAL,
+  ASSET_PACKS_ENABLED,
+  DEMO_PATH,
+  LIVE_URL,
   MONTHLY_RETAINER_CAD,
   PAYMENT_URL,
   PAYMENT_URL_ENV_VAR,
@@ -238,16 +242,17 @@ for (const p of [
       !/LINK NOT SET|not set/i.test(onlyPay.replace(/<[^>]+>/g, " ")) && !/NEXT_PUBLIC_/.test(onlyPay));
   const comp = strip(read("src/components/client/ClientOffer.tsx"));
   check("E4 the component has no placeholder branch left to render", !/LINK NOT SET|missingEnvVar/.test(comp));
-  // …and the operator is told instead, naming the variable to set.
+  // …and the operator is told instead, naming the button that is missing.
   const problems = preSendProblems(null);
-  check("E5 the pre-send check names every unset closing link",
-    (Boolean(AGREEMENT_URL) || problems.some((p) => p.includes(AGREEMENT_URL_ENV_VAR))) &&
-      (Boolean(PAYMENT_URL) || problems.some((p) => p.includes(PAYMENT_URL_ENV_VAR))),
+  check("E5 the pre-send check names every missing closing button",
+    (Boolean(AGREEMENT_URL) || problems.some((p) => p.includes("Sign the agreement"))) &&
+      (Boolean(PAYMENT_URL) || problems.some((p) => p.includes("Pay now"))),
     problems.join(" | "));
   // …for THIS client: each screen passes the business's own agreement link in.
   for (const [rel, threaded] of [
     ["src/app/(dashboard)/library/page.tsx", /agreementUrl=\{item\.business\.agreementUrl\}/],
     ["src/components/call/ZoomRunner.tsx", /agreementUrl=\{business\.agreementUrl\}/],
+    ["src/components/businesses/ClientKit.tsx", /agreementUrl: string \| null;/],
   ] as const) {
     const src = strip(read(rel));
     check(`E5b ${rel} shows the pre-send check for this client`,
@@ -265,8 +270,8 @@ for (const p of [
 
 // ── F · A localhost URL can never be handed to a client ─────────────────────
 {
-  check("F1 localhost is recognised as unshareable",
-    APP_URL_IS_LOCAL ? PUBLIC_BASE_URL === undefined : PUBLIC_BASE_URL !== undefined);
+  check("F1 running on localhost, a client link points at the live site",
+    PUBLIC_BASE_URL === (APP_URL_IS_LOCAL ? LIVE_URL : APP_URL) && /^https:\/\//.test(LIVE_URL));
   const url = offerShareUrl("abc123");
   check("F2 the share URL is absolute or absent, never localhost",
     url === null || !/localhost|127\.0\.0\.1/.test(url), String(url));
@@ -276,6 +281,7 @@ for (const p of [
   // the two surfaces drift apart.
   for (const rel of [
     "src/app/(dashboard)/library/page.tsx",
+    "src/components/businesses/ClientKit.tsx",
     "src/app/(present)/library/[id]/calculator/page.tsx",
   ]) {
     const src = strip(read(rel));
@@ -352,7 +358,8 @@ for (const p of [
   eq("I3 every answered, uncovered question is still a row", o.leakRows.length, LEAKS.length);
   check("I4 …and not one row carries a figure", o.leakRows.every((r) => r.monthlyLow === null && r.monthlyHigh === null));
   check("I5 an unanswered sheet is not mistaken for a clean one", !o.allClean && o.cleanRows.length === 0);
-  const visible = render(o).replace(/<[^>]+>/g, " ");
+  // React writes an apostrophe as &#x27; — a reader sees an apostrophe.
+  const visible = render(o).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
   const setup = `CAD $${SETUP_FEE_CAD.toLocaleString("en-CA")}`;
   const retainer = `CAD $${MONTHLY_RETAINER_CAD.toLocaleString("en-CA")}`;
   const figures = (visible.match(/\$\s?[\d,]+/g) ?? []).map((f) => `CAD ${f.replace(/\s/g, "")}`);
@@ -553,7 +560,7 @@ for (const p of [
       check(`N7c (c) blank ${JSON.stringify(stored)} + env unset: the payment-only close, with no placeholder or env var name`,
         r.hrefs.includes(PAY) && !r.placeholder, r.hrefs.join(" "));
       check(`N7d (c) blank ${JSON.stringify(stored)} + env unset: the pre-send check names the gap`,
-        r.problems.includes(AGREEMENT_UNSET) && AGREEMENT_UNSET.includes(AGREEMENT_URL_ENV_VAR) && /this client/.test(AGREEMENT_UNSET),
+        r.problems.includes(AGREEMENT_UNSET) && /Sign the agreement/.test(AGREEMENT_UNSET),
         r.problems.join(" | "));
     }
     // A bad stored value behaves as blank on both sides — never as the href.
@@ -562,6 +569,40 @@ for (const p of [
     check("N8 an http:// stored link is ignored with the env set", badOn.href === ENV && !badOn.hrefs.includes(badOn.stored!));
     check("N8b …and with it unset: no button, and the gap is named",
       badOff.href === null && !badOff.signs && badOff.problems.includes(AGREEMENT_UNSET));
+  }
+}
+
+// ── Q · The Library card is the four things a client gets, and nothing else ─
+{
+  const kit = strip(read("src/components/businesses/ClientKit.tsx"));
+  eq("Q1 the four, in order",
+    Array.from(kit.matchAll(/<KitRow[\s\S]*?title="([^"]+)"/g)).map((m) => m[1]).join(" > "),
+    "Calculator > Demo > Offer page > Full scope one-pager");
+  check("Q2 everything it opens gets its own tab, off the shared one",
+    /target="_blank"/.test(kit.slice(kit.indexOf("function OpenLink("), kit.indexOf("function CopyLink("))));
+  const lib = strip(read("src/app/(dashboard)/library/page.tsx"));
+  check("Q3 the Library shows it whenever asset packs are off",
+    /\{open && !ASSET_PACKS_ENABLED && \(\s*<ClientKit/.test(lib) && /\{open && ASSET_PACKS_ENABLED && \(/.test(lib));
+
+  // The demo is a public file a client opens, so it must be whole and quiet:
+  // served at DEMO_PATH, and loading nothing from anywhere else.
+  check("Q4 /demo serves public/demo.html",
+    DEMO_PATH === "/demo" && /source: '\/demo', destination: '\/demo\.html'/.test(read("next.config.mjs")) && !gone("public/demo.html"));
+  check("Q5 the demo can load nothing external", /Content-Security-Policy" content="default-src 'none'/.test(read("public/demo.html")));
+
+  // Hidden means hidden: while the switch is off, no screen may offer a pack.
+  check("Q6 asset packs are one switch, and it is off", ASSET_PACKS_ENABLED === false);
+  for (const rel of [
+    "src/app/(dashboard)/crm/page.tsx",
+    "src/app/(dashboard)/businesses/page.tsx",
+    "src/app/(dashboard)/businesses/[id]/page.tsx",
+    "src/app/(dashboard)/dashboard/DashboardBody.tsx",
+    "src/app/(dashboard)/library/[id]/intake/page.tsx",
+    "src/app/(dashboard)/playbook/PlaybookBody.tsx",
+    "src/components/dashboard/CommandPalette.tsx",
+    "src/components/businesses/SavedBusinessCard.tsx",
+  ]) {
+    check(`Q7 ${rel} reads the switch`, (strip(read(rel)).match(/ASSET_PACKS_ENABLED/g) ?? []).length >= 2);
   }
 }
 

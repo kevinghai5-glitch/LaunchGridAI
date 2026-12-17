@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 import { redirect } from "next/navigation";
 import { TopBar } from "@/components/dashboard/TopBar";
 import { DashboardBody } from "./DashboardBody";
@@ -122,6 +123,7 @@ export default async function DashboardPage() {
     });
   }
   for (const g of recentGenerations) {
+    if (g.type === "ASSETS" && !ASSET_PACKS_ENABLED) continue;
     const label = g.type === "ASSETS" ? "Growth Infrastructure Pack" : g.type === "LEAD" ? "Lead system" : "Content system";
     events.push({
       kind: "generated",

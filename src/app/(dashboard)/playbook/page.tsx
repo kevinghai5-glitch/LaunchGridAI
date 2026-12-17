@@ -12,7 +12,7 @@ export default async function PlaybookPage() {
 
   return (
     <>
-      <TopBar title="Sales Playbook" subtitle="Sell the pack" />
+      <TopBar title="Sales Playbook" subtitle="Sell the build" />
       <PlaybookBody />
     </>
   );

@@ -1018,25 +1018,24 @@ function guards() {
     "src/lib/lead-csv.ts",
     "src/lib/lead-io.ts",
     "src/lib/outscraper.ts",
-    "src/app/(dashboard)/call-queue/lead-generator-card.tsx",
+    "src/app/(dashboard)/outbound/lead-generator-card.tsx",
     ...srcFiles("src/app/api/leads"),
   ];
   check("J0 the new route files are all there", NEW_FILES.length === 10, NEW_FILES.join(", "));
 
-  // The SDR flag: ONE constant decides; false shows the card, true the panel.
+  // The SDR flag: ONE constant decides whether the toggle and the panel show.
   const flag = /export const SDR_PANEL_ENABLED = (true|false);/.exec(read("src/lib/sdr-batches.ts"));
   check("J1a SDR_PANEL_ENABLED is one constant in sdr-batches.ts", !!flag);
   eq("J1b and it is false (the SDR program is paused)", flag?.[1], "false");
   const page = read("src/app/(dashboard)/call-queue/page.tsx");
   check("J1c page.tsx takes the flag from sdr-batches", /import \{ SDR_PANEL_ENABLED \} from "@\/lib\/sdr-batches";/.test(page));
-  const slot = /\{sdrOpen && \(SDR_PANEL_ENABLED \? <(\w+) \/> : <(\w+) \/>\)\}/.exec(page);
-  check("J1d the panel's slot is one ternary on the flag", !!slot);
-  const rendered = (on: boolean) => (slot ? (on ? slot[1] : slot[2]) : null);
-  eq("J1e flag false → LeadGeneratorCard is rendered", rendered(flag?.[1] === "true"), "LeadGeneratorCard");
-  eq("J1f flag true → SdrPanel is rendered, exactly as before", rendered(true), "SdrPanel");
-  eq("J1g SdrPanel appears in exactly one place in the page (the true branch)", (page.match(/<SdrPanel\b/g) ?? []).length, 1);
-  check("J1h the toggle reads SDR batches when on, Lead generator when off", /\{SDR_PANEL_ENABLED \? "SDR batches" : "Lead generator"\}/.test(page));
-  check("J1i the toggle title returns to the SDR one when on", /title=\{SDR_PANEL_ENABLED \? "Weekly per-setter CSVs" : /.test(page));
+  eq("J1d the SDR panel renders only behind the flag", page.match(/.*<SdrPanel\b.*/g)?.map((l) => l.trim()), ["{SDR_PANEL_ENABLED && sdrOpen && <SdrPanel />}"]);
+  check("J1e so does its toggle", /\{SDR_PANEL_ENABLED && \(\s*<button[^]*?SDR batches\s*<\/button>\s*\)\}/.test(page));
+  check("J1f the call queue no longer carries the Lead generator", !/LeadGenerator|lead-generator|Lead generator/.test(page));
+  eq("J1g Outbound keeps it only behind its own flag", read("src/app/(dashboard)/outbound/page.tsx").match(/.*<LeadGeneratorCard\b.*/g)?.map((l) => l.trim()), ["{LEAD_LISTS_ENABLED && <LeadGeneratorCard />}"]);
+  check("J1i and that flag is off", /export const LEAD_LISTS_ENABLED: boolean = false;/.test(read("src/lib/constants.ts")));
+  const nav = read("src/components/dashboard/Sidebar.tsx");
+  check("J1h Outbound sits right under Prospects in the nav", /label: "Prospects"[^\n]*\n\s*\{ id: "outbound", label: "Outbound"[^\n]*href: "\/outbound" \}/.test(nav));
   check("J1j the SDR panel itself is untouched and still exported", /export function SdrPanel\(\)/.test(read("src/app/(dashboard)/call-queue/sdr-panel.tsx")));
 
   // Google Places stays exactly where it was; nothing new uses it.
@@ -1050,7 +1049,7 @@ function guards() {
   const mentions = all.filter((f) => /OUTSCRAPER_API_KEY/.test(read(f)));
   check("J3c every file that names the key is a server module", mentions.every((f) => !isClient(f) && (f.startsWith("src/lib/") || f.startsWith("src/app/api/"))), mentions.join(", "));
   const clients = all.filter(isClient);
-  check("J3d the scan sees the client components", clients.includes("src/app/(dashboard)/call-queue/lead-generator-card.tsx") && clients.length > 10);
+  check("J3d the scan sees the client components", clients.includes("src/app/(dashboard)/outbound/lead-generator-card.tsx") && clients.length > 10);
   const leaks = clients.filter((c) => { const r = reachable(c); return r.has("src/lib/outscraper.ts") || r.has("src/lib/lead-io.ts"); });
   eq("J3e no client component reaches outscraper.ts or lead-io.ts, even indirectly", leaks, []);
   for (const pure of ["src/lib/lead-gen.ts", "src/lib/lead-csv.ts"]) {
@@ -1086,7 +1085,7 @@ function guards() {
   check("J6h the ledger and the run finish in ONE transaction", /\$transaction\(async \(tx\) =>[\s\S]*tx\.leadExport\.createMany[\s\S]*tx\.leadRun\.updateMany/.test(io));
   check("J6i a ledger collision re-picks instead of exporting twice", /P2002/.test(io) && /"conflict"/.test(io));
   check("J6j a cached place is never overwritten on re-find", /leadPlace\.createMany\(\{ data: rows\.map\(\(r\) => \(\{ userId, \.\.\.r \}\)\), skipDuplicates: true \}\)/.test(io));
-  check("J6k the card never links outside the app", !/href=\{?["'`]https?:/.test(read("src/app/(dashboard)/call-queue/lead-generator-card.tsx")));
+  check("J6k the card never links outside the app", !/href=\{?["'`]https?:/.test(read("src/app/(dashboard)/outbound/lead-generator-card.tsx")));
 
   // The migrations declare every field the schema does, with the same type:
   // the tables 20261028120000 created, plus the columns later ones ADDED (a

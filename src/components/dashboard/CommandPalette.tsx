@@ -30,6 +30,7 @@ import {
   Home,
   Target,
   Library,
+  Send,
   PhoneCall,
   CalendarDays,
   Workflow,
@@ -38,13 +39,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { STATUS_META } from "@/lib/call-queue";
-import { PROPOSAL_STATUSES } from "@/lib/constants";
+import { ASSET_PACKS_ENABLED, PROPOSAL_STATUSES } from "@/lib/constants";
 
 // ---------------------------------------------------------------------------
 // The static Pages list — the routes the sidebar actually links to, with the
 // same icons, so the palette can never invent a page that doesn't exist.
 // `keywords` are the other names he might type for the same place (the Studio
-// page titles itself "Workspace"; Opportunities is the businesses table).
+// page titles itself "Workspace"; Cold Call was Opportunities, Prospects was Library).
 // ---------------------------------------------------------------------------
 interface PageEntry {
   label: string;
@@ -55,12 +56,15 @@ interface PageEntry {
 
 const PAGES: PageEntry[] = [
   { label: "Home", href: "/dashboard", icon: Home, keywords: "home dashboard overview" },
-  { label: "Opportunities", href: "/businesses", icon: Target, keywords: "opportunities businesses leads prospects" },
-  { label: "Library", href: "/library", icon: Library, keywords: "library control centre assets clients" },
+  { label: "Cold Call", href: "/businesses", icon: Target, keywords: "cold call opportunities businesses leads" },
+  { label: "Prospects", href: "/library", icon: Library, keywords: "prospects library control centre assets clients" },
+  { label: "Outbound", href: "/outbound", icon: Send, keywords: "outbound linkedin leads owners decision makers generate" },
   { label: "Call Queue", href: "/call-queue", icon: PhoneCall, keywords: "call queue phone dial today" },
   { label: "Calendar", href: "/calendar", icon: CalendarDays, keywords: "calendar zoom callbacks booked meetings" },
   { label: "CRM", href: "/crm", icon: Workflow, keywords: "crm pipeline stages" },
-  { label: "Studio", href: "/studio", icon: Sparkles, keywords: "studio workspace generate preview deliverables" },
+  ...(ASSET_PACKS_ENABLED
+    ? [{ label: "Studio", href: "/studio", icon: Sparkles, keywords: "studio workspace generate preview deliverables" }]
+    : []),
 ];
 
 // What the API hands back — small flat objects only (see /api/search).

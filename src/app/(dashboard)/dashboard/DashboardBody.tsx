@@ -5,6 +5,7 @@ import { Eye, Sparkles, Check, FileText, Radar, ArrowUpRight, BookOpen, ChevronR
 import { LgButton } from "@/components/ui/lg-button";
 import { DotField } from "@/components/dashboard/DotField";
 import { Surface, PanelHeader, Spark, useCountUp } from "@/components/dashboard/os";
+import { ASSET_PACKS_ENABLED } from "@/lib/constants";
 import { CRM_BOARD_STAGES } from "@/lib/crm";
 
 interface BusinessRow {
@@ -113,14 +114,20 @@ export function DashboardBody({
         <div className="flex" style={{ gap: 8, marginTop: 24 }}>
           <Link href="/businesses">
             <LgButton variant="primary" icon="search">
-              Scan for opportunities
+              Find businesses to call
             </LgButton>
           </Link>
-          <Link href="/studio">
-            <LgButton variant="secondary" icon="sparkles">
-              Open Studio
-            </LgButton>
-          </Link>
+          {ASSET_PACKS_ENABLED ? (
+            <Link href="/studio">
+              <LgButton variant="secondary" icon="sparkles">
+                Open Studio
+              </LgButton>
+            </Link>
+          ) : (
+            <Link href="/library">
+              <LgButton variant="secondary">Open Prospects</LgButton>
+            </Link>
+          )}
           <Link href="/playbook">
             <LgButton variant="outline">
               <BookOpen size={14} strokeWidth={1.75} />
@@ -179,7 +186,7 @@ export function DashboardBody({
               Sales Playbook
             </div>
             <div style={{ fontSize: 14, color: "var(--text-3)" }}>
-              Deliverables explained, pricing & ROI math, copy-paste scripts, and objection handling — everything to close the deal.
+              Pricing & ROI math, copy-paste scripts, and objection handling — everything to close the deal.
             </div>
           </div>
           <div className="flex items-center flex-none" style={{ gap: 4, fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
@@ -241,10 +248,10 @@ export function DashboardBody({
         </Surface>
 
         <Surface padded={0}>
-          <PanelHeader title="Opportunities" sub="Auto-detected this week" />
+          <PanelHeader title="Cold Call" sub="Auto-detected this week" />
           <div style={{ padding: "6px 16px 16px" }}>
             {opportunities.length === 0 ? (
-              <EmptyRow text="No opportunities scored yet — run a scan to populate this." />
+              <EmptyRow text="No businesses found yet. Run a search to fill this." />
             ) : (
               opportunities.map((o) => (
               <Link
@@ -283,7 +290,8 @@ export function DashboardBody({
       </div>
 
       {/* Recent generations + Pipeline */}
-      <div className="grid" style={{ gridTemplateColumns: "1fr 1.2fr", gap: 8 }}>
+      <div className="grid" style={{ gridTemplateColumns: ASSET_PACKS_ENABLED ? "1fr 1.2fr" : "1fr", gap: 8 }}>
+        {ASSET_PACKS_ENABLED && (
         <Surface padded={0}>
           <PanelHeader
             title="Recent generations"
@@ -321,6 +329,7 @@ export function DashboardBody({
             )}
           </div>
         </Surface>
+        )}
 
         <Surface padded={0}>
           <PanelHeader

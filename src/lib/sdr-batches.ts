@@ -30,10 +30,10 @@ import { compareProspects, isCallableProspect } from "@/lib/crm";
 import { normalizePhone } from "@/lib/call-queue-csv";
 
 /**
- * THE SDR PROGRAM IS PAUSED. With this false, the call-queue page's toggle
- * opens the Lead generator card instead of the SDR panel and is labelled
- * "Lead generator". Flip it to true and the toggle, its label and the SdrPanel
- * come back exactly as they were. Nothing SDR is deleted while it is off: the
+ * THE SDR PROGRAM IS PAUSED. With this false, the call-queue page shows no SDR
+ * toggle and no panel. Flip it to true and both come back exactly as they were.
+ * (The Lead generator, which used that slot for a while, has its own page now:
+ * /outbound.) Nothing SDR is deleted while it is off: the
  * panel, its routes, the roster and the pool are all still here.
  */
 export const SDR_PANEL_ENABLED = false;
