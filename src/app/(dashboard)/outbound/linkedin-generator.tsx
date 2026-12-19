@@ -150,19 +150,22 @@ export function LinkedinGenerator({ latest }: { latest: LinkedinRunView | null }
         </Step>
       </div>
 
-      {run && (
+      {run && (run.running || run.note || run.found > 0) && (
         <div role="status" className="flex items-center" style={{ gap: 14, marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line-strong)" }}>
           {run.running && !stuck && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
-              {run.running ? `${run.niche}: found ${run.found} of ${run.target}` : `${run.niche}: ${people(run.found)} ready`}
-            </div>
+            {/* Progress while it runs. Once it's done, the button says it all. */}
+            {run.running && (
+              <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
+                {run.niche}: found {run.found} of {run.target}
+              </div>
+            )}
             {stuck ? (
               <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>The search stopped answering. What it found is saved.</div>
             ) : run.running ? (
               <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>Keep this page open.</div>
             ) : (
-              run.note && <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>{run.note}</div>
+              run.note && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{run.note}</div>
             )}
           </div>
           {stuck && (

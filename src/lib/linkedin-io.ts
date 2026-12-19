@@ -1,6 +1,6 @@
 // LinkedIn leads, the part that touches the world — SERVER ONLY.
 // linkedin-leads.ts decides what to search and who counts; this file runs the
-// search (Firecrawl, on its free monthly credits) and keeps the results.
+// search (Google, through Serper) and keeps the results.
 //
 // No repeats, three ways: a profile is one row for good (unique handle), a row
 // is handed to one run for good (runId is only ever set while it is null), and
@@ -8,7 +8,7 @@
 
 import type { LinkedinRun } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { creditsRefillOn, searchWeb, type FirecrawlSearchResult } from "@/lib/firecrawl";
+import { searchWeb } from "@/lib/serper";
 import {
   MAX_SEARCHES_PER_RUN,
   RESULTS_PER_SEARCH,
@@ -17,6 +17,7 @@ import {
   peopleFromResults,
   profileHandle,
   searchQuery,
+  type SearchResult,
 } from "@/lib/linkedin-leads";
 
 /** Longer than the step route's 60s, so a live step always outlasts its lease. */
@@ -32,7 +33,7 @@ export interface LinkedinRunView {
   note: string | null;
 }
 
-export const linkedinReady = (): boolean => Boolean(process.env.FIRECRAWL_API_KEY);
+export const linkedinReady = (): boolean => Boolean(process.env.SERPER_API_KEY);
 
 async function view(run: LinkedinRun): Promise<LinkedinRunView> {
   const found = await prisma.linkedinLead.count({ where: { runId: run.id } });
@@ -79,7 +80,7 @@ async function handedOutBefore(userId: string): Promise<Set<string>> {
 
 /** Save the decision makers in these results who use LinkedIn, for any run to
  *  hand over. Someone already saved is left exactly as they are. */
-export async function keepPeople(userId: string, nicheLabel: string, results: readonly FirecrawlSearchResult[]): Promise<number> {
+export async function keepPeople(userId: string, nicheLabel: string, results: readonly SearchResult[]): Promise<number> {
   const niche = nicheOf(nicheLabel);
   if (!niche) return 0;
   const before = await handedOutBefore(userId);
@@ -127,13 +128,10 @@ export async function stepLinkedinRun(userId: string, id: string): Promise<StepO
       return { run: await finish({ status: "done", note: "Active owners are harder to find in this industry. Press Generate to keep looking." }) };
     }
 
-    const result = await searchWeb(searchQuery(niche, search), RESULTS_PER_SEARCH, 40_000);
+    const result = await searchWeb(searchQuery(niche, search), RESULTS_PER_SEARCH);
     if (!result.ok) {
       if (result.reason === "rate") return { run: await finish(), waitMs: Math.min(result.retryAfterMs ?? 15_000, 60_000) };
-      if (result.reason === "credits") {
-        const day = (await creditsRefillOn())?.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/Toronto" });
-        return { run: await finish({ status: "done", note: `This month's free searches are used up. They come back ${day ? `on ${day}` : "next month"}.` }) };
-      }
+      if (result.reason === "credits") return { run: await finish({ status: "done", note: "Serper credits used up" }) };
       return { run: await finish(), failed: true };
     }
 

@@ -164,24 +164,6 @@ export async function searchWeb(query: string, limit: number, timeoutMs = 25000)
   }
 }
 
-/** The day this month's Firecrawl credits refill, or null. Free to read. */
-export async function creditsRefillOn(): Promise<Date | null> {
-  const apiKey = process.env.FIRECRAWL_API_KEY;
-  if (!apiKey) return null;
-  try {
-    const res = await fetch(`${FIRECRAWL_BASE}/team/credit-usage`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    const body = (await res.json()) as { data?: { billingPeriodEnd?: string } };
-    const d = new Date(body.data?.billingPeriodEnd ?? "");
-    return Number.isNaN(d.getTime()) ? null : d;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Web search via Firecrawl's /search endpoint. Returns organic results
  * (title + description + url) — enough to read an owner name out of a snippet

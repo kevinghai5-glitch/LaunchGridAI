@@ -32,7 +32,7 @@ interface Niche {
 const OTHER_RESTORATION = /\b(auto|car|classic|furniture|ecolog\w*|wetland|stream|habitat|art|antique|church|hair|dental|voting)\b/i;
 
 export const NICHES: readonly Niche[] = [
-  { label: "Roofing", search: "roofing", match: /\broof/i },
+  { label: "Roofing", search: "roofing", match: /(^|[^p])roof|\bexteriors\b/i },
   { label: "Pest control", search: "pest control", match: /\bpests?\b|termite|exterminat|mosquito|\bbugs?\b/i },
   { label: "Water restoration", search: "water damage restoration", match: /restor|water damage|flood|servpro|mitigation/i, not: OTHER_RESTORATION },
   { label: "Garage door repair", search: "garage door", match: /garage ?doors?|overhead doors?/i },
@@ -41,12 +41,12 @@ export const NICHES: readonly Niche[] = [
   { label: "Windows & doors", search: "windows and doors", match: /\bwindows?\b|\bdoors?\b/i, not: /garage|overhead door|microsoft|windows server/i },
   { label: "Fencing", search: "fence company", match: /\bfenc(e|es|ing)\b/i, not: /fencing (club|academy|coach|center|team)|olympic/i },
   { label: "Concrete & masonry", search: "concrete masonry", match: /concrete|mason/i },
-  { label: "Pressure washing", search: "pressure washing", match: /(pressure|power|soft)[ -]?wash/i },
+  { label: "Pressure washing", search: "pressure washing", match: /(pressure|power|soft)[ -]?(wash|clean)/i },
   { label: "Tree service", search: "tree service", match: /\btrees?\b|arbor/i },
   { label: "Fire & smoke restoration", search: "fire damage restoration", match: /restor|fire damage|smoke damage|servpro/i, not: OTHER_RESTORATION },
   { label: "Mold remediation", search: "mold remediation", match: /\bmou?ld\b|remediation/i, not: /injection|tooling|\bsoil|cyber|vulnerabilit/i },
   { label: "Plumbing", search: "plumbing", match: /plumb/i },
-  { label: "HVAC", search: "HVAC", match: /hvac|heating|cooling|air condition|furnace/i },
+  { label: "HVAC", search: "HVAC", match: /hvac|heating|cooling|air condition|furnace|\bmechanical\b|comfort (systems|specialists)/i },
   { label: "Electrical", search: "electrical contractor", match: /electric/i, not: /electric (vehicle|car|bike|scooter)s?|general electric/i },
   { label: "Locksmith", search: "locksmith", match: /locksmith|\block (and|&) key|\blocks?\b/i },
 ];
@@ -56,12 +56,12 @@ export const nicheOf = (label: string): Niche | undefined => NICHES.find((n) => 
 
 export const DEFAULT_TARGET = 20;
 export const MAX_TARGET = 100;
-/** Results asked for per search, 10 free credits. Well-connected owners turn up
- *  as often at the end of a page as at the top. What a run doesn't use is kept
- *  for the next one. */
-export const RESULTS_PER_SEARCH = 50;
-/** A thin niche must not be able to use up the month's credits in one go. */
-export const MAX_SEARCHES_PER_RUN = 25;
+/** One page, 1 credit. In testing the first page found about 3 leads a credit
+ *  and the pages after it about 1, so the next city is the better buy. What a
+ *  run doesn't use is kept for the next one. */
+export const RESULTS_PER_SEARCH = 10;
+/** A thin niche must not be able to use up the search credits in one go. */
+export const MAX_SEARCHES_PER_RUN = 75;
 
 /** "20", 20 → 20. Anything outside 1–100 is pulled back in. */
 export function clampTarget(v: unknown): number {
@@ -73,13 +73,14 @@ export function clampTarget(v: unknown): number {
 // Searches: one niche × one city, never the same one twice
 // ---------------------------------------------------------------------------
 
-/** The wordings, best first. Plain words beat quotes and ORs here, and "500+
- *  connections on LinkedIn" makes Google show each person's connection count.
- *  The id is stored with every search; 0 and 1 were the first version's. */
+/** The wordings, best first. Plain words beat quotes and ORs here, and asking
+ *  for "connections" makes Google show each person's count. Each one finds
+ *  mostly different people. The id is stored with every search; 0 to 4 were
+ *  used on Firecrawl, whose results differ, so they don't count as done here. */
 const WORDINGS = [
-  { id: 2, role: "CEO founder", expect: 4 },
-  { id: 3, role: "owner", expect: 3 },
-  { id: 4, role: "president", expect: 3 },
+  { id: 5, words: (trade: string, place: string) => `${trade} owner ${place} followers connections`, expect: 3.3 },
+  { id: 6, words: (trade: string, place: string) => `owner ${trade} ${place} 500+ connections`, expect: 2.7 },
+  { id: 7, words: (trade: string, place: string) => `CEO founder ${trade} ${place} 500+ connections on LinkedIn`, expect: 2 },
 ] as const;
 
 const STATE_NAME: Record<string, string> = Object.fromEntries(
@@ -95,8 +96,8 @@ export const searchKey = (s: Search): string => `${s.locality}|${s.variant}`;
 export function searchQuery(niche: Niche, s: Search): string {
   const [city, code] = s.locality.split(",").map((x) => x.trim());
   const country = regionOfLocality(s.locality) === "CA" ? " Canada" : "";
-  const role = WORDINGS.find((w) => w.id === s.variant)?.role ?? WORDINGS[0].role;
-  return `site:linkedin.com/in ${role} ${niche.search} ${city} ${STATE_NAME[code] ?? code}${country} 500+ connections on LinkedIn`;
+  const { words } = WORDINGS.find((w) => w.id === s.variant) ?? WORDINGS[0];
+  return `site:linkedin.com/in ${words(niche.search, `${city} ${STATE_NAME[code] ?? code}${country}`)}`;
 }
 
 /** Searched last: startup founders and executives crowd the trades out here.
@@ -141,9 +142,11 @@ export interface LinkedinPerson {
 /** Fewer than this and it's most likely an account nobody opens. */
 export const MIN_NETWORK = 100;
 
-/** "2K followers 500+ connections" → { connections: 500, followers: 2000 }. */
+/** "2K followers 500+ connections" → { connections: 500, followers: 2000 }.
+ *  Google cuts long text short, so "Location: Miami · 500+ ..." counts too: the
+ *  number after the location, or after the followers, is always connections. */
 export function networkIn(text: string): Pick<LinkedinPerson, "connections" | "followers"> {
-  const c = /(\d[\d,]*)\+? connections?\b/i.exec(text);
+  const c = /(\d[\d,]*)\+? connections?\b/i.exec(text) ?? /(?:Location: [^·]+ ·|followers) (\d[\d,]*)\+? ?(?:\.{3}|…)\s*$/.exec(text);
   const f = /(\d[\d,]*(?:\.\d+)?)\s?([KM])?\+? followers?\b/i.exec(text);
   const n = (v: string): number => Number(v.replace(/,/g, ""));
   return {
@@ -170,7 +173,7 @@ export function profileHandle(url: string): string | null {
 }
 
 const NOT_THE_BOSS =
-  /\b(former|formerly|retired|ex|past|previous|previously|seeking|aspiring|looking for|assistant to)\b|\b(product|process|project|home) ?owner\b|\bowner'?s? rep|\bpresident'?s club|\b(hoa|association|chapter|student|class|union|local|division|divisional|regional|area|branch) president\b/i;
+  /\b(former|formerly|ex|past|previous|previously)[\s-]+([\w&/.,-]+\s+){0,2}(co-?)?(owner|founder|president|ceo|chief|proprietor)|\((former|sold)\)|\b(retired|seeking|aspiring|looking for|assistant to|account (executive|manager|owner))\b|\b(product|process|project|home) ?owner\b|\bowner'?s? rep|\bpresident'?s club|\b(hoa|association|chapter|student|class|union|local|division|divisional|regional|area|branch) president\b/i;
 const VICE = /\b(vice|v[-. ]+president|vp|svp|evp|avp)\b/i;
 const OWNS = /\b(co-?)?(owner|founder|proprietor)\b/i;
 
@@ -183,16 +186,19 @@ export function isDecisionMaker(role: string): boolean {
 
 /** Runs a company that sells TO the trade, not one that does the work. */
 const SELLS_TO_THE_TRADE =
-  /\b(marketing|advertising|seo|ads agency|agency|saas|software|podcast|magazine|lead gen\w*|leads|recruit\w*|staffing|coach\w*|consult\w*|advisory|association|\w*suppl(?:y|ies|ier)|ai|startup|stealth|y ?combinator|distribut\w*|wholesale|manufactur\w*|attorney|lawyer|law firm|insurance (agency|agent|broker\w*|services)|helping (\w+ )?(roofers|plumbers|contractors|electricians|companies|businesses|owners))\b|\bfor (roofers|plumbers|contractors|electricians|locksmiths|home service\w*)\b/i;
+  /\b(marketing|advertising|seo|ads agency|agency|saas|software|podcast|magazine|lead gen\w*|leads|recruit\w*|staffing|coach\w*|mentor\w*|speaker|academy|success group|consult\w*|advisory|association|\w*suppl(?:y|ies|ier)|lumber|building (products|materials)|ai|startup|stealth|y ?combinator|distribut\w*|wholesale|manufactur\w*|attorney|lawyer|law firm|insurance (agency|agent|broker\w*|services)|helping (\w+ )?(roofers|plumbers|contractors|electricians|companies|businesses|owners))\b|\bfor (roofers|plumbers|contractors|electricians|locksmiths|home service\w*)\b/i;
 
 const EMOJI = new RegExp("[\\p{Extended_Pictographic}\\uFE0F]", "gu");
 const tidy = (s: string): string =>
   s
     .replace(/\s*[|·-]\s*LinkedIn\s*$/i, "")
     .replace(EMOJI, "")
+    .replace(/\s*[★☆●▪◆]+\s*/g, " | ")
     .replace(/\s+/g, " ")
+    .replace(/\b(at|of)(?=[A-Z][a-z])/g, "$1 ")
     .replace(/[\s|,·-]*(\.{2,}|…)\s*$/, "")
     .replace(/(\s+(and|of|at|the|in|&))+$/i, "")
+    .replace(/[\s|,·;-]+$/, "")
     .trim();
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -200,7 +206,7 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** "Jordan Murad, ACE" → "Jordan Murad". Null when it isn't a person's name:
  *  some businesses run a personal profile under the company name. */
 function personName(raw: string, niche: Niche): string | null {
-  const name = tidy(raw).split(/,|\(|\|/)[0].replace(/^(owner|mr|mrs|ms|dr)\.? /i, "").trim();
+  const name = tidy(raw).replace(/\s*\([^)]*\)/g, "").split(/,|\(|\|/)[0].replace(/^(owner|mr|mrs|ms|dr)\.? /i, "").trim();
   const words = name.split(" ").filter(Boolean);
   if (words.length < 2 || words.length > 5 || /\d/.test(name) || niche.match.test(name)) return null;
   if (/\b(llc|inc|ltd|corp|company|services?|solutions|group)\b/i.test(name)) return null;
@@ -212,10 +218,12 @@ const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const TITLE_WORDS =
   /\b(co|sole|business|company|small|owner|founder|president|ceo|c\.e\.o|chief|executive|officer|operator|operating|general|manager|managing|member|partner|principal|proprietor|and|advisor|team|leader|entrepreneur|investor|visionary)\b/gi;
 
+const isBareTitle = (role: string): boolean => !/[a-z]/i.test(role.replace(TITLE_WORDS, ""));
+
 /** A role with no business in it ("Owner") gets the business the result lists
  *  next to it: "Jo Doe. Owner. Caliber Roofing. Winder, Georgia, …". */
 function withBusiness(role: string, description: string): string {
-  if (/[a-z]/i.test(role.replace(TITLE_WORDS, ""))) return role;
+  if (!isBareTitle(role)) return role;
   const listed = /Experience: ([^·]{2,80}?) ·/.exec(description);
   if (listed && !/^self[- ]employed$/i.test(listed[1].trim())) return `${role} at ${listed[1].trim()}`;
   const next = new RegExp(`(?:^|\\. )${esc(role)}\\. ([^·]{2,80}?)\\. (?:[A-Z][a-z]{2} \\d{4} -|[A-Z][^.·]{2,40}, [A-Z]|Greater |\\d)`, "i").exec(description);
@@ -257,32 +265,87 @@ export function locationIn(text: string): string | null {
   return said && !/^(United States|Canada|USA)$/i.test(said.trim()) && !/\d/.test(said) ? said.trim() : null;
 }
 
-export function personFromResult(r: { url: string; title: string; description: string }, niche: Niche): LinkedinPerson | null {
+export interface SearchResult {
+  url: string;
+  title: string;
+  description: string;
+  /** Google's own line for a profile: "Tulsa, Oklahoma, United States · Owner ·
+   *  Example Roofing". Not every result has one. */
+  subtitle?: string;
+}
+
+/** The subtitle's three parts, or null when it isn't those three. */
+function currentJob(subtitle: string | undefined): { place: string; title: string; company: string } | null {
+  const parts = (subtitle ?? "").split(" · ").map(tidy);
+  if (parts.length !== 3 || parts.some((p) => !p)) return null;
+  return { place: parts[0], title: parts[1], company: /^self[- ]employed$/i.test(parts[2]) ? "" : parts[2] };
+}
+
+/** "Owner at …", "CEO, …", "Owner | …": the role goes on to name a business. */
+const NAMES_A_BUSINESS = /\b(at|of)\b|[@,|]/i;
+/** "Owner Example Plumbing Aug 2003 - Jan 2019": finished, so not their trade now. */
+const PAST_JOB = /[^.·|]*\b[A-Z][a-z]{2} \d{4} - [A-Z][a-z]{2} \d{4}/g;
+
+const letters = (s: string): string => s.toLowerCase().replace(/\b(llc|inc|corp|co)\b|[^a-z0-9]/g, "");
+/** "Owner Example Roofing" already says "Example Roofing, LLC". */
+const sameWords = (title: string, company: string): boolean => letters(title).includes(letters(company));
+
+/** "Owner at Example Roofing. Example Roofing" → the part that says who they
+ *  are. "Owner. Example Electric" → "Owner at Example Electric". */
+function oneSentence(role: string): string {
+  const parts = role
+    .replace(/ (University|College) of .*$/, "")
+    .split(/(?<=[a-z0-9]{2})\. (?=[A-Z0-9])/)
+    .reduce<string[]>((out, p) => (/\b(inc|corp|co|ltd|st|jr|sr)$/i.test(out[out.length - 1] ?? "") ? [...out.slice(0, -1), `${out[out.length - 1]}. ${p}`] : [...out, p]), []);
+  if (parts.length < 2) return parts[0] ?? role;
+  return parts.find((p) => isDecisionMaker(p) && !isBareTitle(p)) ?? (isDecisionMaker(parts[0]) ? `${parts[0]} at ${parts[1]}` : role);
+}
+
+/** "Student | Founder, Example Roofing | Dad of two" → "Founder, Example
+ *  Roofing". A bare "CEO | Example Roofing" keeps the part that names it. */
+function shortRole(role: string): string {
+  const parts = role.split(/\s*\|\s*/).filter(Boolean);
+  const i = parts.findIndex(isDecisionMaker);
+  if (i < 0) return /\bI(?:['’]m| am)\b/.test(role) ? "" : role;
+  const own = oneSentence(parts[i].replace(/\s*(\.{3}|…|\d[\d.,]*K? followers).*$/, ""));
+  if (/\bI(?:['’]m| am)\b/.test(own)) return "";
+  return isBareTitle(own) && parts[i + 1] ? `${own} | ${parts[i + 1]}` : own;
+}
+
+export function personFromResult(r: SearchResult, niche: Niche): LinkedinPerson | null {
   const handle = profileHandle(r.url);
   if (!handle) return null;
   const title = tidy(r.title);
   const cut = / [-–—] /.exec(title);
   if (!cut) return null;
-  const description = r.description.replace(/\s+/g, " ").trim();
-  const everything = `${title} ${description}`;
+  const description = r.description.replace(/\s+/g, " ").replace(/・/g, "·").trim();
+  const job = currentJob(r.subtitle);
+  const everything = `${title} ${description} ${r.subtitle ?? ""}`;
   if (ABROAD.test(everything)) return null;
-  if (!niche.match.test(everything) || niche.not?.test(title)) return null;
+  if (!niche.match.test(everything.replace(PAST_JOB, "")) || niche.not?.test(title)) return null;
   const name = personName(title.slice(0, cut.index), niche);
   const headline = tidy(title.slice(cut.index + cut[0].length)).replace(/\s*\([^)]*$/, "");
-  const role = currentRole(headline, description);
-  if (!name || !role || SELLS_TO_THE_TRADE.test(`${headline} ${role}`)) return null;
+  // What they say about themselves first; the job Google lists fills the gaps.
+  const listed = job && isDecisionMaker(job.title) ? (job.company && !sameWords(job.title, job.company) ? `${job.title} at ${job.company}` : job.title) : null;
+  const said = currentRole(headline, description);
+  const role = shortRole(said && !(listed && !NAMES_A_BUSINESS.test(said)) ? said : (listed ?? ""));
+  if (!name || !role || SELLS_TO_THE_TRADE.test(`${headline} ${role} ${job?.company ?? ""}`)) return null;
+  // Google lists another job for them now, somewhere the headline doesn't mention.
+  if (job && !listed && !(job.company && role.toLowerCase().includes(job.company.toLowerCase().split(/,| (?:llc|inc)\b/)[0]))) return null;
+  // The trade only came up in passing, and nothing says what they run.
+  if (!niche.match.test(`${headline} ${role} ${job?.company ?? ""}`) && !NAMES_A_BUSINESS.test(role)) return null;
   return {
     handle,
     url: `https://www.linkedin.com/in/${encodeURIComponent(handle)}`,
     name,
     role: capital(role).slice(0, 160),
-    location: locationIn(headline ? description.split(headline).join(" | ") : description),
+    location: (job && locationIn(`Location: ${job.place}`)) ?? locationIn(headline ? description.split(headline).join(" | ") : description),
     ...networkIn(description),
   };
 }
 
 /** A page of results → the decision makers on it who use LinkedIn, each once. */
-export function peopleFromResults(results: readonly { url: string; title: string; description: string }[], niche: Niche): LinkedinPerson[] {
+export function peopleFromResults(results: readonly SearchResult[], niche: Niche): LinkedinPerson[] {
   const seen = new Set<string>();
   return results.flatMap((r) => {
     const p = personFromResult(r, niche);

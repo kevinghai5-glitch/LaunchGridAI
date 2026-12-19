@@ -21,7 +21,7 @@ const network = (l: { connections: number | null; followers: number | null }): s
       : null;
 
 // The board: one tab per press of Generate, newest first, and that run's
-// people underneath, best connected first. A name goes grey once opened.
+// people underneath, best connected first. A name turns green once opened.
 export default async function LinkedinBoard({ searchParams }: { searchParams: { run?: string } }) {
   const session = await getServerSession(authOptions);
   if (!session) return null;
