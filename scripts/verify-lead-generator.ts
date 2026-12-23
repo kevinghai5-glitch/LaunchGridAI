@@ -1035,7 +1035,19 @@ function guards() {
   eq("J1g Outbound keeps it only behind its own flag", read("src/app/(dashboard)/outbound/page.tsx").match(/.*<LeadGeneratorCard\b.*/g)?.map((l) => l.trim()), ["{LEAD_LISTS_ENABLED && <LeadGeneratorCard />}"]);
   check("J1i and that flag is off", /export const LEAD_LISTS_ENABLED: boolean = false;/.test(read("src/lib/constants.ts")));
   const nav = read("src/components/dashboard/Sidebar.tsx");
-  check("J1h Outbound sits right under Prospects in the nav", /label: "Prospects"[^\n]*\n\s*\{ id: "outbound", label: "Outbound"[^\n]*href: "\/outbound" \}/.test(nav));
+  // The sidebar's sections, in the owner's order (2026-12-23): Home on top,
+  // then finding clients, then fulfilling for them. Read off the list itself,
+  // with the commented-out Dial Status line left out.
+  const navOrder = nav
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("//"))
+    .join("\n")
+    .match(/heading: "[^"]+"|label: "[^"]+"/g)
+    ?.map((m) => (m.startsWith("heading") ? `[${m.slice(10, -1)}]` : m.slice(8, -1)))
+    .join(" ");
+  eq("J1h the nav is Home, then Find Clients, then Fulfillment, each in order", navOrder,
+    "[Overview] Home [Find Clients] Cold Call Call Queue Outbound Broker [Fulfillment] Prospects Calendar CRM");
+  check("J1h2 Outbound still opens /outbound", /\{ id: "outbound", label: "Outbound"[^\n]*href: "\/outbound" \}/.test(nav));
   check("J1j the SDR panel itself is untouched and still exported", /export function SdrPanel\(\)/.test(read("src/app/(dashboard)/call-queue/sdr-panel.tsx")));
 
   // Google Places stays exactly where it was; nothing new uses it.

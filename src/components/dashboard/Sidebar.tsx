@@ -39,28 +39,19 @@ type NavItem = {
   badgeKey?: "opportunities" | "pipeline";
 };
 
-// Ordered by the actual deal workflow: start → find a prospect → build the
-// deliverable → reach out and close.
+// Two halves of the work (owner ruling, 2026-12-23): finding clients, then
+// fulfilling for the ones who booked. Home sits above both.
 const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Overview",
     items: [{ id: "dashboard", label: "Home", icon: Home, href: "/dashboard" }],
   },
   {
-    heading: "Find & Build",
+    heading: "Find Clients",
     items: [
       // Shown as "Cold Call" and "Prospects" since Dec 2026. The routes and the
       // code comments still use the old names, Opportunities and Library.
       { id: "businesses", label: "Cold Call", icon: Target, href: "/businesses", badgeKey: "opportunities" },
-      { id: "library", label: "Prospects", icon: Library, href: "/library" },
-      { id: "outbound", label: "Outbound", icon: Send, href: "/outbound" },
-      // The weekend side business (micro1 referrals), not ReclaimedHQ work.
-      { id: "broker", label: "Broker", icon: Handshake, href: "/broker" },
-    ],
-  },
-  {
-    heading: "Sell & Close",
-    items: [
       { id: "call-queue", label: "Call Queue", icon: PhoneCall, href: "/call-queue" },
       // Dial Status is HIDDEN, not removed. Exporting the CSV marks a lead
       // "dialed" and soft-deletes it in the same request, and every query on that
@@ -72,6 +63,15 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
       // status and the export's clear reads it to decide what it may not touch.
       // Only the way in is gone. Restore by uncommenting.
       // { id: "dial-status", label: "Dial Status", icon: PhoneOff, href: "/dial-status" },
+      { id: "outbound", label: "Outbound", icon: Send, href: "/outbound" },
+      // The weekend side business (micro1 referrals), not ReclaimedHQ work.
+      { id: "broker", label: "Broker", icon: Handshake, href: "/broker" },
+    ],
+  },
+  {
+    heading: "Fulfillment",
+    items: [
+      { id: "library", label: "Prospects", icon: Library, href: "/library" },
       { id: "calendar", label: "Calendar", icon: CalendarDays, href: "/calendar" },
       { id: "crm", label: "CRM", icon: Workflow, href: "/crm", badgeKey: "pipeline" },
     ],
