@@ -1354,14 +1354,11 @@ const OTHER_DEFINITION_SOURCES = {
   clientDocumentVocabulary: {
     file: PUBLIC_PROPOSAL,
     tokens: [
-      "--ink", "--ink-muted", "--heading", "--accent-tint", "--good", "--critical",
-      // The ON-INK trio, added 2026-09-01 when the offer page took the
-      // deliverables' treatment: its cover is painted --ink, and the
-      // light-ground tokens fail on it (--accent 4.46:1, --ink-muted 3.10:1,
-      // both under the 4.5 AA floor). Same three values as _shell.ts.
-      // (The mono face came with them and left 2026-12-23: the offer page
-      // carries no monospace font. verify-offer-page R15 holds it out.)
-      "--on-ink-accent", "--on-ink-muted", "--on-ink-rule",
+      "--ink", "--ink-muted", "--accent-tint", "--good", "--critical",
+      // --heading and the ON-INK trio left 2026-12-23, when the offer page took
+      // the calculator's look: one typeface, so no separate heading face, and
+      // no dark cover, so nothing is set on ink. (The mono face left the same
+      // day; verify-offer-page R15 holds it out.)
     ],
     why:
       "the CLIENT-DOCUMENT vocabulary. Declared inside `.lgp` in the component itself so the cream " +

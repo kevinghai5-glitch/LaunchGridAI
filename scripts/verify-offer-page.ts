@@ -289,7 +289,7 @@ for (const p of [
   // the environment happens to be configured when this runs.
   const bare = render({ ...o, agreement: undefined, payment: undefined });
   const bareVisible = bare.replace(/<[^>]+>/g, " ");
-  check("E3 with neither link set there is no closing section at all", !/Ready to start/.test(bareVisible));
+  check("E3 with neither link set there is no closing block at all", !/class="lgp-close"|<a[\s>]/.test(bare) && !/Sign first/.test(bareVisible));
   check("E3b …and no env var name or placeholder reaches the client",
     !/LINK NOT SET|not set/i.test(bareVisible + visible) && !/NEXT_PUBLIC_/.test(bare + html));
   const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay CAD $1,500", href: "https://pay.example/x" } });
@@ -297,7 +297,7 @@ for (const p of [
     /href="https:\/\/pay\.example\/x"/.test(onlyPay) && !/Sign the agreement/.test(onlyPay) &&
       !/LINK NOT SET|not set/i.test(onlyPay.replace(/<[^>]+>/g, " ")) && !/NEXT_PUBLIC_/.test(onlyPay));
   check("E3d …and the note does not tell them to sign something that is not there",
-    !/Sign first/.test(seen(onlyPay)) && /Kickoff is the same week\./.test(seen(onlyPay)), seen(onlyPay).slice(-200));
+    !/Sign first|Sign the agreement|then pay/.test(seen(onlyPay)), seen(onlyPay).slice(-200));
   const comp = strip(read("src/components/client/ClientOffer.tsx"));
   check("E4 the component has no placeholder branch left to render", !/LINK NOT SET|missingEnvVar/.test(comp));
   // …and the operator is told instead, naming the button that is missing.
@@ -398,7 +398,10 @@ for (const p of [
   eq("H3 no leak rows", clean.leakRows.length, 0);
   eq("H4 every question came back covered", clean.cleanRows.length, LEAKS.length);
   const html = render(clean);
-  check("H5 the page still renders the build", html.includes(WORKFLOWS[0].name));
+  // The page is three things (owner ruling, 2026-12-23): the monthly total,
+  // the price card and the two buttons. With nothing lost there is no total to
+  // state, so the all-clean page is the price card and the buttons.
+  check("H5 the all-clean page is still the price card", (html.match(/class="lgp-price"/g) ?? []).length === 1);
   // The price is the mode's: founding shows the founding fee, standard the build.
   for (const mode of ["founding", "standard"] as const) {
     const text = seen(render(offerFor(false, {}, mode)!));
@@ -406,14 +409,14 @@ for (const p of [
     check(`H6 the ${mode} page still renders its price`, text.includes(want), want);
   }
   check("H7 it does not read as a failure", !/error|failed|unavailable/i.test(html.replace(/<[^>]+>/g, " ")));
-  check("H8 it says so in one line", /No leak found\. Every area we asked about came back covered\./.test(seen(html)));
-  check("H9 …with no pills and no total", !/lgp-pill"/.test(html) && !/a month, from your scan/.test(seen(html)));
+  check("H8 it states no loss it did not find", !/is losing|Estimate, not a guarantee|a month\b/.test(seen(html)));
+  check("H9 …with no pills and no total", !/class="lgp-(pill|figure)"/.test(html));
 }
 
 // ── I · No numbers, no figures ──────────────────────────────────────────────
 // Without their enquiry count and job value every figure would be built on a
-// number nobody gave us. The leaking areas are still named, as pills, and no
-// leak figure appears anywhere on the page.
+// number nobody gave us. So the monthly total is left out, and the page is the
+// price card and the buttons: no leak figure appears anywhere on it.
 {
   const inputs = emptyInputs();
   for (const q of LEAKS) inputs.answers[q.id] = q.options.length - 1;
@@ -437,8 +440,8 @@ for (const p of [
       figures.length > 0 && figures.every((f) => PRICES[mode].includes(f)), figures.join(" "));
   }
   const visible = seen(render(o));
-  check("I7 no total without a total", !/a month, from your scan|What that adds up to|Estimated/.test(visible));
-  check("I8 every leaking area is still named", o.leakRows.every((r) => visible.includes(r.label)));
+  check("I7 no total without a total", !/is losing|a month\b|Estimate, not a guarantee|What that adds up to|Estimated/.test(visible));
+  check("I8 no leaking area is named: the page has no rows and no pills", o.leakRows.length > 0 && o.leakRows.every((r) => !visible.includes(r.label)));
   // No rows and no math: what they answered and what it costs in words stay in
   // the calculator, where they were said out loud.
   const worstOption = LEAKS[0].options[LEAKS[0].options.length - 1];
@@ -483,10 +486,12 @@ for (const p of [
   check("J6 nothing on the page reads 50–50", !/\$50–50/.test(visible));
 }
 
-// ── K · The build: fifteen in the catalogue, listed by name ─────────────────
-// The page used to open each workflow into a demo. It is a short page now: the
-// installed names as a plain list, no demos, and nothing about what is not
-// being installed. The demos stay in the catalogue and in WorkflowDemo.tsx.
+// ── K · The build: fifteen in the catalogue, and none of it on the page ─────
+// The page used to list what is installed, and before that to open each
+// workflow into a demo. It names no workflow now (owner ruling, 2026-12-23).
+// The build is still decided and still in the data, for the operator's screens;
+// the demos stay in the catalogue. WorkflowDemo.tsx went with the page that
+// used it.
 {
   eq("K1 fifteen workflows", WORKFLOWS.length, 15);
   const names = WORKFLOWS.map((w) => w.name);
@@ -503,15 +508,12 @@ for (const p of [
   check("K6 an omitted workflow carries no demo — no pitch for work we are not doing",
     offerFor(true, { "text-to-pay": false })!.omitted.every((w) => !w.demo));
   const html = render(all);
-  const listed = (h: string) =>
-    Array.from((/<ul class="lgp-list">([\s\S]*?)<\/ul>/.exec(h)?.[1] ?? "").matchAll(/<li>([^<]+)<\/li>/g))
-      .map((m) => m[1].replace(/&amp;/g, "&"));
-  check("K7 the list is the ticked workflows, by name, in order",
-    listed(html).join("|") === all.installed.map((w) => w.name).join("|"), listed(html).join(" | "));
+  check("K7 no workflow is named on the page",
+    all.installed.length > 0 && all.installed.every((w) => !seen(html).includes(w.name)) && !/class="lgp-(list|note)"/.test(html));
   const fewer = offerFor(true, Object.fromEntries(DECIDABLE_WORKFLOWS.map((w) => [w.id, false])))!;
   const fewerHtml = render(fewer);
-  check("K8 …and it moves when a workflow is switched off",
-    listed(fewerHtml).length === fewer.installedCount && fewer.installedCount < all.installedCount);
+  check("K8 switching a workflow off moves the build in the data, and not one word on the page",
+    fewer.installedCount < all.installedCount && fewer.installed.length === fewer.installedCount && seen(fewerHtml) === seen(html));
   check("K8b a workflow that is not installed is not on the page at all",
     fewer.omitted.length > 0 &&
       fewer.omitted.every((w) => !seen(fewerHtml).includes(w.name) && !seen(fewerHtml).includes(w.omittedBecause ?? "\u0000")) &&
@@ -519,14 +521,12 @@ for (const p of [
   check("K9 no demos on the page: no card opens a dialog",
     !/aria-haspopup|<dialog|lgp-card|lgp-demo/.test(html) &&
       !/WorkflowDemo/.test(strip(read("src/components/client/ClientOffer.tsx"))));
-  check("K9b the list ends on the handover line",
-    /Built inside your own account and handed over working\./.test(seen(html)));
-  const comp = strip(read("src/components/client/WorkflowDemo.tsx"));
-  check("K10 hand-off chips only reach workflows in THIS build",
-    /handsOffTo\.map\(\(id\) => byId\.get\(id\)\)\.filter/.test(comp));
+  check("K9b the demo component is gone with the page that used it, and nothing imports it",
+    gone("src/components/client/WorkflowDemo.tsx") &&
+      filesUnder("src").every((rel) => !/client\/WorkflowDemo|WorkflowDemos|DEMO_CSS/.test(read(rel))));
 }
 
-// ── L · The header names the trade and a real city ─────────────────────────
+// ── L · The trade and a real city are still read; the page has no header ───
 {
   const manual = buildClientOffer({
     business: { name: "Crangle Roofing", industry: "Roofing", city: "ON M5V 1K4", address: "12 King St W, Toronto, ON M5V 1K4, Canada", agreementUrl: null },
@@ -535,7 +535,15 @@ for (const p of [
   })!;
   eq("L1 a postal code stored as the city is read back out of the address", manual.business.city, "Toronto");
   eq("L2 the trade is the lead record's", manual.business.trade, "Roofing");
-  check("L3 the subtitle reads trade · city", render(manual).includes("Roofing · Toronto"));
+  {
+    const page = render(manual);
+    // A document says who it is for. The name is its title and is in the label
+    // over the figure; the trade and the city are not on the page at all.
+    check("L3 the page is headed by who it is for: the name is its title, with no trade or city under it",
+      /<h1 class="lgp-title">Crangle Roofing<\/h1>/.test(page) && seen(page).includes("Offer for") &&
+        seen(page).includes("What Crangle Roofing is losing") && (seen(page).match(/Crangle Roofing/g) ?? []).length === 2 &&
+        !page.includes("Roofing · Toronto") && !/Toronto/.test(seen(page)));
+  }
   const noAddress = buildClientOffer({
     business: { name: "X", industry: "Roofing", city: "TX 75201", address: null, agreementUrl: null },
     computed: assessment(true),
@@ -571,8 +579,8 @@ for (const p of [
   eq("M4 a frozen claim of published benchmarks is dropped on the page, the figures kept",
     staleClaim.derivation, "Built from 60 enquiries a month at CAD $3,000 a job and a 30% close rate.");
 
-  // A sheet that is part covered, part leaking: the pills are the leaking areas
-  // and only those. A covered area is not a finding, so it is not on the page.
+  // A sheet that is part covered, part leaking: the page states the total and
+  // names no area at all, leaking or covered.
   const withClean = (n: number) => {
     const inputs = emptyInputs();
     inputs.monthlyEnquiries = 45;
@@ -583,15 +591,25 @@ for (const p of [
     return { o, pills: Array.from(html.matchAll(/class="lgp-pill">([^<]+)</g)).map((m) => m[1].replace(/&amp;/g, "&")), text: seen(html) };
   };
   const part = withClean(2);
-  check("M5 the pills are exactly the leaking areas",
-    part.pills.length > 0 && part.pills.join("|") === part.o.leakRows.map((r) => r.label).join("|"), part.pills.join(" | "));
+  check("M5 no leaking area is named on the page",
+    part.pills.length === 0 && part.o.leakRows.length > 0 && part.o.leakRows.every((r) => !part.text.includes(r.label)), part.pills.join(" | "));
   check("M6 a covered area is not listed, and the page does not call itself clean",
-    part.o.cleanRows.length === 2 && part.o.cleanRows.every((r) => !part.pills.includes(r.label)) && !/No leak found/.test(part.text));
-  // One line with the scan's own total, and no row math under it.
+    part.o.cleanRows.length === 2 && part.o.cleanRows.every((r) => !part.text.includes(r.label)) && !/No leak found/.test(part.text));
+  // One big range with the scan's own total, its label above and the small
+  // print below, and no row math under it.
   const total = `CAD $${part.o.totalLow.toLocaleString("en-CA")}`;
+  const range = `${total} to $${part.o.totalHigh.toLocaleString("en-CA")} a month`;
   check("M7 a priced sheet states the monthly range once, from the scan",
-    part.o.priced && part.text.includes(total) && /a month, from your scan\./.test(part.text) &&
-      (part.text.match(/a month/g) ?? []).length === 1, total);
+    part.o.priced && part.o.totalHigh > part.o.totalLow &&
+      part.text.includes(`What ${PROSPECT.name} is losing ${range} Estimate, not a guarantee.`) &&
+      (part.text.match(/a month\b/g) ?? []).length === 1, range);
+  {
+    // One figure, not a range, when the scan's low and high are the same.
+    const flat = seen(render({ ...part.o, totalLow: 2400, totalHigh: 2400 }));
+    check("M7b a total that is one figure is written as one figure", flat.includes("is losing CAD $2,400 a month") && !/ to \$/.test(flat), flat.slice(0, 120));
+    check("M7c the figure is the scan's and is never worked out again on the page",
+      !/computeAssessment|totalLow \+|totalHigh \+|\* 12/.test(strip(read("src/components/client/ClientOffer.tsx"))));
+  }
   check("M8 …and prints no derivation, annual figure or per-area figure",
     !part.text.includes(part.o.derivation) && !/a year|\/yr|annual/i.test(part.text) &&
       part.o.leakRows.every((r) => r.monthlyLow === null || r.monthlyLow === part.o.totalLow ||
@@ -719,10 +737,12 @@ for (const p of [
   const f = pageFor("founding");
   const s = pageFor("standard");
 
-  // FOUNDING, top to bottom, in the owner's words.
+  // FOUNDING, top to bottom, in the owner's words: the monthly total, the
+  // price card, the two buttons. Three things and nothing else.
   for (const line of [
-    "What we found, what we install, and how to start.",
-    "Built inside your own account and handed over working.",
+    `What ${PROSPECT.name} is losing`,
+    `${cadOf(f.o.totalLow)} to $${f.o.totalHigh.toLocaleString("en-CA")} a month`,
+    "Estimate, not a guarantee.",
     "Founding client",
     "CAD $1,500 one time",
     "No monthly fee.",
@@ -730,27 +750,48 @@ for (const p of [
     "In return: a short video once it's booking you jobs.",
     "No minimum term. Either side can end it on 30 days' notice.",
     "Optional 24/7 Service Agent: CAD $200/month from go-live. Tick it on the agreement if you want it.",
-    "Sign first, then pay. Kickoff is the same week.",
-    "Prepared by ReclaimedHQ. Figures are estimates, not guarantees.",
+    "Sign the agreement",
+    "Pay CAD $1,500",
+    "Sign first, then pay.",
   ]) {
     check(`R6 founding says: ${line}`, f.text.includes(line));
   }
   const at = (text: string, parts: string[]) => parts.map((p) => text.indexOf(p));
   const inOrder = (ns: number[]) => ns.every((n, i) => n > -1 && (i === 0 || n > ns[i - 1]));
-  check("R7 founding runs header, leaks, install, price, start, footer",
-    inOrder(at(f.text, [PROSPECT.name, "What's leaking", "What we install", "Founding client", "Ready to start", "Prepared by ReclaimedHQ"])));
+  check("R7 founding runs the total, the price card, the buttons",
+    inOrder(at(f.text, ["Offer for", PROSPECT.name, "ReclaimedHQ", `What ${PROSPECT.name} is losing`, "a month", "Estimate, not a guarantee.", "Founding client", "No monthly fee.", "Service Agent", "Sign the agreement"])));
   check("R7b founding: sign, then pay the founding fee",
-    inOrder(at(f.text, ["Ready to start", "Sign the agreement", "Pay CAD $1,500", "Sign first, then pay."])));
+    inOrder(at(f.text, ["Sign the agreement", "Pay CAD $1,500", "Sign first, then pay."])) && f.text.trim().endsWith("Sign first, then pay."));
   check("R7c founding: the Service Agent is not part of the payment",
-    !/Pay CAD \$1,700|Pay CAD \$200/.test(f.text) && f.text.indexOf("Service Agent") < f.text.indexOf("Ready to start"));
+    !/Pay CAD \$1,700|Pay CAD \$200/.test(f.text) && f.text.indexOf("Service Agent") < f.text.indexOf("Sign the agreement"));
+  // …and nothing else. It is a document, so it opens with who it is for and
+  // who it is from (owner ruling, 2026-12-23: "it should still be a page like
+  // document"), but it is the offer and not a record of the call: no intro, no
+  // leak rows or pills, no list of what is installed (that is the one-page
+  // scope, sent after the call or after payment), no demos, no section numbers,
+  // no footer.
+  const GONE = /What we found|What's leaking|What we install|What it costs|Ready to start|Built inside your own account|Prepared by|Delivered via|Kickoff/;
+  for (const [mode, p] of [["founding", f], ["standard", s]] as const) {
+    check(`R7d ${mode}: three things and nothing else`,
+      !GONE.test(p.text) && !/<h2|<h3|<footer|<ol|lgp-pill|lgp-list|lgp-foot|lgp-sec/.test(p.html) &&
+        (p.html.match(/<ul/g) ?? []).length === (mode === "founding" ? 1 : 0));
+    check(`R7g ${mode}: one heading, who it is for, and the mark beside it`,
+      (p.html.match(/<header/g) ?? []).length === 1 && (p.html.match(/<h1/g) ?? []).length === 1 &&
+        p.html.includes(`<h1 class="lgp-title">${PROSPECT.name}</h1>`) && /class="lgp-brand"><i aria-hidden="true"><\/i>ReclaimedHQ</.test(p.html) &&
+        p.text.trim().startsWith("Offer for"));
+    eq(`R7e ${mode}: two buttons, the agreement first`,
+      Array.from(p.html.matchAll(/<a class="([^"]*)" href="([^"]*)"/g)).map((m) => `${m[1]} ${m[2]}`).join(" | "),
+      "lgp-btn https://sign.example/x | lgp-btn is-second https://pay.example/x");
+  }
+  check("R7f the public page adds nothing around it: no frame, no line under the sheet",
+    !/Delivered via|<p\b|border:/.test(strip(read("src/app/p/[publicId]/page.tsx")).split("export default async function")[1] ?? "x<p"));
 
   // THE STANDARD PRICES ARE NOWHERE IN FOUNDING MODE. The client's own scan
   // figure is theirs and can be any number, so that one line is cut out before
   // the page is searched. The all-clean page and the unpriced page carry no
   // scan figure, so they are searched whole: markup, attributes and stylesheet.
   const STANDARD_PRICE = /6,?500|1,?000/;
-  const outsideScan = (html: string) =>
-    html.replace(/<h2>What&#x27;s leaking<\/h2>[\s\S]*?<h2>What we install<\/h2>/, "<h2>What we install</h2>");
+  const outsideScan = (html: string) => html.replace(/<div class="lgp-figure">[\s\S]*?<\/div>/, "");
   check("R8 founding: the scan line really was cut for this search", outsideScan(f.html).length < f.html.length);
   check("R8b founding: no standard price outside the client's own scan line", !STANDARD_PRICE.test(outsideScan(f.html)));
   check("R8c founding, all clean: no standard price anywhere in the page", !STANDARD_PRICE.test(pageFor("founding", false).html));
@@ -772,29 +813,33 @@ for (const p of [
     /generateMetadata/.test(pageSrc) &&
       !/6,?500|1,?000|1,?500|\$\d|_CAD\b|what it costs/i.test(pageSrc), "a link preview is read by whoever it is forwarded to");
 
-  // STANDARD: the same short page, with its own price card.
+  // STANDARD: the same three things, with its own price card.
   for (const line of [
-    "What we found, what we install, and how to start.",
-    "Built inside your own account and handed over working.",
+    `What ${PROSPECT.name} is losing`,
+    "Estimate, not a guarantee.",
     "CAD $6,500 one-time build",
     "CAD $1,000/month, starting at go-live",
-    "Sign first, then pay. Kickoff is the same week.",
-    "Prepared by ReclaimedHQ. Figures are estimates, not guarantees.",
+    "Sign the agreement",
+    "Pay CAD $6,500",
+    "Sign first, then pay.",
   ]) {
     check(`R10 standard says: ${line}`, s.text.includes(line));
   }
   check("R11 standard: no founding terms and no Service Agent line",
     !/Founding client|No monthly fee|Every dollar back|short video|minimum term|Service Agent|CAD \$1,500|CAD \$200/.test(s.text));
   check("R11b standard: the Pay button takes the build only",
-    inOrder(at(s.text, ["Ready to start", "Sign the agreement", "Pay CAD $6,500"])) && !/Pay CAD \$(7,500|1,000)/.test(s.text));
-  eq("R12 above the price card the two modes are the same page, word for word",
-    s.text.split("What it costs")[0], f.text.split("What it costs")[0]);
+    inOrder(at(s.text, ["CAD $1,000/month", "Sign the agreement", "Pay CAD $6,500", "Sign first, then pay."])) && !/Pay CAD \$(7,500|1,000)/.test(s.text));
+  {
+    const lossOf = (html: string) => /<section><div class="lgp-eyebrow">[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    check("R12 the monthly total is the same block in both modes, word for word", lossOf(f.html).length > 80 && lossOf(s.html) === lossOf(f.html));
+  }
 
   // The rules that hold in both.
   for (const [mode, p] of [["founding", f], ["standard", s]] as const) {
-    check(`R13 ${mode}: says custom AI infrastructure, never AI system`,
-      /custom AI infrastructure/.test(p.text) && !/AI system/i.test(p.html));
-    check(`R14 ${mode}: one price card, and no rows or math under the leaks`,
+    // The install list that named it is gone, so the page no longer names
+    // what is bought at all; the rule that it is never the other phrase stays.
+    check(`R13 ${mode}: never says AI system`, !/AI system/i.test(p.html));
+    check(`R14 ${mode}: one price card, and no rows or math anywhere`,
       (p.html.match(/class="lgp-price"/g) ?? []).length === 1 && !/<table|lgp-row|lgp-total/.test(p.html));
   }
   const css = /const CSS = `([\s\S]*?)`;/.exec(compRaw)?.[1] ?? "";

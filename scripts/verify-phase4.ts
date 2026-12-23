@@ -158,6 +158,13 @@ function bareDollarFigures(text: string): string[] {
     const before = text.slice(Math.max(0, m.index - 6), m.index);
     // "CAD $1,290" is the law; "US$84" is a different currency somebody wrote on
     // purpose and is left alone by the guard, so it is left alone here too.
+    //
+    // ONE RANGE, ONE MARKER. "CAD $4,200 to $7,900" is the offer page's monthly
+    // total, in the owner's own wording (2026-12-23). The marker is in front of
+    // the range, so its upper figure is marked. Nothing looser passes: the
+    // lower figure has to carry the marker and " to " has to join the two.
+    const range = text.slice(Math.max(0, m.index - 40), m.index);
+    if (/CAD \$\d[\d,]*(?:\.\d{1,2})? to $/.test(range)) continue;
     if (!/CAD\s*$/.test(before) && !/[A-Za-z]$/.test(before)) out.push(m[0]);
   }
   return out;
@@ -336,6 +343,24 @@ check("H1 · RUNTIME — the offer page renders with no bare dollar figure anywh
   }
 });
 
+check("H1b · the range rule is narrow: only the upper figure of a CAD-marked range is let through", () => {
+  const cases: [string, string[]][] = [
+    ["losing CAD $4,200 to $7,900 a month", []],
+    ["losing $4,200 to $7,900 a month", ["$4,200", "$7,900"]],
+    ["CAD $4,200 and $7,900 a month", ["$7,900"]],
+    ["CAD $4,200 to about $7,900", ["$7,900"]],
+    ["CAD $4,200 to $7,900 to $9,000", ["$9,000"]],
+    ["pay $1,500 one time", ["$1,500"]],
+  ];
+  for (const [text, want] of cases) {
+    show(text, bareDollarFigures(text));
+    assert.deepEqual(bareDollarFigures(text), want, `"${text}" should flag ${JSON.stringify(want)}`);
+  }
+  // And the page really does print its total that way, so the rule is used.
+  const visible = visibleText(renderOffer(syntheticOffer(true, "founding")));
+  assert(/is losing CAD \$[\d,]+ to \$[\d,]+ a month/.test(visible), "the offer no longer prints its monthly total as one CAD-marked range");
+});
+
 check("H2 · RUNTIME — each mode's two headline prices are that offer's prices, CAD-marked", () => {
   // Founding: the one payment and the optional Service Agent. Standard: the
   // one-time build and the monthly retainer. And the founding page prints
@@ -370,12 +395,13 @@ check("H3 · RUNTIME — the all-clean page is a different code path, and it hol
   }
 });
 
-check("H4 · RUNTIME — a workflow that is not being installed is not on the page; its reason stays in the data", () => {
-  // The offer used to list what we are not installing, each with its reason.
-  // The page is short now (owner ruling, 2026-12-23): it names what is
-  // installed and nothing else, so an omitted workflow must not appear at all —
-  // not bare, and not with a reason. The reason is still part of the data, for
-  // the operator's screens that do show the decision.
+check("H4 · RUNTIME — no workflow is named on the page, installed or not; the build and its reasons stay in the data", () => {
+  // The offer used to list what we are not installing, each with its reason,
+  // and then only what is installed. It is three things now (owner ruling,
+  // 2026-12-23): the monthly total, the price and the two buttons. So no
+  // workflow appears at all — not an installed one, not an omitted one, not a
+  // reason. The build is still part of the data, for the operator's screens
+  // that do show the decision.
   const offer = syntheticOffer(true);
   const visible = visibleText(renderOffer(offer));
   show("omitted", offer.omitted.map((w) => w.name));
@@ -385,8 +411,9 @@ check("H4 · RUNTIME — a workflow that is not being installed is not on the pa
     assert(!visible.includes(w.name), `${w.name} is not being installed but is named on the page`);
     assert(!visible.includes(w.omittedBecause), `the reason for leaving out ${w.name} is on the page`);
   }
+  assert(offer.installed.length > 0 && offer.installedCount === offer.installed.length, "the build is no longer carried in the data");
   for (const w of offer.installed) {
-    assert(visible.includes(w.name), `${w.name} is installed but not named on the page`);
+    assert(!visible.includes(w.name), `${w.name} is named on the page, which lists no workflow any more`);
   }
 });
 
@@ -415,8 +442,8 @@ check("H5 · RUNTIME — an unconfigured closing link FAILS CLOSED: no button, n
   );
   // The unset branch is asserted directly, whatever this machine's env says.
   const bare = renderOffer({ ...offer, agreement: undefined, payment: undefined });
-  assert(!/Ready to start/.test(visibleText(bare)), "with neither link set, the closing section still renders");
-  assert(!/<a[^>]+href/.test(bare.split("What we install")[1] ?? ""), "with neither link set, a closing button still renders");
+  assert(!/Sign first|Sign the agreement|Pay CAD/.test(visibleText(bare)), "with neither link set, the closing block still renders");
+  assert(!/<a[^>]+href/.test(bare), "with neither link set, a closing button still renders");
 });
 
 
@@ -882,7 +909,8 @@ check("J1b · no leak figure is formatted WITHOUT the marker by calling the bare
   const FILES = [
     "src/components/client/ClientOffer.tsx",
     "src/components/call/ZoomRunner.tsx",
-    "src/components/client/WorkflowDemo.tsx",
+    // src/components/client/WorkflowDemo.tsx was scanned here until it was
+    // removed with the last page that rendered it (2026-12-23).
   ];
   const offenders: string[] = [];
   for (const rel of FILES) {

@@ -112,7 +112,7 @@ if (!goldenPack) {
     .filter((r) => r.monthlyLow !== null && r.monthlyHigh !== null && !r.clean)
     .map((r) => `CAD $${(r.monthlyLow as number).toLocaleString("en-CA")}`);
   // The offer page is short now (owner ruling, 2026-12-23): it states the total
-  // and names the leaking areas, with no rows and no math. So the row figures
+  // and nothing else about the scan, with no rows and no math. So the row figures
   // belong to the Diagnosis alone, and the offer must print none of them — a
   // row figure there would be a second ledger for the client to add up.
   const onOffer = rowFigures.filter((f) => f !== wantTotal && offerHtml.includes(f));
@@ -145,7 +145,8 @@ if (!goldenPack) {
       assessment: b, workflowToggles: null, kickoffAt: null,
     }))
   );
-  check("A7 an all-clean assessment reads as no leak on the offer page", /No leak/i.test(offerHtml2));
+  // With nothing lost the offer has no total to state, so it states none.
+  check("A7 an all-clean assessment puts no loss on the offer page", !/is losing|a month\b/.test(offerHtml2) && /is losing/.test(offerHtml));
   check("A8 an all-clean assessment reads as no leak on the Diagnosis", /No leak/i.test(diagHtml2));
   check(
     "A9 neither surface prints the priced total when the assessment is clean",
