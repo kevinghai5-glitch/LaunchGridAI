@@ -27,6 +27,10 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 
+/** public/brand/reclaimedhq.png, used as a mask. The calculator keeps its own
+ *  inline copy (calculator/mark.ts) because its downloadable file has to carry it. */
+const BRAND_MARK = "url(/brand/reclaimedhq.png) center / contain no-repeat";
+
 type NavItem = {
   id: string;
   label: string;
@@ -197,7 +201,11 @@ export function Sidebar({
         }}
       >
         {!collapsed && (
-          <Link href="/" aria-label="ReclaimedHQ OS home">
+          <Link href="/" aria-label="ReclaimedHQ OS home" className="flex items-center" style={{ gap: 9, minWidth: 0 }}>
+            {/* The ReclaimedHQ mark, the same one the calculator and
+                reclaimedhq.net carry. Drawn as a mask, so it takes the ink of
+                the theme: white in dark mode, black in light. */}
+            <span aria-hidden style={{ flex: "none", width: 26, height: 19, background: "var(--text)", WebkitMask: BRAND_MARK, mask: BRAND_MARK }} />
             <Logo textOnly />
           </Link>
         )}
