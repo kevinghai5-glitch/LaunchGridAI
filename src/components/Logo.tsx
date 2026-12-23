@@ -19,7 +19,7 @@ export function Logo({ className, iconOnly = false, textOnly = false, size = "md
     <div className={cn("flex items-center", className)} style={{ gap: 10 }}>
       {!textOnly && (
         <div
-          aria-label="ReclaimedHQ OS logo"
+          aria-label="ReclaimedHQ logo"
           className="relative grid place-items-center"
           // The ink of the theme, so the tile is white on black or black on white.
           // src/app/icon.svg is the same mark for the browser tab.
@@ -49,7 +49,6 @@ export function Logo({ className, iconOnly = false, textOnly = false, size = "md
           }}
         >
           ReclaimedHQ
-          <span style={{ color: "var(--text-3)", fontWeight: 500 }}>/OS</span>
         </span>
       )}
     </div>

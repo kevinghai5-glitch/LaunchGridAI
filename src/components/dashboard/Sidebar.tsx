@@ -201,7 +201,7 @@ export function Sidebar({
         }}
       >
         {!collapsed && (
-          <Link href="/" aria-label="ReclaimedHQ OS home" className="flex items-center" style={{ gap: 9, minWidth: 0 }}>
+          <Link href="/" aria-label="ReclaimedHQ home" className="flex items-center" style={{ gap: 9, minWidth: 0 }}>
             {/* The ReclaimedHQ mark, the same one the calculator and
                 reclaimedhq.net carry. Drawn as a mask, so it takes the ink of
                 the theme: white in dark mode, black in light. */}
