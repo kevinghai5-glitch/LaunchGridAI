@@ -155,7 +155,7 @@ check("D11 the board only shows your own runs", /where: \{ userId: session\.user
 const gen = read("src/app/(dashboard)/outbound/linkedin-generator.tsx");
 check("D12 the page imports only types from the server file", /import type \{[^}]*\} from "@\/lib\/linkedin-io"/.test(gen) && !/firecrawl|serper/i.test(gen));
 const serper = read("src/lib/serper.ts");
-check("D12b LinkedIn searches go through Serper", /import \{ searchWeb \} from "@\/lib\/serper"/.test(io) && !/creditsRefillOn|FIRECRAWL_API_KEY/.test(io));
+check("D12b LinkedIn searches go through the shared search", /import \{[^}]*\bsearchWeb\b[^}]*\} from "@\/lib\/serper"/.test(io) && !/creditsRefillOn|FIRECRAWL_API_KEY/.test(io));
 check("D12c and the Cold Call owner lookup stays on Firecrawl", /from "@\/lib\/firecrawl"/.test(read("src/lib/owner-name.ts")) && !/serper/i.test(read("src/lib/owner-name.ts")));
 check("D12d the Serper key is read on the server and never sent to the page", /process\.env\.SERPER_API_KEY/.test(serper) && !/NEXT_PUBLIC/.test(serper));
 check("D12e running out says so, with no refill date", /note: "Serper credits used up"/.test(io) && !/come back/.test(io));

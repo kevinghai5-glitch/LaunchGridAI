@@ -19,6 +19,6 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: `Pick a lane and a number from 1 to ${MAX_TARGET}.` }, { status: 400 });
-  if (!brokerReady()) return NextResponse.json({ error: "SERPER_API_KEY is not set up." }, { status: 503 });
+  if (!brokerReady()) return NextResponse.json({ error: "No search key is set up. Add SERPAPI_API_KEY or SERPER_API_KEY." }, { status: 503 });
   return NextResponse.json({ run: await startBrokerRun(session.user.id, parsed.data.lane, parsed.data.target) });
 }

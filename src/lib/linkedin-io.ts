@@ -8,7 +8,7 @@
 
 import type { LinkedinRun } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { searchWeb } from "@/lib/serper";
+import { searchReady, searchWeb } from "@/lib/serper";
 import {
   MAX_SEARCHES_PER_RUN,
   RESULTS_PER_SEARCH,
@@ -33,7 +33,7 @@ export interface LinkedinRunView {
   note: string | null;
 }
 
-export const linkedinReady = (): boolean => Boolean(process.env.SERPER_API_KEY);
+export const linkedinReady = (): boolean => searchReady();
 
 async function view(run: LinkedinRun): Promise<LinkedinRunView> {
   const found = await prisma.linkedinLead.count({ where: { runId: run.id } });

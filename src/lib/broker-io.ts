@@ -20,7 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { csvCell } from "@/lib/call-queue-csv";
 import { domainOf, withDeadline } from "@/lib/lead-gen";
 import { scanSitePages } from "@/lib/lead-io";
-import { searchWeb, type SerperSearch } from "@/lib/serper";
+import { searchReady, searchWeb, type SerperSearch } from "@/lib/serper";
 import type { SearchResult } from "@/lib/linkedin-leads";
 import { fetchSitemap, fetchWebsitePage } from "@/lib/website-analyzer";
 import { CHECK_MS, FINDER_MS, askFinder, askRegistry, checkMailbox, serviceOn, servicesOn, type Answer } from "@/lib/broker-email-io";
@@ -104,7 +104,7 @@ export interface BrokerRunView {
   drops: { why: string; count: number }[];
 }
 
-export const brokerReady = (): boolean => Boolean(process.env.SERPER_API_KEY);
+export const brokerReady = (): boolean => searchReady();
 
 function dropsOf(raw: Prisma.JsonValue | null): Record<string, number> {
   const out: Record<string, number> = {};

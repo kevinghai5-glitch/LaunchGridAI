@@ -61,6 +61,10 @@ model User {
   brokerLookups     BrokerLookup[]
   pipelineEntries   PipelineEntry[]
   pipelineEvents    PipelineEvent[]
+  partnerRuns       PartnerRun[]
+  partnerLeads      PartnerLead[]
+  partnerSearches   PartnerSearch[]
+  partnerTemplates  PartnerTemplates?
 }
 
 model Account {
@@ -978,4 +982,79 @@ model PipelineEvent {
 
   @@index([userId, channel, createdAt])
   @@index([channel, leadId, createdAt])
+}
+
+// ─── Instagram partners: accounts that could send roofing clients ────────────
+// Found through Google results only (src/lib/partner-leads.ts). instagram.com
+// is never fetched, and following and DMing is done by hand.
+
+// One press of "Find".
+model PartnerRun {
+  id          String    @id @default(cuid())
+  userId      String
+  type        String // a PARTNER_TYPES id: "agencies" | "coaches" | "crm"
+  target      Int
+  status      String    @default("running") // "running" | "done"
+  searches    Int       @default(0)
+  note        String? // why it stopped short, in plain words
+  // Held by one step while it works, so two open tabs can't both search.
+  lockedUntil DateTime?
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime? // cleared from the board; the row stays
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads PartnerLead[]
+
+  @@index([userId, createdAt])
+}
+
+// One Instagram account, ever: the handle is unique across all runs and types.
+model PartnerLead {
+  id        String    @id @default(cuid())
+  userId    String
+  handle    String // lowercased
+  url       String
+  name      String? // the display name, when the result states one
+  type      String
+  followers Int? // null when the snippet gave no count
+  bio       String
+  website   String?
+  foundBy   String // the search that showed it
+  runId     String?
+  createdAt DateTime  @default(now())
+  deletedAt DateTime? // cleared; the row stays, so the account never comes back
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  PartnerRun? @relation(fields: [runId], references: [id], onDelete: NoAction)
+
+  @@unique([userId, handle])
+  @@index([userId, type, runId])
+  @@index([runId])
+}
+
+// Every search done, so none is ever sent twice.
+model PartnerSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  query     String
+  page      Int
+  results   Int // how many results Google sent back
+  found     Int // how many of them were kept
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, query, page])
+  @@index([userId, createdAt])
+}
+
+// The two DMs, as this user last edited them.
+model PartnerTemplates {
+  userId    String   @id
+  first     String
+  followUp  String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

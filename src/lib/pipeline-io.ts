@@ -6,6 +6,8 @@
 // each save adds an event, and the entry is the lead's latest state.
 
 import type { Prisma } from "@prisma/client";
+import { partnerTemplates } from "@/lib/partner-io";
+import { fillTemplate, typeName } from "@/lib/partner-leads";
 import { prisma } from "@/lib/prisma";
 import {
   CHANNELS,
@@ -73,7 +75,29 @@ const linkedin: Finder = async (userId, worked, only) => {
   }));
 };
 
-const FINDERS: Partial<Record<ChannelId, Finder>> = { linkedin };
+const instagram: Finder = async (userId, worked, only) => {
+  const [rows, dms] = await Promise.all([
+    prisma.partnerLead.findMany({
+      where: {
+        userId,
+        runId: { not: null },
+        ...(only ? { id: only } : {}),
+        OR: [{ deletedAt: null, run: { deletedAt: null } }, { id: { in: [...worked] } }],
+      },
+      select: { id: true, handle: true, name: true, type: true, url: true, createdAt: true, run: { select: { createdAt: true } } },
+    }),
+    partnerTemplates(userId),
+  ]);
+  return rows.map((l) => ({
+    id: l.id,
+    cells: [l.name ?? `@${l.handle}`, `@${l.handle}`, typeName(l.type)],
+    generatedAt: l.run?.createdAt ?? l.createdAt,
+    reach: { href: l.url, email: null, dm: fillTemplate(dms.first, l.name, l.handle), followUpDm: fillTemplate(dms.followUp, l.name, l.handle) },
+    emailReady: false,
+  }));
+};
+
+const FINDERS: Partial<Record<ChannelId, Finder>> = { linkedin, instagram };
 
 export const pipelineReady = (channel: ChannelId): boolean => Boolean(FINDERS[channel]);
 
@@ -148,7 +172,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     rows,
     total: shown.length,
     counts: stageCounts(channel, onDay),
-    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: firstsToday(b, events, today) })),
+    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: firstsToday(channel, b, events, today) })),
     days: days.slice(0, 7).map((d) => ({ day: d, label: filterLabel(d, today) })),
     day,
     tab,

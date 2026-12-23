@@ -504,14 +504,18 @@ export function entriesOf<T extends { channel: string; leadId: string }>(channel
 }
 
 /** How many leads did something for the first time today: first reached a
- *  stage, or were first reached a certain way. Events are oldest first. */
-export function firstsToday(bar: Bar, events: readonly { leadId: string; oldStage: string; newStage: string; via: string | null; createdAt: Date }[], today: string): number {
+ *  stage, or were first reached a certain way. Events are oldest first. A lead
+ *  put back behind the stage by hand (a click undone) is not counted. */
+export function firstsToday(c: Channel, bar: Bar, events: readonly { leadId: string; oldStage: string; newStage: string; via: string | null; createdAt: Date }[], today: string): number {
   const first = new Map<string, Date>();
+  const now = new Map<string, string>();
   for (const e of events) {
     const hit = bar.stage ? e.newStage === bar.stage && e.oldStage !== bar.stage : Boolean(bar.via) && e.via === bar.via;
     if (hit && !first.has(e.leadId)) first.set(e.leadId, e.createdAt);
+    now.set(e.leadId, e.newStage);
   }
-  return Array.from(first.values()).filter((at) => dayOf(at) === today).length;
+  const stage = bar.stage;
+  return Array.from(first.entries()).filter(([leadId, at]) => dayOf(at) === today && (!stage || stageRank(c, now.get(leadId) ?? "") >= stageRank(c, stage))).length;
 }
 
 // ---------------------------------------------------------------------------

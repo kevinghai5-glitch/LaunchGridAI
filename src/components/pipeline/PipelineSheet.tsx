@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
-import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, filterLabel, isDay, readNote, readingLine, type PipelineRow, type PipelineView } from "@/lib/pipeline";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, filterLabel, isDay, readNote, readingLine, type ChannelId, type PipelineRow, type PipelineView } from "@/lib/pipeline";
 
 const ROW = 36;
 const cell: CSSProperties = {
@@ -25,9 +25,15 @@ const cell: CSSProperties = {
 };
 const GROUP_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text)" } as const;
 const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", bottom: "var(--text-4)" } as const;
+/** The three lead columns, sized for what each channel puts in them. */
+const LEAD_WIDTHS: Record<ChannelId, [number, number, number]> = {
+  linkedin: [152, 204, 150],
+  instagram: [200, 196, 110],
+  broker: [184, 222, 100],
+};
 /** Row number, the three lead columns, Generated, Stage, Last touch, What
  *  happened (takes what is left), Next step. */
-const WIDTHS = [44, 152, 204, 150, 96, 142, 104, undefined, 168];
+const widthsOf = (channel: ChannelId): (number | undefined)[] => [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168];
 
 export function PipelineSheet({ initial, path, back, mark }: { initial: PipelineView; path: string; back: string; mark: ReactNode }) {
   const router = useRouter();
@@ -183,7 +189,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", minWidth: 1100, borderCollapse: "collapse", tableLayout: "fixed", background: "var(--surface)", fontSize: 14, lineHeight: "20px" }}>
           <colgroup>
-            {WIDTHS.map((w, i) => (
+            {widthsOf(view.channel).map((w, i) => (
               <col key={i} style={w ? { width: w } : undefined} />
             ))}
           </colgroup>

@@ -283,8 +283,10 @@ eq("E11 the LinkedIn rows of the table hold here too", ["Sent a request", "They 
     ev("f", "request", "messaged", "2026-12-20T15:00:00Z", "email"),
     ev("f", "messaged", "messaged", "2026-12-23T15:00:00Z", "email"),
   ];
-  eq("F9 Connects today counts a lead once, on the day it first got there", firstsToday(linkedin.bars[0], events, WED), 2);
-  eq("F9b Emails today counts leads first emailed today", firstsToday(broker.bars[1], events, WED), 1);
+  eq("F9 Connects today counts a lead once, on the day it first got there", firstsToday(linkedin, linkedin.bars[0], events, WED), 2);
+  eq("F9b Emails today counts leads first emailed today", firstsToday(broker, broker.bars[1], events, WED), 1);
+  eq("F9c a click undone is not a connect", firstsToday(linkedin, linkedin.bars[0], [...events, ev("g", "new", "request", "2026-12-23T15:00:00Z"), ev("g", "request", "new", "2026-12-23T15:01:00Z")], WED), 2);
+  eq("F9d …and a lead that moved on still is", firstsToday(linkedin, linkedin.bars[0], [...events, ev("h", "new", "request", "2026-12-23T15:00:00Z"), ev("h", "request", "replied", "2026-12-23T18:00:00Z")], WED), 3);
   eq("F10 the goals", linkedin.bars, [{ label: "Connects today", goal: 12, stage: "request" }]);
 }
 
@@ -369,8 +371,17 @@ check("J13 the preview is read-only: one link, no buttons or fields", /<Link hre
 check("J14 colours come from the app's tokens", [SHEET, PREVIEW].every((s) => !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(s)));
 check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /limit: String\(loaded \+ PAGE_SIZE\)/.test(SHEET));
 {
-  const pages = ["src/app/(dashboard)/outbound/pipeline/page.tsx"];
-  check("J16 each pipeline page asks for its own channel", /pipelineView\(session\.user\.id, "linkedin"/.test(read(pages[0])));
+  const pages: [string, string][] = [
+    ["src/app/(dashboard)/outbound/pipeline/page.tsx", "linkedin"],
+    ["src/app/(dashboard)/outbound/partners/pipeline/page.tsx", "instagram"],
+  ];
+  for (const [page, channel] of pages) {
+    const asked = (read(page).match(/pipelineView\(session\.user\.id, "(\w+)"/g) ?? []).map((m) => m.split('"')[1]);
+    eq(`J16 the ${channel} pipeline page asks for its own channel and no other`, asked, [channel]);
+  }
+  const outbound = read("src/app/(dashboard)/outbound/page.tsx");
+  check("J17 Outbound shows the two previews apart, each linked to its own sheet", /pipelineView\(session\.user\.id, "linkedin", \{ limit: 5 \}\)/.test(outbound) && /pipelineView\(session\.user\.id, "instagram", \{ limit: 5 \}\)/.test(outbound) && /href="\/outbound\/pipeline"/.test(outbound) && /href="\/outbound\/partners\/pipeline"/.test(outbound));
+  check("J18 Instagram accounts: handed over by a run and not cleared, or already worked", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));
 }
 
 console.log(`${passed} passed, ${failed.length} failed`);

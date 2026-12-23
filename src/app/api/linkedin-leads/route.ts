@@ -19,6 +19,6 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: `Pick an industry and a number from 1 to ${MAX_TARGET}.` }, { status: 400 });
-  if (!linkedinReady()) return NextResponse.json({ error: "SERPER_API_KEY is not set up." }, { status: 503 });
+  if (!linkedinReady()) return NextResponse.json({ error: "No search key is set up. Add SERPAPI_API_KEY or SERPER_API_KEY." }, { status: 503 });
   return NextResponse.json({ run: await startLinkedinRun(session.user.id, parsed.data.niche, parsed.data.target) });
 }
