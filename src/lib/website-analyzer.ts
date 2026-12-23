@@ -11,14 +11,21 @@ const MAX_HTML_CHARS = 120000;
 export interface WebsitePage {
   text: string;
   html: string;
+  /** Where the request ended up after redirects. Only set when a page loaded. */
+  finalUrl?: string;
 }
 
 // Fetch a page once and return both readable text (for the AI prompt) and a
 // capped slice of raw HTML (for heuristic CTA/form/booking signal detection).
 // Never throws — returns empty strings on any failure.
+//
+// `maxHtmlChars` is how much raw HTML is kept. The default suits the signal
+// checks; Broker asks for the whole page, because a team section often sits
+// past the first 120,000 characters.
 export async function fetchWebsitePage(
   website: string | null | undefined,
-  timeoutMs = 7000
+  timeoutMs = 7000,
+  maxHtmlChars = MAX_HTML_CHARS
 ): Promise<WebsitePage> {
   if (!website) return { text: "", html: "" };
 
@@ -53,10 +60,27 @@ export async function fetchWebsitePage(
     const html = await res.text();
     return {
       text: extractReadableText(html).slice(0, MAX_CHARS),
-      html: html.slice(0, MAX_HTML_CHARS),
+      html: html.slice(0, maxHtmlChars),
+      finalUrl: res.url || url,
     };
   } catch {
     return { text: "", html: "" };
+  }
+}
+
+/** A site's own sitemap as text, or "" when it has none. Same honestly named
+ *  User-Agent as fetchWebsitePage. Never throws. */
+export async function fetchSitemap(url: string, timeoutMs = 5000, maxChars = 2_000_000): Promise<string> {
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "follow",
+      headers: { "User-Agent": CRAWLER_USER_AGENT, Accept: "application/xml,text/xml,*/*" },
+    });
+    if (!res.ok || !/xml|text\/plain/i.test(res.headers.get("content-type") ?? "")) return "";
+    return (await res.text()).slice(0, maxChars);
+  } catch {
+    return "";
   }
 }
 

@@ -55,6 +55,10 @@ model User {
   linkedinRuns      LinkedinRun[]
   linkedinLeads     LinkedinLead[]
   linkedinSearches  LinkedinSearch[]
+  brokerRuns        BrokerRun[]
+  brokerCompanies   BrokerCompany[]
+  brokerSearches    BrokerSearch[]
+  brokerLookups     BrokerLookup[]
 }
 
 model Account {
@@ -796,4 +800,132 @@ model LinkedinSearch {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, niche, locality, variant])
+}
+
+// Broker (src/lib/broker.ts): the weekend referral list. Its own tables, so
+// nothing here touches the roofing leads.
+model BrokerRun {
+  id          String    @id @default(cuid())
+  userId      String
+  lane        String // a LANES id: "msp" | "freight"
+  target      Int
+  status      String    @default("running") // "running" | "done"
+  searches    Int       @default(0) // Serper credits this run has spent
+  drops       Json? // { reason: how many } left out, and why
+  note        String? // why it stopped short, in plain words
+  // Held by one step while it works, so two open tabs can't both search.
+  lockedUntil DateTime?
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime?
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companies BrokerCompany[]
+
+  @@index([userId, createdAt])
+}
+
+model BrokerCompany {
+  id      String @id @default(cuid())
+  userId  String
+  nameKey String // the name squashed to letters and digits: one row per company, for good
+  lane    String
+  name    String
+
+  // Read from the company's LinkedIn page as Google shows it. linkedin.com is
+  // never fetched.
+  band        String // "51-200"
+  city        String?
+  state       String? // "TX", "ON"
+  country     String // "US" | "CA"
+  founded     Int?
+  industry    String?
+  linkedinUrl String?
+  snippet     String // the text those were read from
+  foundBy     String // the search that showed it
+
+  // Filled in once, when a run picks the company up. Each step is stamped so
+  // it is never paid for or fetched twice.
+  siteSearchedAt  DateTime?
+  website         String?
+  websiteHow      String? // "address" | "initials": how the site was matched to the name
+  domain          String? // no repeats: one row per domain, cleared ones included
+  scannedAt       DateTime?
+  pages           String[] // the pages of their site that were read
+  emails          Json? // every address those pages publish: [{ email, url }]
+  leaderName      String?
+  leaderTitle     String?
+  leaderSource    String? // the page that names them
+  email           String?
+  emailSource     String? // the page that shows the address
+  emailKind       String? // "site" (their own website) | "search" (a Google result) | "fmcsa" (their federal filing) | a finder's id
+  emailGuess      String? // the likely format. Never exported, checked or not.
+  emailGuessWhy   String?
+  emailCheck      String? // what a mailbox check said of the address above: "valid" | "catchAll" | "invalid" | "unknown"
+  emailCheckBy    String? // who said so: the checker, or the finder itself
+  emailAsked      String[] @default([]) // the free services already asked about this row: finder ids, "qev"
+  // More pages of their own site, read once for an address.
+  addressScanAt   DateTime?
+  // Freight: the company's own federal filing (FMCSA), looked up once.
+  usdot           String?
+  mc              String?
+  registryAt      DateTime?
+  registry        Json? // { dot, name, email, officers, filed, url }
+  // The LinkedIn-profile search for who runs it, done once.
+  leaderSearchedAt DateTime?
+  emailSearchedAt DateTime?
+  stack           Json? // [{ name, url }]
+  hook            String?
+
+  dropReason String? // left out, and why
+  status     String    @default("new") // a STATUSES id
+  runId      String?
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime? // cleared; the row stays, so the company never comes back
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  BrokerRun? @relation(fields: [runId], references: [id], onDelete: NoAction)
+
+  @@unique([userId, nameKey])
+  @@unique([userId, domain])
+  @@index([userId, lane, runId])
+  @@index([runId])
+}
+
+// Every search ever paid for. A query is never sent twice.
+model BrokerSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String // "find" (companies) | "site" (a company's website) | "leader" (who runs it) | "email"
+  query     String
+  lane      String
+  locality  String? // "Dallas, TX", for a "find"
+  variant   Int? // which wording, for a "find"
+  companyId String?
+  results   Int // how many results Google sent back
+  found     Json? // the results themselves, so a paid search is never sent again or lost
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, query])
+  @@index([userId, kind, lane])
+}
+
+// Every question put to an email finder, the mailbox checker or the freight
+// registry. Nothing is asked twice, and what is left of each free allowance
+// is counted from here.
+model BrokerLookup {
+  id        String   @id @default(cuid())
+  userId    String
+  companyId String?
+  service   String // a finder's id | "qev" | "fmcsa"
+  subject   String // what was asked: "jane doe @acme.com", an address, "dot:123"
+  charged   Boolean // true when it used one of the service's free credits
+  answer    Json? // what came back
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, service, subject])
+  @@index([userId, service, createdAt])
 }

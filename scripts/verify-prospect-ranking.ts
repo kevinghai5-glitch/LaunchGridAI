@@ -182,6 +182,7 @@ const stripComments = (src: string): string =>
   // and carry the same Review Band column from the same reviewBand().
   eq("5d no other file produces a CSV", csvish, [
     "src/app/(dashboard)/call-queue/page.tsx", // downloads the export route's file
+    "src/app/api/broker/csv/route.ts", // the Broker list, not a GHL import: built by csvRows in broker.ts (pinned by verify-broker)
     "src/app/api/call-queue/export/route.ts",
     "src/app/api/leads/runs/[id]/csv/route.ts", // serves a lead run's stored file
     "src/app/api/sdr/batches/route.ts",

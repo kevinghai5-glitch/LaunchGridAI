@@ -14,6 +14,7 @@ import {
   FileText,
   Library,
   Send,
+  Handshake,
   PhoneCall,
   // Used only by the commented-out Dial Status row below — kept so restoring
   // that one line is genuinely one line.
@@ -49,6 +50,8 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
       { id: "businesses", label: "Cold Call", icon: Target, href: "/businesses", badgeKey: "opportunities" },
       { id: "library", label: "Prospects", icon: Library, href: "/library" },
       { id: "outbound", label: "Outbound", icon: Send, href: "/outbound" },
+      // The weekend side business (micro1 referrals), not ReclaimedHQ work.
+      { id: "broker", label: "Broker", icon: Handshake, href: "/broker" },
     ],
   },
   {

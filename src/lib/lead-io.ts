@@ -118,6 +118,33 @@ export function scanSite(website: string, businessName: string): Promise<SiteSca
   return scanSiteWith(website, businessName, (url) => fetchWebsitePage(url, SITE_TIMEOUT_MS), extractOwnersRegex, SITE_TIMEOUT_MS);
 }
 
+/** scanSite, and the pages it read, for a caller that reads more off the same
+ *  pages (Broker: the decision maker's title, the tools in use). The same
+ *  fetch, the same pages, the same scan. Nothing is fetched twice. `allow`
+ *  can refuse an address before it is fetched; `maxHtmlChars` keeps more of
+ *  each page than the default. */
+export async function scanSitePages(
+  website: string,
+  businessName: string,
+  allow: (url: string) => boolean = () => true,
+  maxHtmlChars?: number
+): Promise<{ scan: SiteScan; pages: { url: string; html: string; text: string }[] }> {
+  const read = new Map<string, { html: string; text: string }>();
+  const scan = await scanSiteWith(
+    website,
+    businessName,
+    async (url) => {
+      const page = allow(url) ? await fetchWebsitePage(url, SITE_TIMEOUT_MS, maxHtmlChars) : { html: "", text: "" };
+      read.set(url, page);
+      return page;
+    },
+    extractOwnersRegex,
+    SITE_TIMEOUT_MS
+  );
+  // scan.pages is the pages that loaded in time, home page first.
+  return { scan, pages: scan.pages.flatMap((url) => (read.has(url) ? [{ url, ...(read.get(url) as { html: string; text: string }) }] : [])) };
+}
+
 /** Every address the email channel has already sent to. */
 async function mailedAddresses(db: Pick<Prisma.TransactionClient, "leadExport">, userId: string): Promise<Set<string>> {
   const rows = await db.leadExport.findMany({ where: { userId, channel: "email", email: { not: null } }, select: { email: true } });
