@@ -21,8 +21,10 @@ import {
   arrange,
   businessOf,
   dateIn,
+  dayFromUrl,
   dayLabel,
   dayOf,
+  dayToUrl,
   entriesOf,
   filterLabel,
   firstsToday,
@@ -323,6 +325,11 @@ eq("G3 the Generated column", dayLabel("2026-12-22"), "Dec 22");
 eq("G4 the filter's list", ["2026-12-23", "2026-12-22", "2026-12-21", "2026-12-18"].map((d) => filterLabel(d, WED)), ["Today, Dec 23", "Yesterday, Dec 22", "Mon, Dec 21", "Fri, Dec 18"]);
 eq("G5 only a real day is taken from the URL", [isDay("2026-12-22"), isDay("2026-13-45"), isDay("yesterday"), isDay(undefined)], [true, false, false, false]);
 eq("G6 day arithmetic crosses months and years", [addDays("2026-12-30", 3), addDays("2027-03-01", -1), weekdayOf(WED)], ["2027-01-02", "2027-02-28", 3]);
+// The sheet opens on today: not every date, and not the last day leads were generated.
+eq("G7 a pipeline page with no day in its address is today", [dayFromUrl(undefined, WED), dayFromUrl("", WED), dayFromUrl("yesterday", WED), dayFromUrl("2026-13-45", WED)], [WED, WED, WED, WED]);
+eq("G7b every date has to be asked for, and a real day is that day", [dayFromUrl("all", WED), dayFromUrl("2026-12-17", WED), dayFromUrl(WED, WED)], [null, "2026-12-17", WED]);
+eq("G7c the address a choice is written as", [dayToUrl(WED, WED), dayToUrl(null, WED), dayToUrl("2026-12-17", WED)], [null, "all", "2026-12-17"]);
+eq("G7d …and it reads back as the same choice", [WED, null, "2026-12-17"].map((d) => dayFromUrl(dayToUrl(d, WED) ?? undefined, WED)), [WED, null, "2026-12-17"]);
 
 // ── H: the three pipelines never share a row ────────────────────────────────
 {
@@ -385,8 +392,12 @@ check("J7 a lead is checked against its own channel before anything is saved", /
 check("J8 every save is kept as an event, in the same transaction", /prisma\.\$transaction\(\[\s+prisma\.pipelineEntry\.upsert\([^]*?prisma\.pipelineEvent\.create\(/.test(IO));
 check("J9 LinkedIn leads: handed over by a run and not cleared, or already worked", /runId: \{ not: null \}/.test(IO) && /OR: \[\{ deletedAt: null, run: \{ deletedAt: null \} \}, \{ id: \{ in: \[\.\.\.worked\] \} \}\]/.test(IO));
 check("J10 the profile opens in the browser, in a new tab", /href=\{r\.action\.href\} target="_blank" rel="noopener noreferrer"/.test(SHEET));
-check("J11 Enter saves and Escape cancels", /e\.key === "Enter"\) write\(r, draft\)/.test(SHEET) && /e\.key === "Escape"\) setEditing\(null\)/.test(SHEET));
-check("J12 the day and the tab are kept in the URL", /q\.set\("day", day\)/.test(SHEET) && /q\.set\("tab", tab\)/.test(SHEET));
+check("J11 Enter saves and Escape cancels, from anywhere on the page", /e\.key === "Enter"\) write\(r, draft\)/.test(SHEET) && /if \(!editing\) return;\s+const esc = \(e: KeyboardEvent\) => e\.key === "Escape" && setEditing\(null\);\s+document\.addEventListener\("keydown", esc\);/.test(SHEET));
+check("J11b the row being written has an X that closes it without saving, on every pipeline", /aria-label="Close without saving" title="Close" onClick=\{\(\) => setEditing\(null\)\}/.test(SHEET) && (SHEET.match(/<PipelineSheet\b/g) ?? []).length === 0 && ["outbound/pipeline", "outbound/instagram/pipeline", "broker/pipeline"].every((p) => /<PipelineSheet /.test(read(`src/app/(dashboard)/${p}/page.tsx`))));
+check("J12 the day and the tab are kept in the URL", /const d = dayToUrl\(day, view\.today\);\s+if \(d\) q\.set\("day", d\)/.test(SHEET) && /q\.set\("tab", tab\)/.test(SHEET));
+check("J12b every pipeline page opens on today", ["outbound/pipeline", "outbound/instagram/pipeline", "broker/pipeline"].every((p) => /\{ day: dayFromUrl\(searchParams\.day, dayOf\(now\)\), tab: searchParams\.tab \}, now\)/.test(read(`src/app/(dashboard)/${p}/page.tsx`))));
+check("J12c today is always in the date list, with leads or without", /new Set\(\[today, \.\.\.all\.map\(\(r\) => dayOf\(r\.generatedAt\)\)\]\)/.test(IO));
+check("J12d the row under the pointer lights up", /<tr key=\{r\.id\} className="row-hover">/.test(SHEET));
 check("J13 the preview is read-only: one link, no buttons or fields", /<Link href=\{href\}/.test(PREVIEW) && !/<button|<input|<select|onClick/.test(PREVIEW) && !/"use client"/.test(PREVIEW));
 check("J14 colours come from the app's tokens", [SHEET, PREVIEW].every((s) => !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(s)));
 check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /limit: String\(loaded \+ PAGE_SIZE\)/.test(SHEET));

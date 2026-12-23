@@ -224,7 +224,9 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     };
   });
 
-  const days = Array.from(new Set(all.map((r) => dayOf(r.generatedAt)))).sort().reverse();
+  // Today is always in the list, with leads or without: it is where the sheet
+  // opens, so there has to be a way back to it.
+  const days = Array.from(new Set([today, ...all.map((r) => dayOf(r.generatedAt))])).sort().reverse();
   return {
     channel: channelId,
     today,

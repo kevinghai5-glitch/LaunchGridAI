@@ -29,6 +29,15 @@ export function dayOf(at: Date): string {
 
 export const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
+/** The date filter as a pipeline page's address carries it. Nothing in the
+ *  address is TODAY (owner ruling, 2026-12-23: not every date, and not the
+ *  last day leads were generated). "all" is every date, and a real day is that
+ *  day. The answer is what pipelineView takes: a day, or null for every date. */
+export const ALL_DATES = "all";
+export const dayFromUrl = (raw: unknown, today: string): string | null => (raw === ALL_DATES ? null : isDay(raw) ? raw : today);
+/** …and back again. Today needs nothing in the address. */
+export const dayToUrl = (day: string | null, today: string): string | null => (day === null ? ALL_DATES : day === today ? null : day);
+
 const utc = (day: string): Date => new Date(`${day}T00:00:00Z`);
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
 

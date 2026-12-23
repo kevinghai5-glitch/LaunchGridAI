@@ -9,9 +9,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, ChevronLeft } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, X } from "lucide-react";
 import { toast } from "sonner";
-import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, filterLabel, isDay, readNote, readingLine, type ChannelId, type PipelineRow, type PipelineView } from "@/lib/pipeline";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayToUrl, filterLabel, isDay, readNote, readingLine, type ChannelId, type PipelineRow, type PipelineView } from "@/lib/pipeline";
 
 const ROW = 36;
 const cell: CSSProperties = {
@@ -68,12 +68,23 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
     };
   }, [dates]);
 
+  // A row being written closes on Escape from anywhere on the page, not only
+  // while the cursor is in the box. The X at the end of the row does the same.
+  useEffect(() => {
+    if (!editing) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setEditing(null);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [editing]);
+
   const channel = CHANNELS[view.channel];
   const api = `/api/pipeline/${view.channel}`;
   const loaded = Math.max(PAGE_SIZE, Math.ceil(view.rows.length / PAGE_SIZE) * PAGE_SIZE);
+  // The sheet opens on today, so today is the address with no day in it.
   const href = (day: string | null, tab: string): string => {
     const q = new URLSearchParams();
-    if (day) q.set("day", day);
+    const d = dayToUrl(day, view.today);
+    if (d) q.set("day", d);
     if (tab !== "all") q.set("tab", tab);
     const s = q.toString();
     return s ? `${path}?${s}` : path;
@@ -221,6 +232,8 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                         {EMPTY[view.channel][1]}
                       </Link>
                     </>
+                  ) : view.day === view.today && view.tab === "all" ? (
+                    "Nothing generated today. Change the date at the top to see earlier ones."
                   ) : (
                     "Nothing here for this day and stage."
                   )}
@@ -245,8 +258,10 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                   const on = editing === r.id;
                   const dim = !r.open;
                   const quiet = dim ? "var(--text-4)" : "var(--text-3)";
+                  // The row under the pointer lights up, so it is clear which
+                  // lead the cells on the right belong to.
                   const line = (
-                    <tr key={r.id}>
+                    <tr key={r.id} className="row-hover">
                       <td className="tnum" style={{ ...cell, padding: 0, textAlign: "center", fontSize: 12, color: "var(--text-4)" }}>
                         {number}
                       </td>
@@ -296,7 +311,6 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                             onChange={(e) => setDraft(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") write(r, draft);
-                              if (e.key === "Escape") setEditing(null);
                             }}
                             style={{ display: "block", width: "100%", height: ROW - 1, padding: "0 10px", font: "inherit", color: "var(--text)", background: "var(--bg)", border: "2px solid var(--line-bright)", borderRadius: 0 }}
                           />
@@ -361,6 +375,9 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                           </span>
                           <button type="button" className="lg-btn lg-btn-primary" disabled={busy || !draft.trim()} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
                             Save
+                          </button>
+                          <button type="button" className="lg-btn lg-btn-ghost" aria-label="Close without saving" title="Close" onClick={() => setEditing(null)} style={{ flex: "none", width: 30, height: 30, padding: 0 }}>
+                            <X size={16} strokeWidth={1.8} />
                           </button>
                         </div>
                       </td>

@@ -3,6 +3,7 @@ import { Handshake } from "lucide-react";
 import { TopBar } from "@/components/dashboard/TopBar";
 import { PipelineSheet } from "@/components/pipeline/PipelineSheet";
 import { authOptions } from "@/lib/auth";
+import { dayFromUrl, dayOf } from "@/lib/pipeline";
 import { pipelineView } from "@/lib/pipeline-io";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,9 @@ export const dynamic = "force-dynamic";
 // company's one status; the board at ../leads reads and writes it too.
 export default async function BrokerPipeline({ searchParams }: { searchParams: { day?: string; tab?: string } }) {
   const session = await getServerSession(authOptions);
-  const view = session ? await pipelineView(session.user.id, "broker", { day: searchParams.day, tab: searchParams.tab }) : null;
+  // It opens on today's companies. Another day, or every date, is picked at the top.
+  const now = new Date();
+  const view = session ? await pipelineView(session.user.id, "broker", { day: dayFromUrl(searchParams.day, dayOf(now)), tab: searchParams.tab }, now) : null;
   if (!view) return null;
   return (
     <>
