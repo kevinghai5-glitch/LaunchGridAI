@@ -258,8 +258,9 @@ html:has(.lg-app[data-theme="light"]) {
    `::selection` rule, it belongs here instead.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Hanken Grotesk: the closest licensed match to the site's proprietary face (set
-   width within about 1%). Declared on <body>, not :root, because next/font puts
+/* Plus Jakarta Sans, the face the calculator and the demo are set in, on every
+   page of the software. (The pipeline sheet alone keeps Hanken Grotesk, which it
+   sets on itself.) Declared on <body>, not :root, because next/font puts
    --font-app on <body> and a var() resolves where it is declared. */
 .lg-app,
 html:has(.lg-app) body {

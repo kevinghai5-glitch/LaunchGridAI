@@ -1375,8 +1375,10 @@ const OTHER_DEFINITION_SOURCES = {
     // 'Source Serif 4' in its stack and NONE of them loaded it, so the calculator,
     // the offer page and the deliverable covers were all rendering in the Georgia
     // fallback. It is loaded by next/font now, which is why it belongs here.
-    // --font-app is the operator UI face (Hanken Grotesk), read by --font-ui.
-    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app"],
+    // --font-app is the software's face, read by --font-ui and by the offer
+    // page: Plus Jakarta Sans since 2026-12-23, the calculator's and the demo's.
+    // --font-sheet is Hanken Grotesk, kept for the pipeline sheet alone.
+    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app", "--font-sheet"],
     why: "next/font generates these; the root layout names them via the `variable:` option.",
   },
   /** Supplied by Radix on the element it measures, at runtime. */

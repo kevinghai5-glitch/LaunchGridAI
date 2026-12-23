@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Hanken_Grotesk, Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
+import { Hanken_Grotesk, Inter, JetBrains_Mono, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "sonner";
@@ -31,12 +31,23 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-// The operator dashboard's face. Declared here because dialogs and toasts portal
-// to <body>, but only rules fenced behind .lg-app ever read it, and preload is
-// off, so a prospect's page never downloads it.
-const hanken = Hanken_Grotesk({
+// The software's face, on every page: the one the calculator and the demo are
+// set in, so what the operator works in and what a client is shown read as one
+// product (owner ruling, 2026-12-23). Declared here because dialogs and toasts
+// portal to <body>. The dashboard reads it through .lg-app; the offer page a
+// client opens reads it too, which is why it is preloaded.
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-app",
+  display: "swap",
+});
+
+// The pipeline sheet alone keeps the face it was drawn in (same ruling: every
+// page, "not the pipeline itself"). Only PipelineSheet reads it, and preload is
+// off, so no other page downloads it.
+const hanken = Hanken_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-sheet",
   display: "swap",
   preload: false,
 });
@@ -70,7 +81,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${hanken.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${jakarta.variable} ${hanken.variable} font-sans antialiased`}>
         <Providers>
           {children}
           <Toaster position="bottom-right" />

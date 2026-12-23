@@ -41,6 +41,8 @@ const EMPTY: Record<ChannelId, [string, string]> = {
  *  happened (takes what is left), Next step. */
 const widthsOf = (channel: ChannelId): (number | undefined)[] => [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168];
 
+const SHEET_FACE = 'var(--font-sheet), "Helvetica Neue", Arial, sans-serif';
+
 export function PipelineSheet({ initial, path, back, mark }: { initial: PipelineView; path: string; back: string; mark: ReactNode }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
@@ -136,7 +138,10 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
   let number = 0;
 
   return (
-    <div className="flex flex-col" style={{ flex: 1, minWidth: 0 }}>
+    // The sheet keeps the face it was drawn in. The rest of the software is in
+    // the calculator's typeface; the pipeline itself is not (owner ruling,
+    // 2026-12-23). Its buttons, boxes and menus inherit it from here.
+    <div className="flex flex-col" style={{ flex: 1, minWidth: 0, fontFamily: SHEET_FACE }}>
       <div className="flex items-center" style={{ gap: 14, padding: "14px 20px" }}>
         <Link className="lg-btn lg-btn-secondary" href={back} style={{ height: 34, padding: "0 12px" }}>
           <ChevronLeft size={15} strokeWidth={1.8} /> Back
