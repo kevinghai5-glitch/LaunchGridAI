@@ -24,17 +24,17 @@ import {
   OFFER_MODE,
   PAYMENT_URLS,
   PAY_NOW_CAD,
-  SERVICE_AGENT_CAD,
   SETUP_FEE_CAD,
   type OfferMode,
 } from "./constants";
 import { resolveAgreementUrl } from "./share-link";
-// cad, markCurrency, repairDerivation and shownLedger are the ONLY values
-// imported from the calculator, and deliberately so: none of them re-prices
-// anything. computeAssessment is absent on purpose (see the header) and
+// markCurrency, repairDerivation and shownLedger are the ONLY values imported
+// from the calculator, and deliberately so: none of them re-prices anything.
+// computeAssessment is absent on purpose (see the header) and
 // scripts/verify-offer-page.ts D1 asserts its absence.
-import { cad, markCurrency, repairDerivation, shownLedger } from "./leak-calculator";
+import { markCurrency, repairDerivation, shownLedger } from "./leak-calculator";
 import type { ComputedAssessment, ComputedRow } from "./leak-calculator";
+import { firstNameOf } from "./first-name";
 import { displayCity } from "./utils";
 
 /** One workflow, as the client reads it. */
@@ -60,7 +60,13 @@ export interface OfferLink {
 
 export interface ClientOffer {
   /** `trade` is the lead record's own — the niche it was sourced under. */
-  business: { name: string; trade: string | null; city: string | null };
+  business: {
+    name: string;
+    trade: string | null;
+    city: string | null;
+    /** The owner's first name, for "Welcome, John." Null when none is on file. */
+    ownerFirstName: string | null;
+  };
 
   /** Both of their numbers were entered. Without them there are NO leak
    *  figures on the page at all — the rows show, unpriced, rather than a figure
@@ -94,9 +100,8 @@ export interface ClientOffer {
 
   /** Which offer the page makes: the founding one, or the standard one. */
   mode: OfferMode;
-  /** Founding: the one payment, and the optional Service Agent a month. */
+  /** Founding: the one payment. */
   foundingFeeCad: number;
-  serviceAgentCad: number;
   /** Standard: the one-time build, and the monthly from go-live. */
   setupFeeCad: number;
   monthlyRetainerCad: number;
@@ -131,6 +136,8 @@ export interface OfferSource {
     address?: string | null;
     /** Business.agreementUrl — this client's own agreement, over the env default. */
     agreementUrl: string | null;
+    /** Business.ownerName — whose first name the offer is addressed to. */
+    ownerName?: string | null;
   };
   /** LeakAssessment.computed — the frozen ComputedAssessment. */
   computed: unknown;
@@ -193,6 +200,7 @@ export function buildClientOffer(src: OfferSource, mode: OfferMode = OFFER_MODE)
       name: src.business.name,
       trade: src.business.industry?.trim() || null,
       city: displayCity(src.business.city, src.business.address),
+      ownerFirstName: firstNameOf(src.business.ownerName),
     },
     priced,
     allClean: computed.allClean === true,
@@ -214,11 +222,14 @@ export function buildClientOffer(src: OfferSource, mode: OfferMode = OFFER_MODE)
     installedCount: installed.length,
     mode,
     foundingFeeCad: FOUNDING_FEE_CAD,
-    serviceAgentCad: SERVICE_AGENT_CAD,
     setupFeeCad: SETUP_FEE_CAD,
     monthlyRetainerCad: MONTHLY_RETAINER_CAD,
     ...(agreementHref ? { agreement: { label: "Sign the agreement", href: agreementHref } } : {}),
-    // One payment link per mode. No link for this mode, no Pay button.
-    ...(PAYMENT_URLS[mode] ? { payment: { label: "Pay " + cad(PAY_NOW_CAD[mode]), href: PAYMENT_URLS[mode] as string } } : {}),
+    // One payment link per mode. No link for this mode, no Pay button. The
+    // button is the one place the offer page names the currency, and it names
+    // it after the figure: "Pay $1,500 CAD" (owner's wording, 2026-12-23).
+    ...(PAYMENT_URLS[mode]
+      ? { payment: { label: "Pay $" + PAY_NOW_CAD[mode].toLocaleString("en-CA") + " CAD", href: PAYMENT_URLS[mode] as string } }
+      : {}),
   };
 }

@@ -53,6 +53,7 @@ export default async function ZoomRunnerPage({
           city: business.city,
           address: business.address,
           agreementUrl: business.agreementUrl,
+          ownerName: business.ownerName,
         },
         computed: business.leakAssessment.computed,
         workflowToggles: business.workflowToggles,

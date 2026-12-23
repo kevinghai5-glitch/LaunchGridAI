@@ -52,9 +52,9 @@ import { NURTURE_SEQUENCE } from "@/lib/asset-generation";
 import { buildClientOffer } from "@/lib/client-offer";
 import { ClientOffer } from "@/components/client/ClientOffer";
 import {
+  FOUNDER,
   FOUNDING_FEE_CAD,
   MONTHLY_RETAINER_CAD,
-  SERVICE_AGENT_CAD,
   SETUP_FEE_CAD,
   type OfferMode,
 } from "@/lib/constants";
@@ -149,7 +149,8 @@ function visibleText(html: string): string {
 }
 
 /** Dollar amounts written WITHOUT the currency marker in front of them. The money
- *  law is "CAD $1,290" — marker first, everywhere, no exceptions. */
+ *  law is "CAD $1,290", marker first, on every surface but the two a client
+ *  reads plain: the calculator (J1c) and the offer documents (H1, J1d). */
 function bareDollarFigures(text: string): string[] {
   const out: string[] = [];
   const re = /\$\s?\d[\d,]*(?:\.\d{1,2})?/g;
@@ -158,13 +159,6 @@ function bareDollarFigures(text: string): string[] {
     const before = text.slice(Math.max(0, m.index - 6), m.index);
     // "CAD $1,290" is the law; "US$84" is a different currency somebody wrote on
     // purpose and is left alone by the guard, so it is left alone here too.
-    //
-    // ONE RANGE, ONE MARKER. "CAD $4,200 to $7,900" is the offer page's monthly
-    // total, in the owner's own wording (2026-12-23). The marker is in front of
-    // the range, so its upper figure is marked. Nothing looser passes: the
-    // lower figure has to carry the marker and " to " has to join the two.
-    const range = text.slice(Math.max(0, m.index - 40), m.index);
-    if (/CAD \$\d[\d,]*(?:\.\d{1,2})? to $/.test(range)) continue;
     if (!/CAD\s*$/.test(before) && !/[A-Za-z]$/.test(before)) out.push(m[0]);
   }
   return out;
@@ -314,84 +308,108 @@ function syntheticOffer(worst: boolean, mode?: OfferMode): NonNullable<ReturnTyp
   return offer;
 }
 
-/** The offer is founding or standard (OFFER_MODE in src/lib/constants.ts), and
- *  each prints its own two figures. The law is checked on both. */
+/** The offer is founding or standard (OFFER_MODE in src/lib/constants.ts).
+ *
+ *  THE OFFER PAGE'S MONEY IS WRITTEN "$1,500" (owner's wording, 2026-12-23), and
+ *  the currency is said once, on the button that takes it: "2. Pay $1,500 CAD".
+ *  Section H holds the page to exactly that, in both modes. */
 const OFFER_MODES: OfferMode[] = ["founding", "standard"];
-const cadFigure = (n: number): RegExp => new RegExp(`CAD\\s*\\$${n.toLocaleString("en-CA")}(?![\\d,])`);
-const MODE_PRICES: Record<OfferMode, { name: string; cad: number }[]> = {
-  founding: [
-    { name: "the founding fee", cad: FOUNDING_FEE_CAD },
-    { name: "the optional Service Agent", cad: SERVICE_AGENT_CAD },
-  ],
-  standard: [
-    { name: "the one-time build", cad: SETUP_FEE_CAD },
-    { name: "the monthly retainer", cad: MONTHLY_RETAINER_CAD },
-  ],
+const figure = (n: number): string => `$${n.toLocaleString("en-CA")}`;
+const prints = (text: string, n: number): boolean => new RegExp(`\\$${n.toLocaleString("en-CA")}(?![\\d,])`).test(text);
+const MODE_PRICE: Record<OfferMode, { name: string; cad: number; terms: string }> = {
+  founding: { name: "the founding fee", cad: FOUNDING_FEE_CAD, terms: "One payment. No monthly fee." },
+  standard: {
+    name: "the one-time build",
+    cad: SETUP_FEE_CAD,
+    terms: `One payment, then ${figure(MONTHLY_RETAINER_CAD)} a month once it's switched on.`,
+  },
 };
+const payLabel = (mode: OfferMode): string => `Pay ${figure(MODE_PRICE[mode].cad)} CAD`;
+type BuiltOffer = NonNullable<ReturnType<typeof buildClientOffer>>;
+/** The offer with both closing links on it, whatever this machine's env says. */
+const withLinks = (offer: BuiltOffer, mode: OfferMode): BuiltOffer => ({
+  ...offer,
+  agreement: { label: "Sign the agreement", href: "https://sign.example/x" },
+  payment: { label: payLabel(mode), href: "https://pay.example/x" },
+});
 
 function renderOffer(offer: NonNullable<ReturnType<typeof buildClientOffer>>): string {
   return renderToStaticMarkup(createElement(ClientOffer, { offer }));
 }
 
-check("H1 · RUNTIME — the offer page renders with no bare dollar figure anywhere visible, in either mode", () => {
+check("H1 · RUNTIME — the offer page names the currency exactly once, on the Pay button, in either mode", () => {
   for (const mode of OFFER_MODES) {
-    const visible = visibleText(renderOffer(syntheticOffer(true, mode)));
-    const bare = bareDollarFigures(visible);
-    show(`${mode}: marked figures`, Array.from(new Set(visible.match(/CAD \$[\d,]+/g) ?? [])).slice(0, 8));
-    show(`${mode}: bare figures  `, bare);
-    assert.deepEqual(bare, [], `the ${mode} offer a client opens carries a bare dollar figure`);
+    const visible = visibleText(renderOffer(withLinks(syntheticOffer(true, mode), mode)));
+    const named = visible.match(/CAD/g) ?? [];
+    show(`${mode}: figures`, Array.from(new Set(visible.match(/\$[\d,]+/g) ?? [])).slice(0, 8));
+    show(`${mode}: CAD is said`, `${named.length} time(s)`);
+    assert.equal(named.length, 1, `the ${mode} offer names the currency ${named.length} times; it is said once, on the Pay button`);
+    assert(visible.includes(`2. ${payLabel(mode)}`), `the ${mode} Pay button does not read "2. ${payLabel(mode)}"`);
+    assert(!/CAD\s*\$/.test(visible), `the ${mode} offer writes a figure the old way, with CAD in front`);
+    // No payment link, no Pay button, and so no currency anywhere on the page.
+    const noPay = visibleText(renderOffer({ ...syntheticOffer(true, mode), agreement: undefined, payment: undefined }));
+    assert(!/CAD/.test(noPay), `with no Pay button the ${mode} offer still names the currency somewhere`);
   }
 });
 
-check("H1b · the range rule is narrow: only the upper figure of a CAD-marked range is let through", () => {
+check("H1b · everywhere else the marker is still the law, and the predicate that holds it is strict", () => {
   const cases: [string, string[]][] = [
-    ["losing CAD $4,200 to $7,900 a month", []],
+    ["CAD $4,200 a month", []],
     ["losing $4,200 to $7,900 a month", ["$4,200", "$7,900"]],
+    ["CAD $4,200 to $7,900 a month", ["$7,900"]],
     ["CAD $4,200 and $7,900 a month", ["$7,900"]],
-    ["CAD $4,200 to about $7,900", ["$7,900"]],
-    ["CAD $4,200 to $7,900 to $9,000", ["$9,000"]],
     ["pay $1,500 one time", ["$1,500"]],
+    ["US$84 a year", []],
   ];
   for (const [text, want] of cases) {
     show(text, bareDollarFigures(text));
     assert.deepEqual(bareDollarFigures(text), want, `"${text}" should flag ${JSON.stringify(want)}`);
   }
-  // And the page really does print its total that way, so the rule is used.
-  const visible = visibleText(renderOffer(syntheticOffer(true, "founding")));
-  assert(/is losing CAD \$[\d,]+ to \$[\d,]+ a month/.test(visible), "the offer no longer prints its monthly total as one CAD-marked range");
+  // The offer is the surface written plain on purpose: its monthly total is one
+  // range with no marker on either figure.
+  const visible = visibleText(renderOffer(withLinks(syntheticOffer(true, "founding"), "founding")));
+  assert(
+    /Right now, you're losing about \$[\d,]+ to \$[\d,]+ a month/.test(visible),
+    "the offer no longer prints its monthly total as one plain range"
+  );
 });
 
-check("H2 · RUNTIME — each mode's two headline prices are that offer's prices, CAD-marked", () => {
-  // Founding: the one payment and the optional Service Agent. Standard: the
-  // one-time build and the monthly retainer. And the founding page prints
-  // neither standard price as a price — a founding client is never shown them.
+check("H2 · RUNTIME — each mode's price is that offer's price, with that offer's terms", () => {
+  // Founding: one payment, no monthly fee. Standard: one payment, then the
+  // monthly. And the founding page prints neither standard figure as a price:
+  // a founding client is never shown them.
   for (const mode of OFFER_MODES) {
-    const visible = visibleText(renderOffer(syntheticOffer(false, mode)));
-    for (const p of MODE_PRICES[mode]) {
-      show(`${mode}: ${p.name}`, cadFigure(p.cad).test(visible));
-      assert(cadFigure(p.cad).test(visible), `${p.name} is not rendered as CAD $${p.cad.toLocaleString("en-CA")} in ${mode} mode`);
-    }
+    const visible = visibleText(renderOffer(withLinks(syntheticOffer(false, mode), mode)));
+    const want = `We fix it for ${figure(MODE_PRICE[mode].cad)} ${MODE_PRICE[mode].terms}`;
+    show(`${mode}: ${MODE_PRICE[mode].name}`, visible.includes(want));
+    assert(visible.includes(want), `the ${mode} offer does not read "${want}"`);
   }
   // The all-clean fixture has no scan figure on it, so any 6,500 or 1,000 here
   // could only be the standard price.
-  const founding = visibleText(renderOffer(syntheticOffer(false, "founding")));
-  for (const p of MODE_PRICES.standard) {
-    assert(!cadFigure(p.cad).test(founding), `the founding offer prints ${p.name}`);
+  const founding = visibleText(renderOffer(withLinks(syntheticOffer(false, "founding"), "founding")));
+  for (const n of [SETUP_FEE_CAD, MONTHLY_RETAINER_CAD]) {
+    assert(!prints(founding, n), `the founding offer prints ${figure(n)}`);
   }
+  assert(/every dollar back/.test(founding), "the founding offer dropped its money-back line");
+  assert(
+    !/every dollar back|No monthly fee/.test(visibleText(renderOffer(withLinks(syntheticOffer(false, "standard"), "standard")))),
+    "the standard offer carries a founding term"
+  );
 });
 
-check("H3 · RUNTIME — the all-clean page is a different code path, and it holds the law too", () => {
+check("H3 · RUNTIME — the all-clean page is a different code path, and it holds the same wording", () => {
   // Every answer clean renders a page with no leaking areas and no total. It is
   // a real outcome, not an error state, and it still prints the price — so it
-  // is a second surface the law has to hold on, exercised separately.
+  // is a second surface the wording has to hold on, exercised separately.
   for (const mode of OFFER_MODES) {
     const offer = syntheticOffer(false, mode);
-    const visible = visibleText(renderOffer(offer));
+    const visible = visibleText(renderOffer(withLinks(offer, mode)));
     show(`${mode}: all clean  `, offer.allClean);
-    show(`${mode}: bare figures`, bareDollarFigures(visible));
+    show(`${mode}: CAD is said`, `${(visible.match(/CAD/g) ?? []).length} time(s)`);
     assert(offer.allClean, "the all-clean fixture is not actually all clean — this check proves nothing");
-    assert.deepEqual(bareDollarFigures(visible), [], `the all-clean ${mode} offer carries a bare dollar figure`);
-    assert(cadFigure(MODE_PRICES[mode][0].cad).test(visible), `the all-clean ${mode} page dropped its price`);
+    assert(!/losing about|Our estimate/.test(visible), `the all-clean ${mode} offer states a loss it did not find`);
+    assert.equal((visible.match(/CAD/g) ?? []).length, 1, `the all-clean ${mode} offer does not name the currency exactly once`);
+    assert(visible.includes(`We fix it for ${figure(MODE_PRICE[mode].cad)}`), `the all-clean ${mode} page dropped its price`);
   }
 });
 
@@ -442,8 +460,13 @@ check("H5 · RUNTIME — an unconfigured closing link FAILS CLOSED: no button, n
   );
   // The unset branch is asserted directly, whatever this machine's env says.
   const bare = renderOffer({ ...offer, agreement: undefined, payment: undefined });
-  assert(!/Sign first|Sign the agreement|Pay CAD/.test(visibleText(bare)), "with neither link set, the closing block still renders");
-  assert(!/<a[^>]+href/.test(bare), "with neither link set, a closing button still renders");
+  assert(!/Sign first|Sign the agreement|Pay \$/.test(visibleText(bare)), "with neither link set, the closing block still renders");
+  // The one link left is the founder's number in the sign-off, which dials.
+  assert.deepEqual(
+    Array.from(bare.matchAll(/<a[^>]+href="([^"]*)"/g)).map((m) => m[1]),
+    [`tel:${FOUNDER.tel}`],
+    "with neither link set, a closing button still renders"
+  );
 });
 
 
@@ -815,8 +838,9 @@ check("J1 · every rendered dollar figure a prospect can see carries the CAD mar
     // The client-facing surface. The calculator was scanned here too until
     // 2026-12-17, when Kevin asked for a plain "$" on that one page: it is said
     // out loud on a call, and the marker made every figure harder to read. It is
-    // now the single exception, and J1c below holds it to that.
-    "src/components/client/ClientOffer.tsx",
+    // an exception, and J1c below holds it to that. The offer documents became
+    // the other on 2026-12-23 ("$1,500", with CAD said once on the Pay button):
+    // H1 holds the rendered page to it and J1d the source.
     // The shared formatter both of them route through. Scanning it closes the
     // hole where the marker is stripped at the source and every caller stays
     // clean-looking.
@@ -907,7 +931,8 @@ check("J1b · no leak figure is formatted WITHOUT the marker by calling the bare
   // no marker. Every surface that prints a leak figure has to go through cad() /
   // cadRange(), which put CAD in front.
   const FILES = [
-    "src/components/client/ClientOffer.tsx",
+    // src/components/client/ClientOffer.tsx was scanned here until the offer
+    // was reworded plain (2026-12-23). J1d holds it now.
     "src/components/call/ZoomRunner.tsx",
     // src/components/client/WorkflowDemo.tsx was scanned here until it was
     // removed with the last page that rendered it (2026-12-23).
@@ -923,7 +948,20 @@ check("J1b · no leak figure is formatted WITHOUT the marker by calling the bare
   assert.equal(offenders.length, 0, `these format a leak figure without the CAD marker: ${offenders.join(", ")}`);
 });
 
-check("J1c · the calculator is the one exception: a plain $ throughout, never half and half", () => {
+check("J1d · the offer documents are written plain, the way the owner worded them, never half and half", () => {
+  // The page, the answers page and the downloaded PDF all print "$1,500". None
+  // of them may reach for the marker, or one document would say it two ways.
+  for (const rel of ["src/components/client/ClientOffer.tsx", "src/components/client/ClientCalculator.tsx", "src/lib/offer-pdf.ts"]) {
+    const code = readFileSync(resolve(REPO, rel), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+    show(rel, /\bmoney\(/.test(code) ? "money()" : "(no figure formatted)");
+    assert(!/\bcad\(|\bcadRange\(|\bmarkCurrency\(|\bformatCurrency\(/.test(code), `${rel} formats a figure with the CAD marker`);
+    assert(/\bmoney\(/.test(code), `${rel} must use the shared formatter, not its own`);
+  }
+});
+
+check("J1c · the calculator is the other exception: a plain $ throughout, never half and half", () => {
   const code = readFileSync(resolve(REPO, "src/app/(present)/library/[id]/calculator/page.tsx"), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
@@ -956,8 +994,9 @@ check("J2 · the scan is not vacuous — it CATCHES an unmarked figure", () => {
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) {
   console.log(
-    "\nThis suite is the Phase 4 acceptance test on the SURVIVING surfaces: the public proposal\n" +
-      "carries the money law everywhere a prospect can see, and docs/final-verification.md says\n" +
+    "\nThis suite is the Phase 4 acceptance test on the SURVIVING surfaces: the offer page says\n" +
+      "its money the way the owner worded it, every other prospect-facing figure carries the\n" +
+      "marker, and docs/final-verification.md says\n" +
       "nothing the code has outgrown. A failure here means a prospect-facing page or the owner's\n" +
       "own document is claiming something we cannot stand behind.\n"
   );

@@ -14,6 +14,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { buildClientOffer } from "@/lib/client-offer";
 import { ClientOffer } from "@/components/client/ClientOffer";
+import { OfferTools } from "@/components/client/OfferTools";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ async function load(publicId: string) {
     where: { publicId },
     include: {
       business: {
-        select: { name: true, industry: true, city: true, address: true, agreementUrl: true, workflowToggles: true, deletedAt: true },
+        select: { name: true, industry: true, city: true, address: true, agreementUrl: true, ownerName: true, workflowToggles: true, deletedAt: true },
       },
     },
   });
@@ -57,6 +58,7 @@ export default async function ClientOfferPage({ params }: PageProps) {
       city: row.business.city,
       address: row.business.address,
       agreementUrl: row.business.agreementUrl,
+      ownerName: row.business.ownerName,
     },
     computed: row.computed,
     workflowToggles: row.business.workflowToggles,
@@ -71,11 +73,16 @@ export default async function ClientOfferPage({ params }: PageProps) {
   // anywhere — the offer never builds a number on one nobody gave us.
   if (!offer) notFound();
 
-  // The offer is the whole page: a document on its own cream ground, starting
-  // at the top the way a page does. Nothing above it and nothing under it.
+  // The offer is the whole page: a sheet of paper on a tinted ground, as tall
+  // as the screen, with Copy link and Download over it, and one small button to
+  // the saved calculator (./calculator). Nothing else.
   return (
-    <div style={{ minHeight: "100vh", background: "#FBFAF7" }}>
-      <ClientOffer offer={offer} />
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F4F2EC" }}>
+      <ClientOffer
+        offer={offer}
+        tools={<OfferTools pdfHref={`/p/${params.publicId}/pdf`} />}
+        answersHref={`/p/${params.publicId}/calculator`}
+      />
     </div>
   );
 }

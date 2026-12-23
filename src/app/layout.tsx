@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Hanken_Grotesk, Inter, JetBrains_Mono, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
+import { Hanken_Grotesk, Inter, JetBrains_Mono, Mrs_Saint_Delafield, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "sonner";
@@ -52,6 +52,16 @@ const hanken = Hanken_Grotesk({
   preload: false,
 });
 
+// The handwriting the offer's signature is written in. Only the offer reads it,
+// and preload is off, so no other page downloads it.
+const signature = Mrs_Saint_Delafield({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-signature",
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "ReclaimedHQ — Build AI Systems Local Businesses Will Pay Monthly For",
   description:
@@ -81,7 +91,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${jakarta.variable} ${hanken.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${jakarta.variable} ${hanken.variable} ${signature.variable} font-sans antialiased`}>
         <Providers>
           {children}
           <Toaster position="bottom-right" />

@@ -19,9 +19,15 @@
 //   G. The nine always-installed workflows can never appear as omitted.
 //   N. The agreement link is PER CLIENT — his own https link, else the env
 //      default, else no button — and the pre-send check agrees, env set or not.
-//   R. FOUNDING AND STANDARD are one switch: each mode has its own price card,
+//   R. FOUNDING AND STANDARD are one switch: each mode has its own price,
 //      its own payment link and its own Pay button, and in founding mode the
-//      standard prices appear nowhere on the page or in its metadata.
+//      standard prices appear nowhere on the page or in its metadata. The page
+//      is a letter on one white sheet, in the owner's exact words, addressed to
+//      the owner by a first name that is never guessed.
+//   T. Copy link, Download (a one-page PDF that says what the page says) and
+//      the small "See your answers" button.
+//   U. The second document: the saved calculator, read only.
+//   V. The owner's name is typed beside the offer link, and nothing guesses it.
 //
 // The money law on this page lives in verify-phase4 sections H and J — it is a
 // law about every prospect-facing surface, not about this one page, so it stays
@@ -34,7 +40,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { buildClientOffer, readComputed } from "../src/lib/client-offer";
+import { firstNameOf } from "../src/lib/first-name";
+import { updateBusinessSchema } from "../src/lib/validations";
 import { ClientOffer } from "../src/components/client/ClientOffer";
+import { ClientCalculator } from "../src/components/client/ClientCalculator";
+import { buildCalculatorSheet } from "../src/lib/calculator-sheet";
+import { offerPdf, offerPdfFilename } from "../src/lib/offer-pdf";
 import { computeAssessment, emptyInputs } from "../src/lib/leak-calculator";
 import { QUESTIONS as LEAKS, WORKFLOWS } from "../src/lib/workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, ALWAYS_INSTALLED_COUNT } from "../src/lib/build-decisions";
@@ -54,6 +65,7 @@ import {
   APP_URL_IS_LOCAL,
   ASSET_PACKS_ENABLED,
   DEMO_PATH,
+  FOUNDER,
   FOUNDING_FEE_CAD,
   LIVE_URL,
   MONTHLY_RETAINER_CAD,
@@ -65,8 +77,8 @@ import {
   PAYMENT_URL_ENV_VARS,
   PAY_NOW_CAD,
   PUBLIC_BASE_URL,
-  SERVICE_AGENT_CAD,
   SETUP_FEE_CAD,
+  SIGNATURE_IMAGE_PATH,
   readOfferMode,
   type OfferMode,
 } from "../src/lib/constants";
@@ -98,8 +110,8 @@ function assessment(worst: boolean) {
   for (const leak of LEAKS) inputs.answers[leak.id] = worst ? leak.options.length - 1 : 0;
   return computeAssessment(inputs);
 }
-function offerFor(worst: boolean, toggles: unknown = {}, mode: OfferMode = OFFER_MODE) {
-  return buildClientOffer({ business: PROSPECT, computed: assessment(worst), workflowToggles: toggles }, mode);
+function offerFor(worst: boolean, toggles: unknown = {}, mode: OfferMode = OFFER_MODE, ownerName: string | null = null) {
+  return buildClientOffer({ business: { ...PROSPECT, ownerName }, computed: assessment(worst), workflowToggles: toggles }, mode);
 }
 type Built = NonNullable<ReturnType<typeof buildClientOffer>>;
 const render = (o: Built): string => renderToStaticMarkup(createElement(ClientOffer, { offer: o }));
@@ -109,10 +121,14 @@ const seen = (html: string): string =>
     .replace(/<style[\s\S]*?<\/style>/g, " ")
     // React's <!-- --> text separators are not a gap a reader sees.
     .replace(/<!--[\s\S]*?-->/g, "")
+    // Bold is weight, not a gap: "<strong>Kevin Ghai</strong>, Founder".
+    .replace(/<\/?strong>/g, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
+/** The markup alone, without the stylesheet that ships inside it. */
+const markup = (html: string): string => html.replace(/<style[\s\S]*?<\/style>/g, "");
 /** Every file under a folder, for a scan that must not miss one. */
 function filesUnder(rel: string): string[] {
   const out: string[] = [];
@@ -227,7 +243,6 @@ for (const p of [
   eq("C3 the prices come from constants, not a row", a?.setupFeeCad, SETUP_FEE_CAD);
   eq("C4 the retainer comes from constants", a?.monthlyRetainerCad, MONTHLY_RETAINER_CAD);
   eq("C5 the founding fee comes from constants", a?.foundingFeeCad, FOUNDING_FEE_CAD);
-  eq("C6 the Service Agent price comes from constants", a?.serviceAgentCad, SERVICE_AGENT_CAD);
   eq("C7 the offer carries the mode that is on", a?.mode, OFFER_MODE);
 }
 
@@ -289,22 +304,26 @@ for (const p of [
   // the environment happens to be configured when this runs.
   const bare = render({ ...o, agreement: undefined, payment: undefined });
   const bareVisible = bare.replace(/<[^>]+>/g, " ");
-  check("E3 with neither link set there is no closing block at all", !/class="lgp-close"|<a[\s>]/.test(bare) && !/Sign first/.test(bareVisible));
+  check("E3 with neither link set there is no button row at all",
+    !/class="lgp-close"|class="lgp-btn/.test(bare) && !/Sign the agreement|Pay \$/.test(bareVisible) &&
+      Array.from(bare.matchAll(/<a [^>]*href="([^"]*)"/g)).map((m) => m[1]).join(" ") === `tel:${FOUNDER.tel}`);
+  check("E3a …and the frame still closes by saying what they are emailed after paying",
+    seen(bare).includes("After you pay, we email you one page that lists everything we're building for you. You run your business."));
   check("E3b …and no env var name or placeholder reaches the client",
     !/LINK NOT SET|not set/i.test(bareVisible + visible) && !/NEXT_PUBLIC_/.test(bare + html));
-  const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay CAD $1,500", href: "https://pay.example/x" } });
+  const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay $1,500 CAD", href: "https://pay.example/x" } });
   check("E3c one link set renders that button alone",
     /href="https:\/\/pay\.example\/x"/.test(onlyPay) && !/Sign the agreement/.test(onlyPay) &&
       !/LINK NOT SET|not set/i.test(onlyPay.replace(/<[^>]+>/g, " ")) && !/NEXT_PUBLIC_/.test(onlyPay));
-  check("E3d …and the note does not tell them to sign something that is not there",
-    !/Sign first|Sign the agreement|then pay/.test(seen(onlyPay)), seen(onlyPay).slice(-200));
+  check("E3d …and a button on its own carries no step number",
+    seen(onlyPay).includes(" Pay $1,500 CAD ") && !/Sign the agreement|\b[12]\. /.test(seen(onlyPay)), seen(onlyPay).slice(-200));
   const comp = strip(read("src/components/client/ClientOffer.tsx"));
   check("E4 the component has no placeholder branch left to render", !/LINK NOT SET|missingEnvVar/.test(comp));
   // …and the operator is told instead, naming the button that is missing.
   const problems = preSendProblems(null);
   check("E5 the pre-send check names every missing closing button",
     (Boolean(AGREEMENT_URL) || problems.some((p) => p.includes("Sign the agreement"))) &&
-      (Boolean(PAYMENT_URL) || problems.some((p) => p.includes("Pay CAD $") && p.includes(PAYMENT_URL_ENV_VAR))),
+      (Boolean(PAYMENT_URL) || problems.some((p) => /Pay \$[\d,]+ CAD/.test(p) && p.includes(PAYMENT_URL_ENV_VAR))),
     problems.join(" | "));
   // …for THIS client: each screen passes the business's own agreement link in.
   for (const [rel, threaded] of [
@@ -398,19 +417,18 @@ for (const p of [
   eq("H3 no leak rows", clean.leakRows.length, 0);
   eq("H4 every question came back covered", clean.cleanRows.length, LEAKS.length);
   const html = render(clean);
-  // The page is three things (owner ruling, 2026-12-23): the monthly total,
-  // the price card and the two buttons. With nothing lost there is no total to
-  // state, so the all-clean page is the price card and the buttons.
-  check("H5 the all-clean page is still the price card", (html.match(/class="lgp-price"/g) ?? []).length === 1);
+  // With nothing lost there is no total to state, so the all-clean page is the
+  // same letter without that block.
+  check("H5 the all-clean page is still the price", (html.match(/class="lgp-price"/g) ?? []).length === 1);
   // The price is the mode's: founding shows the founding fee, standard the build.
   for (const mode of ["founding", "standard"] as const) {
     const text = seen(render(offerFor(false, {}, mode)!));
-    const want = `CAD $${PAY_NOW_CAD[mode].toLocaleString("en-CA")}`;
+    const want = `We fix it for $${PAY_NOW_CAD[mode].toLocaleString("en-CA")} One payment`;
     check(`H6 the ${mode} page still renders its price`, text.includes(want), want);
   }
   check("H7 it does not read as a failure", !/error|failed|unavailable/i.test(html.replace(/<[^>]+>/g, " ")));
-  check("H8 it states no loss it did not find", !/is losing|Estimate, not a guarantee|a month\b/.test(seen(html)));
-  check("H9 …with no pills and no total", !/class="lgp-(pill|figure)"/.test(html));
+  check("H8 it states no loss it did not find", !/losing about|Our estimate/.test(seen(html)));
+  check("H9 …with no pills and no total", !/class="lgp-pill|class="lgp-big"|class="lgp-loss"/.test(html));
 }
 
 // ── I · No numbers, no figures ──────────────────────────────────────────────
@@ -427,20 +445,20 @@ for (const p of [
   check("I4 …and not one row carries a figure", o.leakRows.every((r) => r.monthlyLow === null && r.monthlyHigh === null));
   check("I5 an unanswered sheet is not mistaken for a clean one", !o.allClean && o.cleanRows.length === 0);
   // React writes an apostrophe as &#x27; — a reader sees an apostrophe.
-  const cadOf = (n: number) => `CAD $${n.toLocaleString("en-CA")}`;
+  const usd = (n: number) => `$${n.toLocaleString("en-CA")}`;
   // Each mode's own prices, and nothing else with a dollar sign on it.
   const PRICES: Record<OfferMode, string[]> = {
-    founding: [cadOf(FOUNDING_FEE_CAD), cadOf(SERVICE_AGENT_CAD)],
-    standard: [cadOf(SETUP_FEE_CAD), cadOf(MONTHLY_RETAINER_CAD)],
+    founding: [usd(FOUNDING_FEE_CAD)],
+    standard: [usd(SETUP_FEE_CAD), usd(MONTHLY_RETAINER_CAD)],
   };
   for (const mode of ["founding", "standard"] as const) {
     const text = seen(render({ ...o, mode }));
-    const figures = (text.match(/\$\s?[\d,]+/g) ?? []).map((f) => `CAD ${f.replace(/\s/g, "").replace(/,$/, "")}`);
+    const figures = (text.match(/\$\s?[\d,]+/g) ?? []).map((f) => f.replace(/\s/g, "").replace(/,$/, ""));
     check(`I6 the only dollar figures on the ${mode} page are that offer's prices`,
       figures.length > 0 && figures.every((f) => PRICES[mode].includes(f)), figures.join(" "));
   }
   const visible = seen(render(o));
-  check("I7 no total without a total", !/is losing|a month\b|Estimate, not a guarantee|What that adds up to|Estimated/.test(visible));
+  check("I7 no total without a total", !/is losing|Our estimate|What that adds up to|Estimated/.test(visible) && !/class="lgp-big is-loss"/.test(render(o)));
   check("I8 no leaking area is named: the page has no rows and no pills", o.leakRows.length > 0 && o.leakRows.every((r) => !visible.includes(r.label)));
   // No rows and no math: what they answered and what it costs in words stay in
   // the calculator, where they were said out loud.
@@ -537,12 +555,9 @@ for (const p of [
   eq("L2 the trade is the lead record's", manual.business.trade, "Roofing");
   {
     const page = render(manual);
-    // A document says who it is for. The name is its title and is in the label
-    // over the figure; the trade and the city are not on the page at all.
-    check("L3 the page is headed by who it is for: the name is its title, with no trade or city under it",
-      /<h1 class="lgp-title">Crangle Roofing<\/h1>/.test(page) && seen(page).includes("Offer for") &&
-        seen(page).includes("What Crangle Roofing is losing") && (seen(page).match(/Crangle Roofing/g) ?? []).length === 2 &&
-        !page.includes("Roofing · Toronto") && !/Toronto/.test(seen(page)));
+    // The letter is to the owner. It names no business, trade or city.
+    check("L3 the page names no business, trade or city",
+      !seen(page).includes("Crangle Roofing") && !/Offer for|Toronto|Roofing/.test(seen(page)) && seen(page).includes("Welcome."));
   }
   const noAddress = buildClientOffer({
     business: { name: "X", industry: "Roofing", city: "TX 75201", address: null, agreementUrl: null },
@@ -597,16 +612,16 @@ for (const p of [
     part.o.cleanRows.length === 2 && part.o.cleanRows.every((r) => !part.text.includes(r.label)) && !/No leak found/.test(part.text));
   // One big range with the scan's own total, its label above and the small
   // print below, and no row math under it.
-  const total = `CAD $${part.o.totalLow.toLocaleString("en-CA")}`;
+  const total = `$${part.o.totalLow.toLocaleString("en-CA")}`;
   const range = `${total} to $${part.o.totalHigh.toLocaleString("en-CA")} a month`;
   check("M7 a priced sheet states the monthly range once, from the scan",
     part.o.priced && part.o.totalHigh > part.o.totalLow &&
-      part.text.includes(`What ${PROSPECT.name} is losing ${range} Estimate, not a guarantee.`) &&
-      (part.text.match(/a month\b/g) ?? []).length === 1, range);
+      part.text.includes(`Right now, you're losing about ${range} Our estimate, from the numbers you gave us.`) &&
+      (part.text.match(/losing about/g) ?? []).length === 1, range);
   {
     // One figure, not a range, when the scan's low and high are the same.
     const flat = seen(render({ ...part.o, totalLow: 2400, totalHigh: 2400 }));
-    check("M7b a total that is one figure is written as one figure", flat.includes("is losing CAD $2,400 a month") && !/ to \$/.test(flat), flat.slice(0, 120));
+    check("M7b a total that is one figure is written as one figure", flat.includes("you're losing about $2,400 a month") && !/\$2,400 to /.test(flat), flat.slice(0, 120));
     check("M7c the figure is the scan's and is never worked out again on the page",
       !/computeAssessment|totalLow \+|totalHigh \+|\* 12/.test(strip(read("src/components/client/ClientOffer.tsx"))));
   }
@@ -713,7 +728,8 @@ for (const p of [
   }
   eq("R2 the switch is NEXT_PUBLIC_OFFER_MODE", OFFER_MODE_ENV_VAR, "NEXT_PUBLIC_OFFER_MODE");
   eq("R3 the founding fee", FOUNDING_FEE_CAD, 1500);
-  eq("R3b the Service Agent", SERVICE_AGENT_CAD, 200);
+  eq("R3b the Service Agent is off the offer, constant and all",
+    filesUnder("src").filter((rel) => /SERVICE_AGENT|serviceAgent|Service Agent/.test(read(rel))).join(" "), "");
   eq("R3c the standard build is kept", SETUP_FEE_CAD, 6500);
   eq("R3d the standard monthly is kept", MONTHLY_RETAINER_CAD, 1000);
   eq("R4 founding pays the founding fee", PAY_NOW_CAD.founding, FOUNDING_FEE_CAD);
@@ -723,67 +739,118 @@ for (const p of [
     "NEXT_PUBLIC_PAYMENT_URL_FOUNDING NEXT_PUBLIC_PAYMENT_URL_STANDARD");
   eq("R5b the link in use is the one for the mode that is on", PAYMENT_URL, PAYMENT_URLS[OFFER_MODE]);
 
-  // Each mode's page, with both links on it so the whole close renders.
-  const cadOf = (n: number) => `CAD $${n.toLocaleString("en-CA")}`;
-  const pageFor = (mode: OfferMode, worst = true) => {
+  // Each mode's page, with both links on it so the whole close renders, and
+  // an owner on file so the two lines that carry the first name do.
+  const usd = (n: number) => `$${n.toLocaleString("en-CA")}`;
+  const pageFor = (mode: OfferMode, worst = true, ownerName: string | null = "Dana Whitlock") => {
     const o: Built = {
-      ...offerFor(worst, {}, mode)!,
+      ...offerFor(worst, {}, mode, ownerName)!,
       agreement: { label: "Sign the agreement", href: "https://sign.example/x" },
-      payment: { label: `Pay ${cadOf(PAY_NOW_CAD[mode])}`, href: "https://pay.example/x" },
+      payment: { label: `Pay ${usd(PAY_NOW_CAD[mode])} CAD`, href: "https://pay.example/x" },
     };
     const html = render(o);
-    return { o, html, text: seen(html) };
+    return { o, html, text: seen(html).trim() };
   };
   const f = pageFor("founding");
   const s = pageFor("standard");
 
-  // FOUNDING, top to bottom, in the owner's words: the monthly total, the
-  // price card, the two buttons. Three things and nothing else.
-  for (const line of [
-    `What ${PROSPECT.name} is losing`,
-    `${cadOf(f.o.totalLow)} to $${f.o.totalHigh.toLocaleString("en-CA")} a month`,
-    "Estimate, not a guarantee.",
-    "Founding client",
-    "CAD $1,500 one time",
-    "No monthly fee.",
-    "Every dollar back if you're not happy within 60 days of go-live.",
-    "In return: a short video once it's booking you jobs.",
-    "No minimum term. Either side can end it on 30 days' notice.",
-    "Optional 24/7 Service Agent: CAD $200/month from go-live. Tick it on the agreement if you want it.",
-    "Sign the agreement",
-    "Pay CAD $1,500",
-    "Sign first, then pay.",
-  ]) {
-    check(`R6 founding says: ${line}`, f.text.includes(line));
+  // THE WHOLE PAGE, WORD FOR WORD (owner's wording, 2026-12-23: "Exact wording,
+  // centred, in this order, nothing else"). The banner, what they are losing,
+  // the price with its two buttons, what they get, and the sign-off. Each page
+  // is compared whole, so a word added anywhere fails it.
+  const LOSS = (o: Built) =>
+    `Right now, you're losing about ${usd(o.totalLow)} to ${usd(o.totalHigh)} a month Our estimate, from the numbers you gave us.`;
+  const PRICE: Record<OfferMode, string[]> = {
+    founding: [
+      "$1,500", "One payment. No monthly fee.", "Not happy in the first 60 days of using it? You get every dollar back.",
+      "1. Sign the agreement", "2. Pay $1,500 CAD",
+    ],
+    standard: ["$6,500", "One payment, then $1,000 a month once it's switched on.", "1. Sign the agreement", "2. Pay $6,500 CAD"],
+  };
+  const wholePage = (mode: OfferMode, o: Built, first: string | null, loss = true): string =>
+    [
+      "ReclaimedHQ", first ? `Welcome, ${first}.` : "Welcome.",
+      ...(loss ? [LOSS(o)] : []),
+      "We fix it for", ...PRICE[mode],
+      "After you pay, we email you one page that lists everything we're building for you.",
+      "You run your business. We take care of the rest.",
+      "We build it for you", "Set up and tested before it's switched on, in about two weeks.",
+      "We show you around", "One call together. You also get a mobile app and a CRM to see every lead.",
+      "We look after it", "We watch it, fix it, and send you a report every month.",
+      first ? `It will be a pleasure looking after you, ${first}.` : "It will be a pleasure looking after you.",
+      "If you need anything, call or text me directly.",
+      // The signature, then who signed.
+      "Kevin Ghai", "Kevin Ghai, Founder · 905-483-7430",
+    ].join(" ");
+  eq("R6 founding: the page says exactly this, in this order, and nothing else", f.text, wholePage("founding", f.o, "Dana"));
+  eq("R10 standard: the page says exactly this, in this order, and nothing else", s.text, wholePage("standard", s.o, "Dana"));
+  check("R6b the range on it is the scan's own, low then high", f.o.priced && f.o.totalHigh > f.o.totalLow && f.o.totalLow > 0);
+  // The all-clean sheet and the sheet with no numbers leave the loss out, and
+  // the rest of the page is word for word the same.
+  eq("R6c founding, nothing lost: the same page without the loss", pageFor("founding", false).text, wholePage("founding", f.o, "Dana", false));
+  eq("R10c standard, nothing lost: the same page without the loss", pageFor("standard", false).text, wholePage("standard", s.o, "Dana", false));
+  {
+    // THE FIRST NAME IS THE OWNER'S, AND IS NEVER GUESSED ("Never guess a
+    // name"). No owner on file, or a name with no plain first name in it, and
+    // the page says "Welcome." and signs off without one.
+    const nameless = pageFor("founding", true, null);
+    eq("R6d with no owner on file the page says Welcome. and signs off without a name", nameless.text, wholePage("founding", nameless.o, null));
+    const surnameFirst = pageFor("standard", true, "Whitlock, Dana");
+    eq("R6e …and so does an owner whose first name cannot be read off plainly", surnameFirst.text, wholePage("standard", surnameFirst.o, null));
+    for (const [raw, want] of [
+      ["Dana Whitlock", "Dana"], ["  Dana   Whitlock ", "Dana"], ["Dana", "Dana"], ["Dr. Maya Chen", "Maya"], ["Jean-Luc Roy", "Jean-Luc"],
+      ["Zoë Brandt", "Zoë"], ["Dr. Chen", null], ["Mr Whitlock", null], ["Whitlock, Dana", null], ["D. Whitlock", null],
+      ["The Whitlocks", null], ["12 Plumbing", null], ["", null], ["   ", null], [null, null], [undefined, null],
+    ] as const) {
+      eq(`R6f the first name in ${JSON.stringify(raw)}`, firstNameOf(raw), want);
+    }
+    const compSrc = strip(read("src/components/client/ClientOffer.tsx"));
+    check("R6g the only name on the page is the owner's first name: the business is not named",
+      !f.text.includes(PROSPECT.name) && !/business\.name/.test(compSrc) && /offer\.business\.ownerFirstName/.test(compSrc));
+    check("R6h every place the offer is built hands it the owner on file",
+      ["src/app/p/[publicId]/page.tsx", "src/app/p/[publicId]/pdf/route.ts"].every(
+        (rel) => /ownerName: true/.test(read(rel)) && /ownerName: row\.business\.ownerName,/.test(read(rel))
+      ) && /ownerName: business\.ownerName,/.test(read("src/app/(dashboard)/call/[businessId]/page.tsx")));
+    // The sign-off: who signs, and a number that dials when it is tapped.
+    eq("R6i the founder line", `${FOUNDER.name}, ${FOUNDER.title} · ${FOUNDER.phone} ${FOUNDER.tel}`, "Kevin Ghai, Founder · 905-483-7430 +19054837430");
+    check("R6j the number under the signature dials",
+      /<strong>Kevin Ghai<\/strong>, (?:<!-- -->)?Founder(?:<!-- -->)? · <a href="tel:\+19054837430">905-483-7430<\/a>/.test(f.html), f.html.slice(-260));
+    // The only handwriting is the signature: the picture when the file is
+    // there, the founder's name in the handwriting face until then.
+    eq("R6k the signature is the picture exactly when the picture exists",
+      SIGNATURE_IMAGE_PATH, existsSync(join(ROOT, "public/brand/signature.png")) ? "/brand/signature.png" : null);
+    check("R6l …and until then it is the name in the handwriting face",
+      SIGNATURE_IMAGE_PATH !== null || /<p class="lgp-sign">Kevin Ghai<\/p>/.test(f.html));
+    const layout = read("src/app/layout.tsx");
+    check("R6m the handwriting face is loaded for it, and only fetched where it is used",
+      /Mrs_Saint_Delafield\(\{[^}]*variable: "--font-signature"[^}]*preload: false/.test(layout) && /\$\{signature\.variable\}/.test(layout));
   }
-  const at = (text: string, parts: string[]) => parts.map((p) => text.indexOf(p));
-  const inOrder = (ns: number[]) => ns.every((n, i) => n > -1 && (i === 0 || n > ns[i - 1]));
-  check("R7 founding runs the total, the price card, the buttons",
-    inOrder(at(f.text, ["Offer for", PROSPECT.name, "ReclaimedHQ", `What ${PROSPECT.name} is losing`, "a month", "Estimate, not a guarantee.", "Founding client", "No monthly fee.", "Service Agent", "Sign the agreement"])));
-  check("R7b founding: sign, then pay the founding fee",
-    inOrder(at(f.text, ["Sign the agreement", "Pay CAD $1,500", "Sign first, then pay."])) && f.text.trim().endsWith("Sign first, then pay."));
-  check("R7c founding: the Service Agent is not part of the payment",
-    !/Pay CAD \$1,700|Pay CAD \$200/.test(f.text) && f.text.indexOf("Service Agent") < f.text.indexOf("Sign the agreement"));
-  // …and nothing else. It is a document, so it opens with who it is for and
-  // who it is from (owner ruling, 2026-12-23: "it should still be a page like
-  // document"), but it is the offer and not a record of the call: no intro, no
-  // leak rows or pills, no list of what is installed (that is the one-page
-  // scope, sent after the call or after payment), no demos, no section numbers,
-  // no footer.
-  const GONE = /What we found|What's leaking|What we install|What it costs|Ready to start|Built inside your own account|Prepared by|Delivered via|Kickoff/;
+  check("R11 standard: no money-back line, no founding price",
+    !/every dollar back|Not happy|No monthly fee|\$1,500/.test(s.text));
+  // The currency is said once, on the button that takes the money, after the
+  // figure. Nothing else on the page carries it.
+  for (const [mode, p, pay] of [["founding", f, "2. Pay $1,500 CAD"], ["standard", s, "2. Pay $6,500 CAD"]] as const) {
+    check(`R7c ${mode}: CAD is on the Pay button and nowhere else`, (p.text.match(/CAD/g) ?? []).length === 1 && p.text.includes(pay));
+  }
+
+  // What was taken off on 2026-12-23 stays off, in both modes: the title, the
+  // founding label, the three terms, the Service Agent line, the old small
+  // print, and everything that came off before it.
+  const GONE = /Offer for|Founding client|Service Agent|short video|minimum term|notice|Sign first|Estimate, not a guarantee|What .{1,60} is losing|one-time build|go-live|one-page scope|What we found|What's leaking|What we install|What it costs|Ready to start|Built inside your own account|Prepared by|Delivered via|Kickoff|is losing about|To fix it, you pay|\$[\d,]+ once|starting the day/;
   for (const [mode, p] of [["founding", f], ["standard", s]] as const) {
-    check(`R7d ${mode}: three things and nothing else`,
-      !GONE.test(p.text) && !/<h2|<h3|<footer|<ol|lgp-pill|lgp-list|lgp-foot|lgp-sec/.test(p.html) &&
-        (p.html.match(/<ul/g) ?? []).length === (mode === "founding" ? 1 : 0));
-    check(`R7g ${mode}: one heading, who it is for, and the mark beside it`,
-      (p.html.match(/<header/g) ?? []).length === 1 && (p.html.match(/<h1/g) ?? []).length === 1 &&
-        p.html.includes(`<h1 class="lgp-title">${PROSPECT.name}</h1>`) && /class="lgp-brand"><i aria-hidden="true"><\/i>ReclaimedHQ</.test(p.html) &&
-        p.text.trim().startsWith("Offer for"));
+    check(`R7d ${mode}: nothing that was taken off is back`,
+      !GONE.test(p.text) && !/<footer|<ul|<ol|<li|<table|lgp-pill|lgp-list|lgp-terms|lgp-title|lgp-eyebrow|lgp-foot|lgp-sec|lgp-part/.test(markup(p.html)));
+    check(`R7g ${mode}: it opens with the banner: the logo, the name and the welcome`,
+      /<div class="lgp-doc"><header class="lgp-banner"><p class="lgp-brand"><i aria-hidden="true"><\/i>ReclaimedHQ<\/p><h1 class="lgp-welcome">Welcome, Dana\.<\/h1><\/header>/.test(p.html) &&
+        p.text.startsWith("ReclaimedHQ Welcome, Dana. "));
+    check(`R7h ${mode}: the five blocks, in order, with both buttons inside the frame`,
+      /<header class="lgp-banner">[\s\S]*<section class="lgp-loss">[\s\S]*<div class="lgp-frame"><section class="lgp-price">[\s\S]*<section class="lgp-rest">[\s\S]*<section class="lgp-end">/.test(markup(p.html)) &&
+        /<section class="lgp-price">(?:(?!<\/section>)[\s\S])*class="lgp-btn"(?:(?!<\/section>)[\s\S])*class="lgp-btn is-second"(?:(?!<\/section>)[\s\S])*<\/section>/.test(markup(p.html)));
     eq(`R7e ${mode}: two buttons, the agreement first`,
-      Array.from(p.html.matchAll(/<a class="([^"]*)" href="([^"]*)"/g)).map((m) => `${m[1]} ${m[2]}`).join(" | "),
+      Array.from(p.html.matchAll(/<a class="(lgp-btn[^"]*)" href="([^"]*)"/g)).map((m) => `${m[1]} ${m[2]}`).join(" | "),
       "lgp-btn https://sign.example/x | lgp-btn is-second https://pay.example/x");
   }
-  check("R7f the public page adds nothing around it: no frame, no line under the sheet",
+  check("R7f the public page adds nothing around it: no frame, no line under it",
     !/Delivered via|<p\b|border:/.test(strip(read("src/app/p/[publicId]/page.tsx")).split("export default async function")[1] ?? "x<p"));
 
   // THE STANDARD PRICES ARE NOWHERE IN FOUNDING MODE. The client's own scan
@@ -791,7 +858,7 @@ for (const p of [
   // the page is searched. The all-clean page and the unpriced page carry no
   // scan figure, so they are searched whole: markup, attributes and stylesheet.
   const STANDARD_PRICE = /6,?500|1,?000/;
-  const outsideScan = (html: string) => html.replace(/<div class="lgp-figure">[\s\S]*?<\/div>/, "");
+  const outsideScan = (html: string) => html.replace(/<p class="lgp-big">[\s\S]*?<\/p>/, "");
   check("R8 founding: the scan line really was cut for this search", outsideScan(f.html).length < f.html.length);
   check("R8b founding: no standard price outside the client's own scan line", !STANDARD_PRICE.test(outsideScan(f.html)));
   check("R8c founding, all clean: no standard price anywhere in the page", !STANDARD_PRICE.test(pageFor("founding", false).html));
@@ -805,52 +872,116 @@ for (const p of [
   const compRaw = read("src/components/client/ClientOffer.tsx");
   const comp = strip(compRaw);
   const standardBranch = /if \(offer\.mode === "standard"\) \{[\s\S]*?\n  \}/.exec(comp)?.[0] ?? "";
-  check("R8e the standard prices are read only inside the standard card",
+  check("R8e the standard prices are read only inside the standard block",
     /setupFeeCad/.test(standardBranch) && /monthlyRetainerCad/.test(standardBranch) &&
       !/setupFeeCad|monthlyRetainerCad|6,?500|1,?000/.test(comp.replace(standardBranch, "")));
   const pageSrc = strip(read("src/app/p/[publicId]/page.tsx"));
   check("R9 the page's metadata carries no price in either mode",
     /generateMetadata/.test(pageSrc) &&
       !/6,?500|1,?000|1,?500|\$\d|_CAD\b|what it costs/i.test(pageSrc), "a link preview is read by whoever it is forwarded to");
-
-  // STANDARD: the same three things, with its own price card.
-  for (const line of [
-    `What ${PROSPECT.name} is losing`,
-    "Estimate, not a guarantee.",
-    "CAD $6,500 one-time build",
-    "CAD $1,000/month, starting at go-live",
-    "Sign the agreement",
-    "Pay CAD $6,500",
-    "Sign first, then pay.",
-  ]) {
-    check(`R10 standard says: ${line}`, s.text.includes(line));
-  }
-  check("R11 standard: no founding terms and no Service Agent line",
-    !/Founding client|No monthly fee|Every dollar back|short video|minimum term|Service Agent|CAD \$1,500|CAD \$200/.test(s.text));
-  check("R11b standard: the Pay button takes the build only",
-    inOrder(at(s.text, ["CAD $1,000/month", "Sign the agreement", "Pay CAD $6,500", "Sign first, then pay."])) && !/Pay CAD \$(7,500|1,000)/.test(s.text));
   {
-    const lossOf = (html: string) => /<section><div class="lgp-eyebrow">[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    const lossOf = (html: string) => /<section class="lgp-loss">[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
     check("R12 the monthly total is the same block in both modes, word for word", lossOf(f.html).length > 80 && lossOf(s.html) === lossOf(f.html));
   }
 
   // The rules that hold in both.
   for (const [mode, p] of [["founding", f], ["standard", s]] as const) {
-    // The install list that named it is gone, so the page no longer names
-    // what is bought at all; the rule that it is never the other phrase stays.
+    // The page does not name what is bought at all; the rule that it is never
+    // the other phrase stays.
     check(`R13 ${mode}: never says AI system`, !/AI system/i.test(p.html));
-    check(`R14 ${mode}: one price card, and no rows or math anywhere`,
-      (p.html.match(/class="lgp-price"/g) ?? []).length === 1 && !/<table|lgp-row|lgp-total/.test(p.html));
+    check(`R14 ${mode}: one price, and no rows or math anywhere`,
+      (p.html.match(/class="lgp-price"/g) ?? []).length === 1 && (p.html.match(/class="lgp-amount"/g) ?? []).length === 1 &&
+        !/<table|lgp-row|lgp-total/.test(markup(p.html)));
   }
   const css = /const CSS = `([\s\S]*?)`;/.exec(compRaw)?.[1] ?? "";
   check("R15 no monospace font on the page",
     css.length > 500 && !/mono|Menlo|Consolas|Courier/i.test(css) && !/mono/i.test(comp), "the stylesheet names a monospace face");
+  // A LETTER ON ONE WHITE SHEET (owner ruling and approved picture,
+  // 2026-12-23: "It must read as a DOCUMENT: one white sheet with square
+  // corners, like a printed letter. It takes only its font from my demo and
+  // calculator, not their cards."). Read off the stylesheet the page ships.
+  const rule = (selector: string): string =>
+    new RegExp(`${selector.replace(/[.+]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  const token = (name: string): string => new RegExp(`--${name}:(#[0-9A-Fa-f]{6,8});`).exec(css)?.[1] ?? "";
+  check("R15b the offer is one white sheet, 860 wide, on a tinted ground",
+    token("paper") === "#FFFFFF" && /background:var\(--paper\)/.test(rule(".lgp .lgp-doc")) && /border:1px solid var\(--edge\)/.test(rule(".lgp .lgp-doc")) &&
+      /max-width:860px/.test(rule(".lgp .lgp-doc")) && /background:var\(--ground\)/.test(rule(".lgp")));
+  check("R15b1 …a sheet, not a card: no rounded corner, no shadow, no gradient anywhere", !/border-radius|box-shadow|gradient/.test(css));
+  eq("R15b1b …and no tinted boxes: the only fills are the ground, the paper, the banner and the Sign button",
+    Array.from(new Set(css.match(/background:[^;}]+/g) ?? [])).sort().join(" | "),
+    ["background:currentColor", "background:none", "background:var(--accent)", "background:var(--ground)", "background:var(--ink)", "background:var(--paper)"].join(" | "));
+  check("R15b2 …and the two buttons sit side by side where there is room, one over the other on a phone",
+    /\.lgp-close \{[^}]*grid-template-columns:repeat\(auto-fit,minmax\(min\(240px,100%\),1fr\)\)/.test(css));
+  // ONE TYPEFACE: the calculator's and the demo's. No serif, no italics, no
+  // tabular figures. The one other face is the signature's.
+  check("R15b3 it is set in Plus Jakarta Sans, everything centred",
+    /font-family:var\(--font-app\),'Plus Jakarta Sans'/.test(rule(".lgp")) && /text-align:center/.test(rule(".lgp")) &&
+      /font-variant-numeric:proportional-nums/.test(rule(".lgp")));
+  eq("R15b3b …and the only other face on the page is the signature's",
+    (css.match(/font-family:(?!inherit)[^;]+/g) ?? []).map((d) => d.split(",")[0]).join(" | "),
+    "font-family:var(--font-app) | font-family:var(--font-signature)");
+  check("R15b3c no serif, no italics, no tabular figures",
+    !/font-serif|Source Serif|Georgia|Times|italic|oblique|tabular-nums/i.test(css) && !/font-serif|italic|<em\b/.test(comp));
+  eq("R15b3d the weights are 500, 600 and 700 (the signature's face has only its own)",
+    Array.from(new Set(css.replace(/\.lgp \.lgp-end \.lgp-sign \{[^}]*\}/, "").match(/font-weight:\d+/g) ?? [])).sort().join(" "),
+    "font-weight:500 font-weight:600 font-weight:700");
+  check("R15b3e headings are weight 600, pulled in", /\.lgp h1, \.lgp h2 \{ font-weight:600; letter-spacing:-\.025em; \}/.test(css));
+  check("R15b4 the sheet is as tall as the screen it is opened on",
+    /flex:1 1 auto/.test(rule(".lgp")) && /flex:1 1 auto/.test(rule(".lgp .lgp-doc")) &&
+      /minHeight: "100vh", display: "flex", flexDirection: "column"/.test(pageSrc));
+  check("R15b5 the banner is dark, the full width of the sheet, with a thin gold line under it",
+    token("ink") === "#1A1814" && token("gold") === "#C9A961" && /background:var\(--ink\)/.test(rule(".lgp .lgp-banner")) &&
+      /color:var\(--paper\)/.test(rule(".lgp .lgp-banner")) && /border-bottom:2px solid var\(--gold\)/.test(rule(".lgp .lgp-banner")) &&
+      /padding:0 0 \d+px/.test(rule(".lgp .lgp-doc")));
+  check("R15b6 the price sits inside a double gold line, square and white",
+    token("gold-soft") === "#E3D6B4" && /border:1px solid var\(--gold\)/.test(rule(".lgp .lgp-frame")) &&
+      /border:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-price")) && !/background/.test(rule(".lgp .lgp-frame") + rule(".lgp .lgp-price")));
+  {
+    // The price is the biggest text on the page. The signature is handwriting,
+    // sized by its flourishes, so it is not measured against it.
+    const sizes = Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      .map((m) => ({ sel: m[1].trim(), px: Number(/font-size:(?:clamp\([^,]+,[^,]+,)?([\d.]+)px/.exec(m[2])?.[1] ?? 0) }))
+      .filter((r) => r.px > 0 && !/lgp-sign/.test(r.sel));
+    const amount = Math.max(0, ...sizes.filter((r) => /lgp-amount/.test(r.sel)).map((r) => r.px));
+    const next = Math.max(0, ...sizes.filter((r) => !/lgp-amount/.test(r.sel)).map((r) => r.px));
+    check("R15b7 the price is the biggest text on the page", amount > next && next > 0, `${amount}px against ${next}px`);
+  }
+  check("R15b8 three plain columns with a thin gold line between them, one column on a phone",
+    /grid-template-columns:repeat\(3,1fr\)/.test(rule(".lgp .lgp-cols")) && /border-left:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-col + .lgp-col")) &&
+      /@media \(max-width: 640px\) \{[\s\S]*\.lgp \.lgp-cols \{[^}]*grid-template-columns:1fr;/.test(css) && !/background|border:/.test(rule(".lgp .lgp-col")));
+  check("R15b9 a thin gold line, then the sign-off", /border-top:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-end")));
+  check("R15b10 Sign is solid gold with white text; Pay is white with gold text and a thin gold border",
+    token("accent") === "#8C6F38" && token("accent-text") === "#7E6229" &&
+      /background:var\(--accent\); color:var\(--paper\); border:1px solid var\(--accent\)/.test(rule(".lgp .lgp-btn")) &&
+      /background:var\(--paper\); color:var\(--accent-text\)/.test(rule(".lgp .lgp-btn.is-second")));
+  {
+    // THE CALCULATOR'S AND THE DEMO'S COLOURS, read off the calculator's own
+    // stylesheet, not typed in here, so the two cannot drift apart.
+    const calc = read("src/app/(present)/library/[id]/calculator/page.tsx");
+    const triple = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
+    const ours = (name: string) => new RegExp(`--${name}:(#[0-9A-Fa-f]{6});`).exec(css)?.[1] ?? "#000000";
+    const SAME: [string, string][] = [
+      ["ground", "surface-2"], ["paper", "surface"], ["ink", "ink"], ["ink-muted", "muted"],
+      ["accent", "accent"], ["accent-text", "accent-text"], ["good", "clean"],
+    ];
+    const off = SAME.filter(([mine, theirs]) => !calc.includes(`--${theirs}:${triple(ours(mine))};`)).map(([mine]) => mine);
+    eq("R15c every colour on the page is the calculator's", off.join(" "), "");
+    eq("R15c2 …but for its ink, thinned, for the sheet's edge, and the two golds of the lines",
+      (css.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).filter((c) => !SAME.some(([mine]) => ours(mine) === c)).join(" "), `${ours("ink")}33 #C9A961 #E3D6B4`);
+    // Owner ruling, 2026-12-23: "get rid of the red for the dollar and make it
+    // gold same as the button color".
+    check("R15c3 the monthly figure is the gold of the Sign button, and nothing on the page is red",
+      /color:var\(--accent\)/.test(rule(".lgp .lgp-big")) && /background:var\(--accent\)/.test(rule(".lgp .lgp-btn")) &&
+        !/A8443B|--critical|\bred\b/i.test(css));
+  }
+  check("R15d the public page puts the sheet on the ground the document declares",
+    new RegExp(`background: "${/--ground:(#[0-9A-Fa-f]{6});/.exec(css)?.[1] ?? "x"}"`).test(pageSrc));
   check("R16 no offer source says AI system",
     !/AI system/i.test(comp + strip(read("src/lib/client-offer.ts")) + pageSrc));
 
   // Only the offer reads the mode. The calculator, the scan and the CRM deal
   // values keep the standard figures, whatever the offer page is showing.
-  const NEW = /OFFER_MODE|FOUNDING_FEE_CAD|SERVICE_AGENT_CAD|PAY_NOW_CAD/;
+  const NEW = /OFFER_MODE|FOUNDING_FEE_CAD|PAY_NOW_CAD/;
   eq("R17 the mode is read by the offer and nothing else",
     filesUnder("src").filter((rel) => NEW.test(strip(read(rel)))).sort().join(" "),
     ["src/lib/client-offer.ts", "src/lib/constants.ts", "src/lib/share-link.ts"].join(" "));
@@ -896,20 +1027,20 @@ for (const p of [
   if (unset && standard && odd && noFounding && noStandard) {
     eq("R20 with no mode set, the offer is the founding one", `${unset.mode} ${unset.offerMode}`, "founding founding");
     eq("R20b …its Pay button goes to the founding link", unset.payHref, F);
-    eq("R20c …and names the founding fee", unset.payLabel, "Pay CAD $1,500");
+    eq("R20c …and names the founding fee", unset.payLabel, "Pay $1,500 CAD");
     check("R20d …the standard link and the retired link are on no button",
       unset.hrefs.includes(F) && !unset.hrefs.includes(S) && !unset.hrefs.includes(OLD), unset.hrefs.join(" "));
-    check("R20e …and the standard prices are nowhere in the page", !unset.standardPriceInHtml && /CAD \$1,500 one time/.test(unset.seen));
+    check("R20e …and the standard prices are nowhere in the page", !unset.standardPriceInHtml && /We fix it for \$1,500 One payment\. No monthly fee\./.test(unset.seen));
     eq("R20f …with nothing for the pre-send check to say", unset.problems.join(" | "), "");
 
     eq("R21 NEXT_PUBLIC_OFFER_MODE=standard switches the offer", `${standard.mode} ${standard.offerMode}`, "standard standard");
     eq("R21b …its Pay button goes to the standard link", standard.payHref, S);
-    eq("R21c …and takes the build only", standard.payLabel, "Pay CAD $6,500");
+    eq("R21c …and takes the build only", standard.payLabel, "Pay $6,500 CAD");
     check("R21d …the founding link and the retired link are on no button",
       standard.hrefs.includes(S) && !standard.hrefs.includes(F) && !standard.hrefs.includes(OLD), standard.hrefs.join(" "));
     check("R21e …and the page shows the build and the monthly",
-      standard.seen.includes("CAD $6,500 one-time build") && standard.seen.includes("CAD $1,000/month, starting at go-live") &&
-        !/Founding client|Service Agent/.test(standard.seen));
+      standard.seen.includes("We fix it for $6,500 One payment, then $1,000 a month once it's switched on.") &&
+        !/No monthly fee|every dollar back/.test(standard.seen));
 
     eq("R22 a mode it does not know is the founding offer", `${odd.mode} ${odd.payHref}`, `founding ${F}`);
 
@@ -917,16 +1048,16 @@ for (const p of [
     // which variable. The other mode's link is never borrowed.
     eq("R23 founding with no founding link: no payment on the offer", noFounding.payHref, null);
     check("R23b …no Pay button, and no borrowed link",
-      !/Pay CAD/.test(noFounding.seen) && !noFounding.hrefs.includes(S) && !noFounding.hrefs.includes(OLD), noFounding.hrefs.join(" "));
+      !/Pay \$/.test(noFounding.seen) && !noFounding.hrefs.includes(S) && !noFounding.hrefs.includes(OLD), noFounding.hrefs.join(" "));
     check("R23c …and the pre-send check names the founding variable",
       noFounding.problems.includes(paymentUnset("founding")) && paymentUnset("founding").includes(PAYMENT_URL_ENV_VARS.founding) &&
-        paymentUnset("founding").includes("Pay CAD $1,500"), noFounding.problems.join(" | "));
+        paymentUnset("founding").includes("“Pay $1,500 CAD”"), noFounding.problems.join(" | "));
     eq("R24 standard with no standard link: no payment on the offer", noStandard.payHref, null);
     check("R24b …no Pay button, and no borrowed link",
-      !/Pay CAD/.test(noStandard.seen) && !noStandard.hrefs.includes(F) && !noStandard.hrefs.includes(OLD), noStandard.hrefs.join(" "));
+      !/Pay \$/.test(noStandard.seen) && !noStandard.hrefs.includes(F) && !noStandard.hrefs.includes(OLD), noStandard.hrefs.join(" "));
     check("R24c …and the pre-send check names the standard variable",
       noStandard.problems.includes(paymentUnset("standard")) && paymentUnset("standard").includes(PAYMENT_URL_ENV_VARS.standard) &&
-        paymentUnset("standard").includes("Pay CAD $6,500"), noStandard.problems.join(" | "));
+        paymentUnset("standard").includes("“Pay $6,500 CAD”"), noStandard.problems.join(" | "));
   }
 }
 
@@ -964,7 +1095,237 @@ for (const p of [
   }
 }
 
-// ── Report ──────────────────────────────────────────────────────────────────
+// ── T · Copy link, Download, and "See your answers" ─────────────────────────
+// Owner ruling, 2026-12-23: "downloadable. link copyable." and "somewhere from
+// this section allow them to see a picture of the calculator… just a small
+// button to expand to another page".
+{
+  const both = (mode: OfferMode, worst = true): Built => ({
+    ...offerFor(worst, {}, mode)!,
+    agreement: { label: "Sign the agreement", href: "https://sign.example/x" },
+    payment: { label: `Pay $${PAY_NOW_CAD[mode].toLocaleString("en-CA")} CAD`, href: "https://pay.example/x" },
+  });
+  const plain = render(both("founding"));
+
+  // COPY LINK AND DOWNLOAD sit over the sheet, on the public page only. They are
+  // the viewer's, not the document's: the offer's own words do not change.
+  const withTools = renderToStaticMarkup(
+    createElement(ClientOffer, { offer: both("founding"), tools: createElement("span", null, "TOOLS") })
+  );
+  check("T1 the tools render in a bar over the sheet", /<div class="lgp-bar"><span>TOOLS<\/span><\/div><div class="lgp-doc">/.test(withTools));
+  eq("T1b …and the document under them says exactly what it said", seen(withTools).trim(), `TOOLS ${seen(plain).trim()}`);
+  check("T1c without tools there is no bar", !/class="lgp-bar"/.test(plain));
+  const toolsRaw = read("src/components/client/OfferTools.tsx");
+  const tools = strip(toolsRaw);
+  check("T2 the two tools are Copy link and Download",
+    toolsRaw.startsWith('"use client";') && /"Link copied" : "Copy link"/.test(tools) &&
+      /navigator\.clipboard\.writeText\(url\)/.test(tools) && /<a className="lgp-tool" href=\{pdfHref\} download>\s*Download\s*<\/a>/.test(tools));
+  check("T2b the link copied is the page's own address, with nothing tacked on",
+    /window\.location\.origin \+ window\.location\.pathname/.test(tools));
+  const publicPage = strip(read("src/app/p/[publicId]/page.tsx"));
+  check("T3 the public page hands them in, with the PDF beside the page",
+    /tools=\{<OfferTools pdfHref=\{`\/p\/\$\{params\.publicId\}\/pdf`\} \/>\}/.test(publicPage));
+  check("T3b the call screen presents the document alone: no tools, no button",
+    /<ClientOffer offer=\{offer\} \/>/.test(strip(read("src/components/call/ZoomRunner.tsx"))));
+
+  // "SEE YOUR ANSWERS": one small button under the estimate's small print
+  // (owner, 2026-12-23: "keep the calculator preview button add it to where it
+  // fits").
+  const withAnswers = renderToStaticMarkup(createElement(ClientOffer, { offer: both("founding"), answersHref: "/p/abc/calculator" }));
+  eq("T4 the button adds three words to the loss block and nothing else",
+    seen(withAnswers).trim(),
+    seen(plain).trim().replace("Our estimate, from the numbers you gave us.", "Our estimate, from the numbers you gave us. See your answers"));
+  eq("T4b …as one link, to the address it was given",
+    Array.from(withAnswers.matchAll(/<a class="lgp-more" href="([^"]*)">([^<]*)<\/a>/g)).map((m) => `${m[2]} ${m[1]}`).join(" | "),
+    "See your answers /p/abc/calculator");
+  check("T4c …right under the small print, inside the loss block",
+    /<p class="lgp-fine">Our estimate, from the numbers you gave us\.<\/p><a class="lgp-more" href="\/p\/abc\/calculator">See your answers<\/a><\/section>/.test(withAnswers));
+  check("T4d no loss block, no button",
+    !/lgp-more/.test(markup(renderToStaticMarkup(createElement(ClientOffer, { offer: both("founding", false), answersHref: "/p/abc/calculator" })))));
+  check("T4e the public page points it at the calculator beside the offer",
+    /answersHref=\{`\/p\/\$\{params\.publicId\}\/calculator`\}/.test(publicPage));
+
+  // THE DOWNLOAD. One Letter page that says what the page says.
+  const pdfText = (pdf: Buffer): string =>
+    Array.from(pdf.toString("latin1").matchAll(/<([0-9a-f]*)> Tj/g))
+      .map((m) => Buffer.from(m[1], "hex").toString("latin1"))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const pdfLinks = (pdf: Buffer): string[] =>
+    Array.from(pdf.toString("latin1").matchAll(/\/URI <([0-9a-f]*)>/g)).map((m) => Buffer.from(m[1], "hex").toString("latin1"));
+  for (const mode of ["founding", "standard"] as const) {
+    const o = both(mode);
+    const pdf = offerPdf(o);
+    const raw = pdf.toString("latin1");
+    check(`T5 ${mode}: the download is a one-page PDF`,
+      raw.startsWith("%PDF-1.4\n") && raw.endsWith("%%EOF\n") && /\/Type \/Pages \/Kids \[3 0 R\] \/Count 1/.test(raw) &&
+        /\/MediaBox \[0 0 612 792\]/.test(raw));
+    // Every entry in the cross-reference table points at the object it names.
+    const table = /xref\n0 (\d+)\n0000000000 65535 f \n((?:\d{10} 00000 n \n)+)trailer/.exec(raw);
+    const offsets = (table?.[2].match(/\d{10}/g) ?? []).map(Number);
+    check(`T5b ${mode}: its cross-reference table is true`,
+      offsets.length > 0 && offsets.length + 1 === Number(table?.[1]) && offsets.every((at, i) => raw.startsWith(`${i + 1} 0 obj\n`, at)) &&
+        Number(/startxref\n(\d+)\n/.exec(raw)?.[1]) === raw.lastIndexOf("xref\n0 "));
+    // Word for word, but for the signature: on the page it is the name in the
+    // handwriting face, in the file it is a picture of the same.
+    eq(`T5c ${mode}: it says what the page says, word for word`,
+      pdfText(pdf).replace("Kevin Ghai , Founder", "Kevin Ghai, Founder"),
+      seen(render(o)).trim().replace("Kevin Ghai Kevin Ghai, Founder", "Kevin Ghai, Founder"));
+    eq(`T5d ${mode}: its links are the page's: the agreement, the payment, then the number that dials`,
+      pdfLinks(pdf).join(" | "), "https://sign.example/x | https://pay.example/x | tel:+19054837430");
+    check(`T5e ${mode}: it is set in a sans, with the logo and the signature drawn`,
+      /\/BaseFont \/Helvetica /.test(raw) && /\/BaseFont \/Helvetica-Bold /.test(raw) && !/Times|Courier|Oblique|Italic/.test(raw) &&
+        /\/Im1 Do/.test(raw) && /\/Im2 Do/.test(raw) && (raw.match(/\/SMask \d+ 0 R/g) ?? []).length === 2);
+  }
+  {
+    const founding = offerPdf(both("founding"), { answersUrl: "https://offer.example/p/abc/calculator" });
+    eq("T6 with a full address the PDF carries the small button too, as its first link",
+      pdfLinks(founding).join(" | "), "https://offer.example/p/abc/calculator | https://sign.example/x | https://pay.example/x | tel:+19054837430");
+    check("T6b …in the same place",
+      pdfText(founding).includes("Our estimate, from the numbers you gave us. See your answers We fix it for"));
+    const bare = offerPdf({ ...both("founding"), agreement: undefined, payment: undefined });
+    check("T6c with neither link set the PDF has no button, and the only link is the number",
+      pdfLinks(bare).join(" | ") === "tel:+19054837430" && !/Sign the agreement|Pay \$/.test(pdfText(bare)));
+    // The standard prices are nowhere in a founding download either.
+    const clean = pdfText(offerPdf(both("founding", false)));
+    check("T6d founding: no standard price in the download", !/6,?500|1,?000/.test(clean) && !/losing about/.test(clean), clean);
+    const pdfSrc = strip(read("src/lib/offer-pdf.ts"));
+    const std = /if \(offer\.mode === "standard"\) \{[\s\S]*?\n  \}/.exec(pdfSrc)?.[0] ?? "";
+    check("T6e …because the standard prices are read only inside its standard block",
+      /setupFeeCad/.test(std) && /monthlyRetainerCad/.test(std) && !/setupFeeCad|monthlyRetainerCad/.test(pdfSrc.replace(std, "")));
+    const name = offerPdfFilename('Crangle/Roofing: "Ltd"\n');
+    check("T6f the file is named for the business, safely",
+      name.full === "Crangle Roofing Ltd - ReclaimedHQ.pdf" && name.ascii === name.full, JSON.stringify(name));
+    check("T6g …and a name outside ASCII keeps a plain fallback",
+      offerPdfFilename("Café Zoë").ascii === "Cafe Zoe - ReclaimedHQ.pdf" && offerPdfFilename("Café Zoë").full === "Café Zoë - ReclaimedHQ.pdf");
+  }
+  const route = strip(read("src/app/p/[publicId]/pdf/route.ts"));
+  check("T7 the download serves what the page serves, and goes when the page goes",
+    /if \(!row \|\| row\.business\.deletedAt\) return notFound\(\);/.test(route) && /if \(!offer\) return notFound\(\);/.test(route) &&
+      /buildClientOffer\(/.test(route) && /offerPdf\(offer, \{ answersUrl: `\$\{page\}\/calculator` \}\)/.test(route));
+  check("T7b …as a file, never cached, with no price in its name",
+    /"Content-Type": "application\/pdf"/.test(route) && /attachment; filename=/.test(route) &&
+      /"Cache-Control": "private, no-store"/.test(route) && !/_CAD\b|\$\d/.test(route));
+}
+
+// ── U · The second document: the saved calculator, read only ────────────────
+// What "See your answers" opens: the two numbers, each question with what they
+// answered, what each is costing a month, and the total. A picture of the
+// calculator, for the partner who was not on the call.
+{
+  const inputs = emptyInputs();
+  inputs.monthlyEnquiries = 45;
+  inputs.avgJobValue = 850;
+  // The first covered, the second never asked, the rest at their worst.
+  LEAKS.forEach((leak, i) => (inputs.answers[leak.id] = i === 0 ? 0 : i === 1 ? null : leak.options.length - 1));
+  inputs.customRows[0] = { label: "Abandoned online bookings", jobsPerMonth: 1 };
+  const computed = computeAssessment(inputs);
+  const src = { business: { name: PROSPECT.name, city: PROSPECT.city }, monthlyEnquiries: 45, avgJobValue: 850, computed };
+  const sheet = buildCalculatorSheet(src)!;
+  const offer = buildClientOffer({ business: PROSPECT, computed, workflowToggles: {} })!;
+  const n = (v: number) => `$${v.toLocaleString("en-CA")}`;
+
+  check("U1 a saved calculator builds a sheet", sheet !== null && sheet.priced);
+  eq("U2 every question is on it, in the calculator's order",
+    sheet.questions.map((q) => q.prompt).join(" | "), LEAKS.map((l) => l.prompt).join(" | "));
+  eq("U3 each answer is the one they picked, in their words",
+    sheet.questions.map((q) => q.answer ?? "(none)").join(" | "),
+    LEAKS.map((l, i) => (i === 1 ? "(none)" : l.options[i === 0 ? 0 : l.options.length - 1].text)).join(" | "));
+  check("U4 a covered area is covered, not a zero; a question never asked has no figure",
+    sheet.questions[0].covered && sheet.questions[0].low === null && !sheet.questions[1].covered && sheet.questions[1].low === null);
+  const sum = (pick: "low" | "high") =>
+    sheet.questions.reduce((t, q) => t + (q[pick] ?? 0), 0) + sheet.others.reduce((t, o) => t + o[pick], 0);
+  check("U5 the figures on it add up to the total on the offer",
+    sheet.totalHigh > 0 && sum("low") === sheet.totalLow && sum("high") === sheet.totalHigh &&
+      sheet.totalLow === offer.totalLow && sheet.totalHigh === offer.totalHigh,
+    `${sum("low")} to ${sum("high")} against ${offer.totalLow} to ${offer.totalHigh}`);
+  check("U5b what they raised themselves is on it with its figure",
+    sheet.others.length === 1 && sheet.others[0].label === "Abandoned online bookings" && sheet.others[0].high > 0);
+
+  const html = renderToStaticMarkup(createElement(ClientCalculator, { sheet }));
+  const text = seen(html).trim();
+  check("U6 it opens with the logo, the calculator's own title, the business and their two numbers",
+    text.startsWith(
+      `ReclaimedHQ Where the leads are going ${[sheet.business.name, sheet.business.city].filter(Boolean).join(" · ")} ` +
+        "Enquiries a month (calls, forms and DMs) 45 Average job value $850 "
+    ), text.slice(0, 170));
+  check("U7 every question is there word for word, with the answer under it",
+    sheet.questions.every((q, i) => text.includes(`${i + 1}. ${q.label} ${q.prompt} ${q.answer ?? "Not answered"}`)),
+    sheet.questions.map((q, i) => `${i + 1}:${text.includes(`${i + 1}. ${q.label} ${q.prompt} ${q.answer ?? "Not answered"}`)}`).join(" "));
+  check("U8 covered reads Covered, and the totals close the sheet",
+    /class="lgp-q-fig is-good">Covered</.test(html) &&
+      text.endsWith(`Leaking per month ${n(sheet.totalLow)} to ${n(sheet.totalHigh)} Leaking per year About ${n(sheet.annualLow)} to ${n(sheet.annualHigh)}`),
+    text.slice(-150));
+  // A picture of the calculator: nothing to change, and nothing about what gets
+  // installed. That is the one page they are emailed once they have paid.
+  check("U9 nothing on it can be changed", !/<input|<button|<select|<textarea|<form/.test(html));
+  check("U10 no workflow is named on it, and no fix",
+    WORKFLOWS.every((w) => !text.includes(w.name)) && computed.rows.every((r) => !r.fix || !text.includes(r.fix)));
+  check("U11 never says AI system", !/AI system/i.test(html));
+  check("U11b it is printed on the offer's own sheet",
+    /<div class="lgp-doc"><header class="lgp-banner"><p class="lgp-brand"><i aria-hidden="true"><\/i>ReclaimedHQ<\/p><h1 class="lgp-welcome">Where the leads are going<\/h1><\/header><div class="lgp-answers">/.test(html));
+  {
+    const blank = emptyInputs();
+    for (const q of LEAKS) blank.answers[q.id] = q.options.length - 1;
+    const unpriced = buildCalculatorSheet({ ...src, monthlyEnquiries: null, avgJobValue: null, computed: computeAssessment(blank) })!;
+    const t = seen(renderToStaticMarkup(createElement(ClientCalculator, { sheet: unpriced })));
+    check("U12 without their two numbers there is no figure anywhere on it, and no total",
+      !unpriced.priced && !/\$\s?\d/.test(t) && !/Leaking per/.test(t) && (t.match(/Not given/g) ?? []).length === 2, t.slice(0, 220));
+    check("U12b …and it still shows what they answered", unpriced.questions.every((q) => q.answer !== null && t.includes(q.answer)));
+  }
+  check("U13 a stored value that cannot be read builds no sheet",
+    buildCalculatorSheet({ ...src, computed: { rows: "x" } }) === null && buildCalculatorSheet({ ...src, computed: null }) === null);
+
+  const calcPage = strip(read("src/app/p/[publicId]/calculator/page.tsx"));
+  check("U14 the page goes when the offer goes, and shows nothing it cannot read",
+    /if \(!row \|\| row\.business\.deletedAt\) notFound\(\);/.test(calcPage) && /if \(!sheet\) notFound\(\);/.test(calcPage));
+  check("U14b it reads only what the sheet needs: no notes, no toggles",
+    /select: \{\s*monthlyEnquiries: true,\s*avgJobValue: true,\s*computed: true,\s*business: \{ select: \{ name: true, city: true, address: true, deletedAt: true \} \},\s*\}/.test(calcPage));
+  check("U14c one way back, to the offer",
+    /<a className="lgp-tool is-back" href=\{`\/p\/\$\{params\.publicId\}`\}>\s*Back to the offer\s*<\/a>/.test(calcPage));
+  check("U14d no figure in its link preview",
+    /generateMetadata/.test(calcPage) &&
+      !/\$\d|_CAD\b|total/i.test(calcPage.slice(calcPage.indexOf("export async function generateMetadata"), calcPage.indexOf("export default"))));
+}
+
+// ── V · The owner's name is typed beside the offer link ─────────────────────
+// Owner, 2026-12-23: "If I can't already edit that name where I copy the offer
+// link, add one small field for it there."
+{
+  const kitRaw = read("src/components/businesses/ClientKit.tsx");
+  const kit = strip(kitRaw);
+  const offerRow = kit.slice(kit.indexOf('title="Offer page"'), kit.indexOf('title="Full scope one-pager"'));
+  check("V1 the field sits in the Offer page row, beside Copy link",
+    /<OwnerName businessId=\{businessId\} ownerName=\{ownerName\} onSaved=\{onOwnerName\} \/>/.test(offerRow) && /<CopyLink url=\{offerShareUrl\(offerPublicId\)\}/.test(offerRow));
+  check("V1b it is one small field, saved when left or on Enter, to the business itself",
+    (kit.match(/<input\b/g) ?? []).length === 1 && /onBlur=\{save\}/.test(kit) &&
+      /fetch\(`\/api\/businesses\/\$\{businessId\}`, \{\s*method: "PATCH"/.test(kit) && /body: JSON\.stringify\(\{ ownerName: next \}\)/.test(kit));
+  check("V1c the row says what the page will open with, by the page's own rule",
+    /firstNameOf\(ownerName\)/.test(kit) && /Opens with “Welcome, \$\{first\}\.”/.test(kitRaw));
+  // What the save accepts: trimmed, blank is no name, and an absent key leaves
+  // the stored name alone.
+  const parsed = (v: unknown) => {
+    const r = updateBusinessSchema.safeParse(v);
+    return r.success ? JSON.stringify(r.data) : "refused";
+  };
+  eq("V2 a typed name is saved trimmed", parsed({ ownerName: "  Dana Whitlock " }), '{"ownerName":"Dana Whitlock"}');
+  eq("V2b a blank clears it", `${parsed({ ownerName: "   " })} ${parsed({ ownerName: "" })} ${parsed({ ownerName: null })}`,
+    '{"ownerName":null} {"ownerName":null} {"ownerName":null}');
+  eq("V2c an update that does not mention it leaves it alone", parsed({ notes: "x" }), '{"notes":"x"}');
+  eq("V2d a name too long to be one is refused", parsed({ ownerName: "x".repeat(121) }), "refused");
+  const feed = strip(read("src/app/api/assets/library/route.ts"));
+  check("V3 the Library reads the name and hands it to the row",
+    /ownerName: true,/.test(feed) && /ownerName: b\.ownerName,/.test(feed) &&
+      /ownerName=\{item\.business\.ownerName \?\? null\}/.test(strip(read("src/app/(dashboard)/library/page.tsx"))));
+  // Never guessed, and never written over: the lead scan only fills a name
+  // that is missing.
+  check("V4 nothing writes over a name that is already there",
+    /if \(biz\.ownerName\) \{\s*return NextResponse\.json\(\{ ownerName: biz\.ownerName \}\);/.test(strip(read("src/app/api/opportunities/owner/route.ts"))) &&
+      /leads\.filter\(\(l\) => l\.website && !l\.ownerName\)/.test(strip(read("src/app/api/opportunities/triage/route.ts"))));
+}
+
+// ── Report ─────────────────────────────────────────────────────────────
 if (failures.length > 0) {
   console.error(`\n✗ verify-offer-page: ${failures.length} FAILED, ${pass} passed\n`);
   for (const f of failures) console.error(`  ✗ ${f}`);

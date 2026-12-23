@@ -18,6 +18,7 @@ import {
   fillCalculatorFile,
   type CalculatorFileData,
 } from "@/lib/calculator-file";
+import { firstNameOf } from "@/lib/first-name";
 import { displayCity } from "@/lib/utils";
 import { demoShareUrl, offerPath, offerShareUrl, preSendProblems, SHARE_URL_UNSET } from "@/lib/share-link";
 
@@ -27,12 +28,21 @@ export function ClientKit({
   businessId,
   offerPublicId,
   agreementUrl,
+  ownerName,
+  onOwnerName,
 }: {
   businessId: string;
   /** Share id of the saved calculator, or null when there is none yet. */
   offerPublicId: string | null;
   agreementUrl: string | null;
+  /** Business.ownerName: whose first name the offer page opens with. */
+  ownerName: string | null;
+  onOwnerName: (ownerName: string | null) => void;
 }) {
+  // What the offer page will say, so a name the page cannot use is seen here
+  // and not by the client.
+  const first = firstNameOf(ownerName);
+  const welcome = first ? `Opens with “Welcome, ${first}.”` : "Opens with “Welcome.” until you add the owner’s name.";
   return (
     <div>
       <KitRow
@@ -52,7 +62,7 @@ export function ClientKit({
       <KitRow
         icon={ScrollText}
         title="Offer page"
-        note={offerPublicId ? "Live, with their numbers." : "Goes live when you save the calculator."}
+        note={offerPublicId ? `Live, with their numbers. ${welcome}` : "Goes live when you save the calculator."}
         problems={offerPublicId ? preSendProblems(agreementUrl) : []}
         empty={!offerPublicId}
       >
@@ -60,6 +70,7 @@ export function ClientKit({
           <>
             {/* Their answers and the five on/off automations, both of which are
                 on the offer page. */}
+            <OwnerName businessId={businessId} ownerName={ownerName} onSaved={onOwnerName} />
             <Link className={BTN} href={`/library/${businessId}/intake`}>
               Edit
             </Link>
@@ -184,6 +195,54 @@ function DownloadCalculator({ businessId }: { businessId: string }) {
     <button type="button" className={BTN} onClick={download} disabled={busy} aria-label="Download the calculator">
       {busy ? "Downloading…" : "Download"}
     </button>
+  );
+}
+
+// Whose first name the offer page opens with. Saved when you leave the field or
+// press Enter; clearing it takes the name off the page.
+function OwnerName({
+  businessId,
+  ownerName,
+  onSaved,
+}: {
+  businessId: string;
+  ownerName: string | null;
+  onSaved: (ownerName: string | null) => void;
+}) {
+  const [value, setValue] = useState(ownerName ?? "");
+  const [saved, setSaved] = useState(ownerName ?? "");
+  const save = async () => {
+    const next = value.trim();
+    if (next === saved) return;
+    try {
+      const res = await fetch(`/api/businesses/${businessId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ownerName: next }),
+      });
+      if (!res.ok) throw new Error();
+      setSaved(next);
+      setValue(next);
+      onSaved(next || null);
+      toast.success(next ? "Owner’s name saved" : "Owner’s name cleared");
+    } catch {
+      toast.error("Couldn't save the owner’s name");
+    }
+  };
+  return (
+    <input
+      className="lg-field"
+      style={{ width: 150, height: 28, fontSize: 13 }}
+      value={value}
+      maxLength={120}
+      placeholder="Owner’s name"
+      aria-label="Owner’s name, for the welcome on the offer page"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
   );
 }
 

@@ -101,9 +101,16 @@ if (!goldenPack) {
     }))
   );
 
-  // The exact string a client reads on each surface.
-  const wantTotal = `CAD $${a.totalLow.toLocaleString("en-CA")}`;
-  check("A1 the offer page prints the total", offerHtml.includes(wantTotal), wantTotal);
+  // The exact string a client reads on each surface. The Diagnosis marks the
+  // currency on every figure; the offer writes its money plain, in the owner's
+  // wording (2026-12-23), and names the currency once, on the Pay button. It is
+  // the same number on both, from the same object.
+  const figure = (n: number): string => `$${n.toLocaleString("en-CA")}`;
+  // "$2,350" as a whole figure, so it is not found inside "$2,350,000".
+  const prints = (html: string, f: string): boolean => new RegExp(`${f.replace(/[$]/g, "\\$")}(?![\\d,])`).test(html);
+  const wantTotal = `CAD ${figure(a.totalLow)}`;
+  const offerTotal = figure(a.totalLow);
+  check("A1 the offer page prints the total", offerHtml.includes(`losing about ${offerTotal} to ${figure(a.totalHigh)} a month`), offerTotal);
   check("A2 the Diagnosis prints the SAME total", diagHtml.includes(wantTotal), wantTotal);
 
   // Every row figure too, not just the headline — a total that agrees while the
@@ -115,7 +122,12 @@ if (!goldenPack) {
   // and nothing else about the scan, with no rows and no math. So the row figures
   // belong to the Diagnosis alone, and the offer must print none of them — a
   // row figure there would be a second ledger for the client to add up.
-  const onOffer = rowFigures.filter((f) => f !== wantTotal && offerHtml.includes(f));
+  // The three figures the offer is allowed: the range's two ends and the price.
+  const itsOwn = [offerTotal, figure(a.totalHigh), figure(offer.mode === "standard" ? offer.setupFeeCad : offer.foundingFeeCad)];
+  const onOffer = rowFigures
+    .map((f) => f.replace("CAD ", ""))
+    .filter((f) => !itsOwn.includes(f) && prints(offerHtml, f));
+  check("A3a …and the offer never marks a figure the Diagnosis's way", !/CAD \$/.test(offerHtml));
   const missingOnDiag = rowFigures.filter((f) => !diagHtml.includes(f));
   check("A3 the fixture really has row figures to keep off the offer page", rowFigures.length > 0);
   eq("A3b the offer page prints the total only, and no row figure", onOffer.length, 0);
@@ -146,11 +158,11 @@ if (!goldenPack) {
     }))
   );
   // With nothing lost the offer has no total to state, so it states none.
-  check("A7 an all-clean assessment puts no loss on the offer page", !/is losing|a month\b/.test(offerHtml2) && /is losing/.test(offerHtml));
+  check("A7 an all-clean assessment puts no loss on the offer page", !/losing about|Our estimate/.test(offerHtml2) && /losing about/.test(offerHtml));
   check("A8 an all-clean assessment reads as no leak on the Diagnosis", /No leak/i.test(diagHtml2));
   check(
     "A9 neither surface prints the priced total when the assessment is clean",
-    !offerHtml2.includes(wantTotal) && !diagHtml2.includes(wantTotal)
+    !prints(offerHtml2, offerTotal) && !diagHtml2.includes(wantTotal)
   );
 
   // No assessment at all: the Diagnosis says so rather than padding.

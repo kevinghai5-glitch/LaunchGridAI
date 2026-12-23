@@ -85,6 +85,16 @@ export const saveBusinessSchema = z.object({
 
 export const updateBusinessSchema = z.object({
   favorited: z.boolean().optional(),
+  // Who the offer page is addressed to ("Welcome, John."). Typed beside the
+  // offer link in the Library; blank clears it, and the page then says
+  // "Welcome." rather than guess.
+  ownerName: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
   painPoint: z.string().optional(),
   outreachAngle: z.string().optional(),
   suggestedOffer: z.string().optional(),

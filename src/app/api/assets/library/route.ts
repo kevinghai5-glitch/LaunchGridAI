@@ -95,6 +95,8 @@ export async function GET() {
       buildPriorities: true,
       // The client's own agreement link — the Library's pre-send check is per client.
       agreementUrl: true,
+      // Whose first name the offer page opens with; edited beside the offer link.
+      ownerName: true,
       generatedSystems: {
         // ASSETS only. COLD_AUDIT rows still exist (soft-deleted, content kept) but
         // the surface that displayed them is gone — matching them here would only
@@ -211,6 +213,7 @@ export async function GET() {
         gbpManagement: b.gbpManagement,
         buildPriorities: b.buildPriorities,
         agreementUrl: b.agreementUrl,
+        ownerName: b.ownerName,
       },
       offerPublicId: b.leakAssessment?.publicId ?? null,
     };

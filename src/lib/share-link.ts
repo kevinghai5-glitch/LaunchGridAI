@@ -55,7 +55,7 @@ export const AGREEMENT_UNSET =
  *  variable its link goes in, so the next thing to do is on the line. */
 export function paymentUnset(mode: OfferMode = OFFER_MODE): string {
   const amount = PAY_NOW_CAD[mode].toLocaleString("en-CA");
-  return "No payment link for the " + mode + " offer yet (" + PAYMENT_URL_ENV_VARS[mode] + "), so the offer page has no “Pay CAD $" + amount + "” button.";
+  return "No payment link for the " + mode + " offer yet (" + PAYMENT_URL_ENV_VARS[mode] + "), so the offer page has no “Pay $" + amount + " CAD” button.";
 }
 export const PAYMENT_UNSET = paymentUnset();
 export const AGREEMENT_URL_INVALID =

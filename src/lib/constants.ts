@@ -97,9 +97,8 @@ export const FIRST_YEAR_VALUE_CAD = SETUP_FEE_CAD + MONTHLY_RETAINER_CAD * 12;
 // NEXT_PUBLIC_OFFER_MODE is "founding" (the default, and what anything else
 // falls back to) or "standard". Only the client offer page reads it:
 //
-//   founding  FOUNDING_FEE_CAD, one time. No monthly fee. The 24/7 Service
-//             Agent is optional at SERVICE_AGENT_CAD a month from go-live; it
-//             is ticked on the agreement and is not part of the payment.
+//   founding  FOUNDING_FEE_CAD, one time. No monthly fee, and every dollar
+//             back if they are not happy in the first 60 days of using it.
 //   standard  SETUP_FEE_CAD one time, then MONTHLY_RETAINER_CAD a month from
 //             go-live.
 //
@@ -112,7 +111,16 @@ export const readOfferMode = (raw: string | undefined): OfferMode =>
 export const OFFER_MODE: OfferMode = readOfferMode(process.env.NEXT_PUBLIC_OFFER_MODE);
 
 export const FOUNDING_FEE_CAD = 1500;
-export const SERVICE_AGENT_CAD = 200;
+
+// Who signs the offer, and the number under the signature (it dials when
+// tapped). The owner's own wording for the offer page, 2026-12-23.
+export const FOUNDER = { name: "Kevin Ghai", title: "Founder", phone: "905-483-7430", tel: "+19054837430" } as const;
+
+// The signature on the offer is written in a handwriting face until a picture
+// of the real one is added at public/brand/signature.png. When that file is
+// added, set this to "/brand/signature.png" (verify:offer fails until the two
+// agree).
+export const SIGNATURE_IMAGE_PATH: string | null = null;
 /** What the Pay button takes in each mode. Standard pays the build only. */
 export const PAY_NOW_CAD: Record<OfferMode, number> = { founding: FOUNDING_FEE_CAD, standard: SETUP_FEE_CAD };
 

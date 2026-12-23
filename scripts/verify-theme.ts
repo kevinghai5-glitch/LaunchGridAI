@@ -1354,15 +1354,19 @@ const OTHER_DEFINITION_SOURCES = {
   clientDocumentVocabulary: {
     file: PUBLIC_PROPOSAL,
     tokens: [
-      "--ink", "--ink-muted", "--accent-tint", "--good", "--critical",
-      // --heading and the ON-INK trio left 2026-12-23, when the offer page took
-      // the calculator's look: one typeface, so no separate heading face, and
-      // no dark cover, so nothing is set on ink. (The mono face left the same
-      // day; verify-offer-page R15 holds it out.)
+      "--ink", "--ink-muted", "--ground", "--paper", "--edge", "--gold", "--gold-soft", "--good",
+      // 2026-12-23: the offer is a letter on one white sheet, on a tinted ground,
+      // in the calculator's colours. --ground is the tint, --paper the sheet,
+      // --edge its border, --gold the line under the banner and round the price,
+      // --gold-soft the inner line and the lines between sections, and --good
+      // the green for an area that is covered on the answers page. Nothing on it
+      // is red. (--accent and --accent-text are declared there too, and
+      // globals.css has names like them, which is why they are not listed.) No
+      // mono face: verify-offer-page R15 holds it out.
     ],
     why:
-      "the CLIENT-DOCUMENT vocabulary. Declared inside `.lgp` in the component itself so the cream " +
-      "proposal carries its own palette and globals.css never has to define a client token — which " +
+      "the CLIENT-DOCUMENT vocabulary. Declared inside `.lgp` in the component itself so the offer " +
+      "page carries its own palette and globals.css never has to define a client token — which " +
       "would invent a bleed path where none exists.",
   },
   /** Injected by next/font as a class on <body> in the root layout. */
@@ -1372,10 +1376,12 @@ const OTHER_DEFINITION_SOURCES = {
     // 'Source Serif 4' in its stack and NONE of them loaded it, so the calculator,
     // the offer page and the deliverable covers were all rendering in the Georgia
     // fallback. It is loaded by next/font now, which is why it belongs here.
-    // --font-app is the software's face, read by --font-ui and by the offer
-    // page: Plus Jakarta Sans since 2026-12-23, the calculator's and the demo's.
+    // --font-app is the software's face, read by --font-ui: Plus Jakarta Sans
+    // since 2026-12-23, the calculator's and the demo's, and the offer document's.
     // --font-sheet is Hanken Grotesk, kept for the pipeline sheet alone.
-    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app", "--font-sheet"],
+    // --font-signature is Mrs Saint Delafield, read by the offer's signature
+    // and nothing else.
+    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app", "--font-sheet", "--font-signature"],
     why: "next/font generates these; the root layout names them via the `variable:` option.",
   },
   /** Supplied by Radix on the element it measures, at runtime. */

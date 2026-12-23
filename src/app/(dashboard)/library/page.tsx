@@ -106,6 +106,8 @@ interface LibraryItem {
     reviewReplyOwner?: string | null;
     /** The client's own agreement link — the pre-send check below is per client. */
     agreementUrl: string | null;
+    /** Whose first name the offer page opens with. */
+    ownerName?: string | null;
   };
   // The four pre-dial values (mobile speed, reviews vs local median, booking
   // link, click-to-call), computed SERVER-SIDE by /api/assets/library from the
@@ -973,6 +975,8 @@ function BusinessPanel({
           businessId={item.businessId}
           offerPublicId={item.offerPublicId}
           agreementUrl={item.business.agreementUrl}
+          ownerName={item.business.ownerName ?? null}
+          onOwnerName={(ownerName) => onChange({ ...item, business: { ...item.business, ownerName } })}
         />
       )}
 
