@@ -12,6 +12,7 @@
 
 import { STATE_CODE_BY_NAME, domainOf, emailsInHtml, isLikelyPersonName, plausibleEmail } from "@/lib/lead-gen";
 import { profileHandle, type SearchResult } from "@/lib/linkedin-leads";
+import { CHANNELS } from "@/lib/pipeline";
 
 // ---------------------------------------------------------------------------
 // Lanes
@@ -63,17 +64,11 @@ export function clampTarget(v: unknown): number {
 // the ones spent finding companies and on those that get left out.
 export const searchCap = (target: number): number => 10 + 4 * clampTarget(target);
 
-export const STATUSES = [
-  { id: "new", label: "New" },
-  { id: "emailed", label: "Emailed" },
-  { id: "connected", label: "Connected" },
-  { id: "replied", label: "Replied" },
-  { id: "call_booked", label: "Call booked" },
-  { id: "applied", label: "Applied via link" },
-  { id: "closed", label: "Closed" },
-  { id: "dead", label: "Dead" },
-] as const;
-export type StatusId = (typeof STATUSES)[number]["id"];
+/** One status per company: the stage it is at in the Broker pipeline. The
+ *  board reads and writes that stage; the old statuses are carried over by
+ *  carriedOver in pipeline.ts. */
+export const STATUSES: readonly { id: string; label: string }[] = CHANNELS.broker.stages.map(({ id, label }) => ({ id, label }));
+export type StatusId = string;
 export const isStatus = (s: unknown): s is StatusId => STATUSES.some((x) => x.id === s);
 
 // ---------------------------------------------------------------------------

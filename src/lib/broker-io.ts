@@ -16,6 +16,7 @@
 //     included, enforced by the database.
 
 import { Prisma, type BrokerCompany, type BrokerRun } from "@prisma/client";
+import { brokerStages, setStage } from "@/lib/pipeline-io";
 import { prisma } from "@/lib/prisma";
 import { csvCell } from "@/lib/call-queue-csv";
 import { domainOf, withDeadline } from "@/lib/lead-gen";
@@ -829,6 +830,7 @@ export async function brokerRows(userId: string, runId: string): Promise<BrokerR
   const rows = await prisma.brokerCompany.findMany({ where: { userId, runId, deletedAt: null }, orderBy: [{ name: "asc" }, { id: "asc" }] });
   rows.sort((a, b) => ready(a) - ready(b));
   const on = servicesOn();
+  const stages = await brokerStages(userId, rows);
   return rows.map((c) => ({
     id: c.id,
     name: c.name,
@@ -858,19 +860,20 @@ export async function brokerRows(userId: string, runId: string): Promise<BrokerR
     linkedinSearch: linkedinSearchUrl(c.leaderName ?? "CEO", c.name),
     stack: stackOf(c.stack),
     hook: c.hook,
-    status: c.status,
+    status: stages.get(c.id) ?? c.status,
   }));
 }
 
-/** Change a row's status, or clear it. Clearing only stamps the row: it stays
- *  in the table for good, so the company can never be found again. */
+/** Move a row to a stage, or clear it. The stage is the Broker pipeline's:
+ *  a company has one status, and the pipeline keeps it. Clearing only stamps
+ *  the row: it stays in the table for good, so the company can never be found
+ *  again. */
 export async function updateBrokerCompany(userId: string, id: string, change: { status?: StatusId; cleared?: boolean }): Promise<boolean> {
+  if (change.status && !(await setStage(userId, "broker", id, change.status))) return false;
+  if (change.cleared === undefined) return Boolean(change.status);
   const { count } = await prisma.brokerCompany.updateMany({
     where: { id, userId, runId: { not: null } },
-    data: {
-      ...(change.status ? { status: change.status } : {}),
-      ...(change.cleared === undefined ? {} : { deletedAt: change.cleared ? new Date() : null }),
-    },
+    data: { deletedAt: change.cleared ? new Date() : null },
   });
   return count > 0;
 }
@@ -917,11 +920,13 @@ export async function brokerCsv(userId: string, filter: { runId?: string; lane?:
       deletedAt: null,
       email: { not: null },
       ...(filter.lane ? { lane: filter.lane } : {}),
-      ...(filter.status ? { status: filter.status } : {}),
     },
     orderBy: [{ run: { createdAt: "desc" } }, { name: "asc" }],
   });
+  // The status is the pipeline's stage, so it is read and filtered from there.
+  const stages = await brokerStages(userId, rows);
+  const staged = rows.map((r) => ({ ...r, status: stages.get(r.id) ?? r.status })).filter((r) => !filter.status || r.status === filter.status);
   const lines = [CSV_HEADERS.map((h) => csvCell(h, false)).join(",")];
-  for (const cells of csvRows(rows)) lines.push(cells.map((cell) => csvCell(cell)).join(","));
+  for (const cells of csvRows(staged)) lines.push(cells.map((cell) => csvCell(cell)).join(","));
   return `${lines.join("\r\n")}\r\n`;
 }

@@ -14,6 +14,7 @@ import {
   CHANNEL_IDS,
   FOLLOW_UP,
   NONE,
+  carriedOver,
   REPLY,
   actionFor,
   addDays,
@@ -239,6 +240,25 @@ eq("E8c what it is called", [stepLabel(broker, stepShown(broker, "check", true),
   eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 15", "Emails today, 20"]);
 }
 eq("E11 the LinkedIn rows of the table hold here too", ["Sent a request", "They accepted", "No reply", "I replied", "Said next week", "Not a fit"].map((t) => kindOf(broker, t, WED)), ["request", "accepted", "silent", "answered", "later", "dead"]);
+{
+  // The status the Broker board used to keep, carried over.
+  const was = (old: string) => {
+    const s = carriedOver(broker, old);
+    return s && [s.stage, broker.steps[s.next], s.via];
+  };
+  eq("E12 new starts like any other lead", [carriedOver(broker, "new"), carriedOver(broker, "something else")], [null, null]);
+  eq("E12b emailed is Messaged, by email", was("emailed"), ["messaged", "Follow up", "email"]);
+  eq("E12c …with its follow-up due now, as the first one sent", [groupOf(carriedOver(broker, "emailed")!.next, carriedOver(broker, "emailed")!.dueOn, WED), carriedOver(broker, "emailed")!.sent], ["today", 1]);
+  eq("E12d connected, replied, call booked, applied via link and closed keep their stage", ["connected", "replied", "call_booked", "applied", "closed"].map(was), [
+    ["connected", "Message", null],
+    ["replied", "Reply", null],
+    ["booked", "Prep the call", null],
+    ["applied", "Check on the deal", null],
+    ["closed", "None", null],
+  ]);
+  eq("E12e dead keeps its stage, and the next step is None", was("dead"), ["new", "None", null]);
+  eq("E12f a carried-over lead moves on like any other", brief(readNote(broker, "They replied", carriedOver(broker, "emailed")!, WED)), brief(readNote(broker, "They replied", br("messaged", { via: "email", sent: 1 }), WED)));
+}
 
 // ── F: groups, order and counts ─────────────────────────────────────────────
 {
@@ -358,7 +378,7 @@ check("J4 the server never fetches a profile", !/\bfetch\(/.test(IO) && !/\bfetc
 check("J5 every read and write is for the signed-in user", (ROUTE.match(/getServerSession\(authOptions\)/g) ?? []).length === 2 && (ROUTE.match(/status: 401/g) ?? []).length === 2);
 {
   const queries = IO.match(/prisma\.pipeline(Entry|Event)\.(findMany|findFirst)\(\{[^]*?\}\)/g) ?? [];
-  check("J6 every pipeline query names the user and the channel", queries.length >= 4 && queries.every((q) => /where: \{ userId, channel: channelId/.test(q)), `${queries.length} queries`);
+  check("J6 every pipeline query names the user and the channel", queries.length >= 4 && queries.every((q) => /where: \{ userId, channel: (channelId|"broker")/.test(q)), `${queries.length} queries`);
   check("J6b …and skips rows that were set aside", queries.every((q) => /deletedAt: null/.test(q)));
 }
 check("J7 a lead is checked against its own channel before anything is saved", /const at = await standing\(userId, channelId, leadId\);\s+if \(!at\) return false;/.test(IO) && /if \(!at \|\| !isStage\(channel, stage\)\) return false;/.test(IO));
@@ -374,6 +394,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   const pages: [string, string][] = [
     ["src/app/(dashboard)/outbound/pipeline/page.tsx", "linkedin"],
     ["src/app/(dashboard)/outbound/partners/pipeline/page.tsx", "instagram"],
+    ["src/app/(dashboard)/broker/pipeline/page.tsx", "broker"],
   ];
   for (const [page, channel] of pages) {
     const asked = (read(page).match(/pipelineView\(session\.user\.id, "(\w+)"/g) ?? []).map((m) => m.split('"')[1]);
@@ -381,7 +402,19 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   }
   const outbound = read("src/app/(dashboard)/outbound/page.tsx");
   check("J17 Outbound shows the two previews apart, each linked to its own sheet", /pipelineView\(session\.user\.id, "linkedin", \{ limit: 5 \}\)/.test(outbound) && /pipelineView\(session\.user\.id, "instagram", \{ limit: 5 \}\)/.test(outbound) && /href="\/outbound\/pipeline"/.test(outbound) && /href="\/outbound\/partners\/pipeline"/.test(outbound));
+  const brokerPage = read("src/app/(dashboard)/broker/page.tsx");
+  check("J17b Broker keeps its finder card, with its preview right below", /<BrokerGenerator latest=\{latest\} \/>\s+\{pipeline && <PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(brokerPage) && /pipelineView\(session\.user\.id, "broker", \{ limit: 5 \}\)/.test(brokerPage));
   check("J18 Instagram accounts: handed over by a run and not cleared, or already worked", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));
+}
+{
+  const brokerIo = read("src/lib/broker-io.ts");
+  check("J19 Broker companies: handed over by a list and not cleared, or already worked", /prisma\.brokerCompany\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));
+  check("J20 a guessed address never becomes an Email step", /const found = mail\.as === "theirs" \? mail\.email : null;/.test(IO) && /email: found,/.test(IO) && /emailReady: Boolean\(found\)/.test(IO) && !/emailGuess(?!: true|Why: true)/.test(IO));
+  check("J21 an address already used is not offered again", /if \(e\.via === "email"\) emailed\.add\(e\.leadId\)/.test(IO) && /emailReady: s\.emailReady && !emailed\.has\(s\.id\)/.test(IO));
+  check("J22 one status per company: the board writes the pipeline's stage", /if \(change\.status && !\(await setStage\(userId, "broker", id, change\.status\)\)\) return false;/.test(brokerIo) && !/data: \{[^}]*status:/.test(brokerIo));
+  check("J22b …and the board and the CSV read it back", (brokerIo.match(/await brokerStages\(userId, rows\)/g) ?? []).length === 2 && /status: stages\.get\(c\.id\) \?\? c\.status/.test(brokerIo));
+  check("J22c the old status is carried over when nothing is written yet", /start: carriedOver\(CHANNELS\.broker, c\.status\)/.test(IO) && /s\.start \?\? newState\(channel\)/.test(IO) && /lead\.start \?\? newState\(channel\)/.test(IO));
+  check("J23 Broker's link is the decision maker's profile, or the LinkedIn search for them", /href: isProfile\(c\.leaderSource\) \? c\.leaderSource : linkedinSearchUrl\(c\.leaderName \?\? "CEO", c\.name\)/.test(IO));
 }
 
 console.log(`${passed} passed, ${failed.length} failed`);

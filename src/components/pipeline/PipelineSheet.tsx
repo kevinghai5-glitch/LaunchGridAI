@@ -31,6 +31,12 @@ const LEAD_WIDTHS: Record<ChannelId, [number, number, number]> = {
   instagram: [200, 196, 110],
   broker: [184, 222, 100],
 };
+/** What an empty sheet says, and what its link back to the finder is called. */
+const EMPTY: Record<ChannelId, [string, string]> = {
+  linkedin: ["No leads yet.", "Generate some"],
+  instagram: ["No accounts yet.", "Find some"],
+  broker: ["No companies yet.", "Find some"],
+};
 /** Row number, the three lead columns, Generated, Stage, Last touch, What
  *  happened (takes what is left), Next step. */
 const widthsOf = (channel: ChannelId): (number | undefined)[] => [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168];
@@ -210,9 +216,9 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                 <td colSpan={8} style={{ ...cell, height: ROW * 3, color: "var(--text-3)" }}>
                   {!view.any ? (
                     <>
-                      No leads yet.{" "}
+                      {EMPTY[view.channel][0]}{" "}
                       <Link className="lg-dashed-link" href={back}>
-                        Generate some
+                        {EMPTY[view.channel][1]}
                       </Link>
                     </>
                   ) : (

@@ -123,8 +123,8 @@ eq("A4 a search already done is never picked again", nextFind(msp, [{ locality: 
 check("A5 only US and Canadian cities, none twice", new Set(CITIES).size === CITIES.length && CITIES.every((c) => /^[A-Z][A-Za-z. ]+, [A-Z]{2}$/.test(c)));
 eq("A6 the default is 40, the most is 100", [DEFAULT_TARGET, MAX_TARGET, clampTarget("0"), clampTarget("250"), clampTarget("abc"), clampTarget(12.9)], [40, 100, 1, 100, 40, 12]);
 eq("A7 a run's searches are capped: four per company asked for, plus ten", [searchCap(5), searchCap(40), searchCap(1000)], [30, 170, 410]);
-eq("A8 the eight statuses, in order", STATUSES.map((s) => s.label), ["New", "Emailed", "Connected", "Replied", "Call booked", "Applied via link", "Closed", "Dead"]);
-check("A9 only those are statuses", isStatus("call_booked") && !isStatus("won") && !isStatus(null));
+eq("A8 the statuses are the Broker pipeline's stages, in order", STATUSES.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Call booked", "Applied", "Closed"]);
+check("A9 only those are statuses", isStatus("booked") && isStatus("request") && !isStatus("call_booked") && !isStatus("won") && !isStatus(null));
 
 // ── B ───────────────────────────────────────────────────────────────────────
 eq("B1 a company page becomes a company", kept(result("Example IT Group | LinkedIn")), {

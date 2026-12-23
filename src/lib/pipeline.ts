@@ -308,6 +308,17 @@ export interface LeadState {
 
 export const newState = (c: Channel): LeadState => ({ stage: c.stages[0].id, next: c.stages[0].next, dueOn: null, sent: 0, via: null });
 
+/** Broker kept a status on its own board before the pipeline existed. Where
+ *  each old value stands now: emailed is Messaged (by email, follow-up due),
+ *  dead keeps the first stage with no next step. Null for "new", which starts
+ *  like any other lead. */
+export function carriedOver(c: Channel, old: string): LeadState | null {
+  if (old === "dead") return { ...newState(c), next: NONE };
+  const stage = ({ emailed: "messaged", connected: "connected", replied: "replied", call_booked: "booked", applied: "applied", closed: "closed" } as Record<string, string>)[old];
+  if (!stage || !has(c, stage)) return null;
+  return { stage, next: stageOf(c, stage).next, dueOn: null, sent: stage === "messaged" ? 1 : 0, via: old === "emailed" ? "email" : null };
+}
+
 export interface Reading {
   kind: Kind;
   stage: string;

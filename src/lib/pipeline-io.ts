@@ -6,6 +6,7 @@
 // each save adds an event, and the entry is the lead's latest state.
 
 import type { Prisma } from "@prisma/client";
+import { emailStanding, linkedinSearchUrl } from "@/lib/broker";
 import { partnerTemplates } from "@/lib/partner-io";
 import { fillTemplate, typeName } from "@/lib/partner-leads";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +16,7 @@ import {
   actionFor,
   arrange,
   businessOf,
+  carriedOver,
   dayLabel,
   dayOf,
   entriesOf,
@@ -50,6 +52,9 @@ interface Source {
   reach: Reach;
   /** Broker: there is a found address that hasn't been used yet. */
   emailReady: boolean;
+  /** Where the lead stands before anything is written here. Broker only: the
+   *  status its own board used to keep. */
+  start?: LeadState | null;
 }
 
 /** A channel's leads: everyone a run has handed over and that hasn't been
@@ -97,7 +102,61 @@ const instagram: Finder = async (userId, worked, only) => {
   }));
 };
 
-const FINDERS: Partial<Record<ChannelId, Finder>> = { linkedin, instagram };
+const isProfile = (url: string | null): url is string => {
+  try {
+    const u = new URL(url ?? "");
+    return /(^|\.)linkedin\.com$/i.test(u.hostname) && u.pathname.startsWith("/in/");
+  } catch {
+    return false;
+  }
+};
+
+/** Broker: the same person gets both. The link is the decision maker's
+ *  LinkedIn profile when a search showed it, otherwise the LinkedIn search for
+ *  them. The address is only ever a found one: a guess never gets in. */
+const broker: Finder = async (userId, worked, only) => {
+  const rows = await prisma.brokerCompany.findMany({
+    where: {
+      userId,
+      runId: { not: null },
+      ...(only ? { id: only } : {}),
+      OR: [{ deletedAt: null, run: { deletedAt: null } }, { id: { in: [...worked] } }],
+    },
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      state: true,
+      leaderName: true,
+      leaderTitle: true,
+      leaderSource: true,
+      email: true,
+      emailSource: true,
+      emailKind: true,
+      emailCheck: true,
+      emailCheckBy: true,
+      emailGuess: true,
+      emailGuessWhy: true,
+      status: true,
+      createdAt: true,
+      run: { select: { createdAt: true } },
+    },
+  });
+  return rows.map((c) => {
+    const mail = emailStanding(c);
+    const found = mail.as === "theirs" ? mail.email : null;
+    return {
+      id: c.id,
+      cells: [c.name, [c.leaderName, c.leaderTitle].filter(Boolean).join(", ") || null, [c.city, c.state].filter(Boolean).join(", ") || null],
+      generatedAt: c.run?.createdAt ?? c.createdAt,
+      reach: { href: isProfile(c.leaderSource) ? c.leaderSource : linkedinSearchUrl(c.leaderName ?? "CEO", c.name), email: found, dm: null, followUpDm: null },
+      emailReady: Boolean(found),
+      start: carriedOver(CHANNELS.broker, c.status),
+    };
+  });
+};
+
+const FINDERS: Partial<Record<ChannelId, Finder>> = { linkedin, instagram, broker };
 
 export const pipelineReady = (channel: ChannelId): boolean => Boolean(FINDERS[channel]);
 
@@ -137,7 +196,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     const entry = entries.get(s.id);
     const state: LeadState = entry
       ? { stage: isStage(channel, entry.stage) ? entry.stage : channel.stages[0].id, next: entry.nextStep, dueOn: entry.dueOn, sent: sentInARow(history.get(s.id) ?? []), via: via(entry.via) }
-      : newState(channel);
+      : (s.start ?? newState(channel));
     return { ...s, ...state, state, note: entry?.note ?? "", lastTouchAt: entry?.lastTouchAt ?? null, emailReady: s.emailReady && !emailed.has(s.id) };
   });
 
@@ -190,7 +249,7 @@ async function standing(userId: string, channelId: ChannelId, leadId: string): P
   const [lead] = await find(userId, entry ? [leadId] : [], leadId);
   if (!lead) return null;
   const channel = CHANNELS[channelId];
-  if (!entry) return { state: newState(channel), note: "" };
+  if (!entry) return { state: lead.start ?? newState(channel), note: "" };
   const events = await prisma.pipelineEvent.findMany({
     where: { userId, channel: channelId, leadId, deletedAt: null },
     orderBy: { createdAt: "asc" },
@@ -242,4 +301,22 @@ export async function setStage(userId: string, channelId: ChannelId, leadId: str
   const r = pickStage(channel, stage, at.state, dayOf(now));
   await save(userId, channelId, leadId, at.state, r, `Stage set to ${channel.stages.find((s) => s.id === stage)?.label ?? stage}`, at.note, now);
   return true;
+}
+
+/** The stage each Broker company is at: what the pipeline says, or the old
+ *  board status carried over when nothing has been written yet. The board and
+ *  the CSV read this, so a company has one status. */
+export async function brokerStages(userId: string, rows: readonly { id: string; status: string }[]): Promise<Map<string, string>> {
+  const channel = CHANNELS.broker;
+  const entries = await prisma.pipelineEntry.findMany({
+    where: { userId, channel: "broker", deletedAt: null, leadId: { in: rows.map((r) => r.id) } },
+    select: { leadId: true, stage: true },
+  });
+  const at = new Map(entries.map((e) => [e.leadId, e.stage] as const));
+  return new Map(
+    rows.map((r) => {
+      const stage = at.get(r.id) ?? carriedOver(channel, r.status)?.stage;
+      return [r.id, stage && isStage(channel, stage) ? stage : channel.stages[0].id] as const;
+    })
+  );
 }
