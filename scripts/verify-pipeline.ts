@@ -1,0 +1,380 @@
+// The pipeline, proved offline: no network, no database, no keys.
+// Every person and business below is made up.
+//
+// A  the keyword table, LinkedIn    B  the traps in it
+// C  follow-up dates                D  Instagram
+// E  Broker                         F  groups, order and counts
+// G  Toronto days and the date filter
+// H  the three pipelines never share a row
+// I  the business in a role         J  the source
+
+import { readFileSync } from "node:fs";
+import {
+  CHANNELS,
+  CHANNEL_IDS,
+  FOLLOW_UP,
+  NONE,
+  REPLY,
+  actionFor,
+  addDays,
+  arrange,
+  businessOf,
+  dateIn,
+  dayLabel,
+  dayOf,
+  entriesOf,
+  filterLabel,
+  firstsToday,
+  followUp,
+  groupOf,
+  isChannel,
+  isDay,
+  kindOf,
+  newState,
+  offWeekend,
+  pickStage,
+  readNote,
+  readingLine,
+  sentInARow,
+  stageCounts,
+  stepLabel,
+  stepShown,
+  summaryLine,
+  touchLabel,
+  weekdayOf,
+  type LeadState,
+  type PastEvent,
+  type Reading,
+} from "@/lib/pipeline";
+
+let passed = 0;
+const failed: string[] = [];
+const check = (name: string, ok: boolean, detail = ""): void => {
+  if (ok) passed++;
+  else failed.push(`${name}${detail ? ` — ${detail}` : ""}`);
+};
+const eq = (name: string, got: unknown, want: unknown): void =>
+  check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+
+const { linkedin, instagram, broker } = CHANNELS;
+/** A Wednesday. Three days on is a Saturday. */
+const WED = "2026-12-23";
+/** A Monday: three days on is Thursday, seven is the next Monday. */
+const MON = "2026-12-07";
+const at = (stage: string, more: Partial<LeadState> = {}, channel = linkedin): LeadState => ({ ...newState(channel), stage, next: channel.stages.find((s) => s.id === stage)!.next, ...more });
+const brief = (r: Reading): [string, string, string | null] => [r.stage, r.next, r.dueOn];
+
+/** Write notes one after another, the way the page does, and keep the history. */
+function write(channel: typeof linkedin, notes: readonly [string, string][], start = newState(channel)): { state: LeadState; last: Reading; events: PastEvent[] } {
+  let state = start;
+  let last: Reading = { kind: "note", stage: state.stage, next: state.next, dueOn: state.dueOn, via: state.via };
+  const events: PastEvent[] = [];
+  for (const [text, today] of notes) {
+    last = readNote(channel, text, { ...state, sent: sentInARow(events) }, today);
+    events.push({ kind: last.kind, oldStage: state.stage, newStage: last.stage });
+    state = { stage: last.stage, next: last.next, dueOn: last.dueOn, sent: sentInARow(events), via: last.via };
+  }
+  return { state, last, events };
+}
+
+// ── A: every row of the table, on LinkedIn ──────────────────────────────────
+eq("A0 the LinkedIn stages, in order", linkedin.stages.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Demo booked"]);
+eq("A0b each stage's own next step", linkedin.stages.map((s) => linkedin.steps[s.next]), ["Connect", "Check if accepted", "Message", "Follow up", "Reply", "Prep the demo"]);
+eq("A0c the quick picks", linkedin.quickPicks, ["Sent a request", "They accepted", "Sent a message", "They replied", "Booked a demo", "Not interested"]);
+
+for (const text of ["Booked a demo", "Booked for Tuesday, 11:00 AM", "Scheduled a call", "Demo set for Friday"]) {
+  eq(`A1 "${text}" is a booked demo`, brief(readNote(linkedin, text, at("replied"), WED)), ["booked", "prep", null]);
+}
+for (const text of ["Not interested", "Said no thanks", "Not a fit", "Wrong person", "He isn't interested"]) {
+  const r = readNote(linkedin, text, at("messaged", { dueOn: "2026-12-28" }), WED);
+  eq(`A2 "${text}" keeps the stage and leaves nothing to do`, brief(r), ["messaged", NONE, null]);
+  eq(`A2b …and goes to the bottom`, groupOf(r.next, r.dueOn, WED), "bottom");
+}
+for (const text of ["No reply", "No answer", "Nothing back", "Still nothing", "Hasn't replied"]) {
+  const r = readNote(linkedin, text, at("messaged", { dueOn: "2026-12-28" }), MON);
+  eq(`A3 "${text}" keeps the stage and is followed up today`, brief(r), ["messaged", FOLLOW_UP, MON]);
+  eq(`A3b …in Follow up today`, groupOf(r.next, r.dueOn, MON), "today");
+}
+eq("A4 after New Year: Replied, follow up the first weekday after Jan 1", brief(readNote(linkedin, "Said to talk after New Year", at("messaged"), WED)), ["replied", FOLLOW_UP, "2027-01-04"]);
+eq("A4b next week: the Monday", brief(readNote(linkedin, "Try again next week", at("connected"), WED)), ["replied", FOLLOW_UP, "2026-12-28"]);
+eq("A4c next month: the first, moved off the weekend", brief(readNote(linkedin, "Busy, next month", at("messaged"), "2026-07-10")), ["replied", FOLLOW_UP, "2026-08-03"]);
+eq('A4d "Jan 8" said in December is next January', brief(readNote(linkedin, "Wants a call Jan 8", at("messaged"), WED)), ["replied", FOLLOW_UP, "2027-01-08"]);
+eq('A4e "Monday" is the next one', brief(readNote(linkedin, "Back in the office Monday", at("messaged"), WED)), ["replied", FOLLOW_UP, "2026-12-28"]);
+eq('A4f "later" with no date is 14 days', brief(readNote(linkedin, "Maybe later", at("messaged"), MON)), ["replied", FOLLOW_UP, "2026-12-21"]);
+eq("A4g it waits in Everyone else until the day", [groupOf(FOLLOW_UP, "2027-01-04", WED), groupOf(FOLLOW_UP, "2027-01-04", "2027-01-04"), groupOf(FOLLOW_UP, "2027-01-04", "2027-01-06")], ["rest", "today", "today"]);
+for (const text of ["I replied", "I answered", "Sent a reply", "Replied to him"]) {
+  eq(`A5 "${text}" is my answer: Replied, follow up in 3 days`, brief(readNote(linkedin, text, at("replied"), MON)), ["replied", FOLLOW_UP, "2026-12-10"]);
+}
+for (const text of ["They replied", "Asked “Who is this for?”", "Said it looks good", "Wants to know the price", "Interested", "How much"]) {
+  const r = readNote(linkedin, text.endsWith("much") ? `${text}?` : text, at("messaged", { dueOn: "2026-12-28" }), WED);
+  eq(`A6 "${text}" is their reply`, brief(r), ["replied", REPLY, null]);
+  eq("A6b …in Answer now", groupOf(r.next, r.dueOn, WED), "answer");
+}
+for (const text of ["Sent a message", "Messaged him", "DMed", "Sent the first message"]) {
+  eq(`A7 "${text}" is a message: follow up in 3 days`, brief(readNote(linkedin, text, at("connected"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
+}
+eq('A7b "Followed up" on a lead not yet messaged counts as the first message', brief(readNote(linkedin, "Followed up", at("connected"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
+for (const text of ["They accepted", "Accepted my request", "Connected"]) {
+  eq(`A8 "${text}" is Connected`, brief(readNote(linkedin, text, at("request"), WED)), ["connected", "message", null]);
+}
+for (const text of ["Sent a request", "Sent a connection request", "Invited"]) {
+  eq(`A9 "${text}" is Request sent`, brief(readNote(linkedin, text, at("new"), WED)), ["request", "check", null]);
+}
+for (const text of ["Looked at his profile", "Roof company, two crews", ""]) {
+  const before = at("connected");
+  eq(`A10 "${text}" changes nothing`, readNote(linkedin, text, before, WED), { kind: "note", stage: "connected", next: "message", dueOn: null, via: null });
+}
+eq("A11 every quick pick lands on its own row of the table", linkedin.quickPicks.map((p) => kindOf(linkedin, p, WED)), ["request", "accepted", "message", "reply", "booked", "dead"]);
+eq("A12 the line under the field", readingLine(linkedin, readNote(linkedin, "Replied, wants to know the price", at("connected"), WED), WED), "Stage: Replied. Next step: Reply.");
+eq("A12b …with a day when there is one", readingLine(linkedin, readNote(linkedin, "Sent the first message", at("connected"), WED), WED), "Stage: Messaged. Next step: Follow up Dec 28.");
+
+// ── B: the traps ────────────────────────────────────────────────────────────
+eq('B1 "no reply" is not a reply', kindOf(linkedin, "No reply", WED), "silent");
+eq('B1b nor is "didn\'t reply"', kindOf(linkedin, "Still didn't reply", WED), "silent");
+eq('B2 "I replied" is not their reply', kindOf(linkedin, "I replied", WED), "answered");
+eq("B2b …so it leaves Answer now", groupOf(readNote(linkedin, "I replied", at("replied"), WED).next, "2026-12-28", WED), "rest");
+eq('B3 "accepted, sent a message" ends at Messaged', brief(readNote(linkedin, "Accepted, sent a message", at("request"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
+eq('B4 "not interested" is not "interested"', kindOf(linkedin, "Not interested", WED), "dead");
+eq('B5 "booked" wins over the day in it', kindOf(linkedin, "Booked for Tuesday", WED), "booked");
+eq("B6 a word that only looks like a month is not a date", dateIn("marketing 5 roofers, decided 3 things", WED), null);
+eq("B6b a day already gone is not a plan", dateIn("Messaged him Dec 20", WED), null);
+{
+  // A note never moves a lead backwards.
+  const stages = linkedin.stages.map((s) => s.id);
+  let backwards = 0;
+  for (const from of stages) {
+    for (const text of [...linkedin.quickPicks, "No reply", "I replied", "Said next week", "Followed up", "Just a note"]) {
+      const r = readNote(linkedin, text, at(from, { sent: 1 }), WED);
+      if (stages.indexOf(r.stage) < stages.indexOf(from)) backwards++;
+    }
+  }
+  eq("B7 no note moves any stage backwards", backwards, 0);
+  eq("B7b a request logged late changes nothing on a lead already talking", brief(readNote(linkedin, "Sent a request", at("replied"), WED)), ["replied", REPLY, null]);
+  eq("B7c only the dropdown goes back", brief(pickStage(linkedin, "connected", at("booked"), WED)), ["connected", "message", null]);
+  eq("B7d …and each hand-picked stage sets its own step", linkedin.stages.map((s) => linkedin.steps[pickStage(linkedin, s.id, at("new"), WED).next]), ["Connect", "Check if accepted", "Message", "Follow up", "Reply", "Prep the demo"]);
+  eq("B7e a hand-picked Messaged is followed up in 3 days", pickStage(linkedin, "messaged", at("new"), MON).dueOn, "2026-12-10");
+}
+eq("B8 a new note brings back a lead that had nothing left to do", brief(readNote(linkedin, "They replied", at("messaged", { next: NONE }), WED)), ["replied", REPLY, null]);
+
+// ── C: follow-up dates ──────────────────────────────────────────────────────
+{
+  const first = write(linkedin, [["Sent a message", MON]]);
+  eq("C1 day 3: three days after the first message", brief(first.last), ["messaged", FOLLOW_UP, "2026-12-10"]);
+  const second = write(linkedin, [["Sent a message", MON], ["Followed up", "2026-12-10"]]);
+  eq("C2 day 7: four days after the first follow-up", brief(second.last), ["messaged", FOLLOW_UP, "2026-12-14"]);
+  const third = write(linkedin, [["Sent a message", MON], ["Followed up", "2026-12-10"], ["Followed up again", "2026-12-14"]]);
+  eq("C3 two follow-ups with no reply: nothing left to do", brief(third.last), ["messaged", NONE, null]);
+  eq("C3b …and it sits at the bottom", groupOf(third.last.next, third.last.dueOn, "2026-12-14"), "bottom");
+  eq("C4 a message on a lead already Messaged is a follow-up", [first.state.sent, second.state.sent, third.state.sent], [1, 2, 3]);
+  eq("C5 a weekend date moves to Monday", brief(readNote(linkedin, "Sent a message", at("connected"), WED)), ["messaged", FOLLOW_UP, "2026-12-28"]);
+  eq("C5b Saturday and Sunday both do", [offWeekend("2026-12-26"), offWeekend("2026-12-27"), offWeekend("2026-12-28")], ["2026-12-28", "2026-12-28", "2026-12-28"]);
+  const answered = write(linkedin, [["Sent a message", MON], ["They replied", "2026-12-08"], ["Sent a message", "2026-12-08"]]);
+  eq("C6 after I answer, it stays at Replied with a follow-up in 3 days", brief(answered.last), ["replied", FOLLOW_UP, "2026-12-11"]);
+  eq("C6b …so it leaves Answer now", groupOf(answered.last.next, answered.last.dueOn, "2026-12-08"), "rest");
+  const quiet = write(linkedin, [["They replied", MON], ["I replied", MON], ["Followed up", "2026-12-10"], ["Followed up", "2026-12-14"]]);
+  eq("C7 two follow-ups after my answer, then nothing", brief(quiet.last), ["replied", NONE, null]);
+  const back = write(linkedin, [["Sent a message", MON], ["Followed up", "2026-12-10"], ["They replied", "2026-12-11"], ["I replied", "2026-12-11"]]);
+  eq("C8 their reply starts the count again", [back.state.sent, back.last.dueOn], [1, "2026-12-14"]);
+  eq("C9 the count comes from the history", sentInARow([{ kind: "message", oldStage: "connected", newStage: "messaged" }, { kind: "note", oldStage: "messaged", newStage: "messaged" }, { kind: "message", oldStage: "messaged", newStage: "messaged" }]), 2);
+  eq("C9b a stage picked by hand starts it again", sentInARow([{ kind: "message", oldStage: "connected", newStage: "messaged" }, { kind: "message", oldStage: "messaged", newStage: "messaged" }, { kind: "stage", oldStage: "messaged", newStage: "messaged" }]), 1);
+  eq("C10 3 days, then 4, then none", [followUp(linkedin, 1, MON), followUp(linkedin, 2, MON), followUp(linkedin, 3, MON)], [{ next: FOLLOW_UP, dueOn: "2026-12-10" }, { next: FOLLOW_UP, dueOn: "2026-12-11" }, { next: NONE, dueOn: null }]);
+  eq('C11 "after New Year" said on Jan 1 itself', dateIn("after new year", "2027-01-01"), "2027-01-04");
+  eq("C12 a silent lead with a day in the note waits for that day", brief(readNote(linkedin, "No reply, try Monday", at("messaged"), WED)), ["messaged", FOLLOW_UP, "2026-12-28"]);
+}
+
+// ── D: Instagram ────────────────────────────────────────────────────────────
+eq("D0 the Instagram stages", instagram.stages.map((s) => s.label), ["New", "Followed", "DMed", "Replied", "Call booked", "Signed"]);
+eq("D0b each stage's own next step", instagram.stages.map((s) => instagram.steps[s.next]), ["Follow", "DM", "Follow up", "Reply", "Prep the call", "Ask for an intro"]);
+eq("D0c the quick picks", instagram.quickPicks, ["Followed them", "Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"]);
+eq("D1 every quick pick lands on its own rule", instagram.quickPicks.map((p) => kindOf(instagram, p, WED)), ["followed", "message", "reply", "booked", "signed", "dead"]);
+const ig = (stage: string, more: Partial<LeadState> = {}): LeadState => at(stage, more, instagram);
+eq('D2 "followed" is Followed', brief(readNote(instagram, "Followed", ig("new"), WED)), ["followed", "dm", null]);
+eq('D2b so is "followed them"', brief(readNote(instagram, "Followed them", ig("new"), WED)), ["followed", "dm", null]);
+eq('D3 "followed up" is a follow-up, not a follow', kindOf(instagram, "Followed up", WED), "message");
+eq("D3b …and it counts as one", brief(readNote(instagram, "Followed up", ig("messaged", { sent: 1 }), MON)), ["messaged", FOLLOW_UP, "2026-12-11"]);
+for (const text of ["DMed", "Messaged", "Sent a DM"]) {
+  eq(`D4 "${text}" is DMed, follow up in 3 days`, brief(readNote(instagram, text, ig("followed"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
+}
+eq('D5 "booked" is Call booked', brief(readNote(instagram, "Booked a call", ig("replied"), WED)), ["booked", "prep", null]);
+eq('D6 "signed" is Signed', brief(readNote(instagram, "Signed", ig("booked"), WED)), ["signed", "intro", null]);
+eq("D7 the shared rows hold here too", [kindOf(instagram, "No reply", WED), kindOf(instagram, "I replied", WED), kindOf(instagram, "Said after New Year", WED), kindOf(instagram, "Asked about the 20%", WED)], ["silent", "answered", "later", "reply"]);
+eq("D8 Instagram dates move off the weekend too", readNote(instagram, "Sent a DM", ig("followed"), WED).dueOn, "2026-12-28");
+eq("D9 a follow logged late changes nothing", brief(readNote(instagram, "Followed them", ig("replied"), WED)), ["replied", REPLY, null]);
+{
+  const reach = { href: "https://www.instagram.com/example", email: null, dm: "Hey Jo, first", followUpDm: "Hey Jo, second" };
+  eq("D10 DM opens the profile and copies the first DM", actionFor(instagram, "dm", reach, null), { href: reach.href, copy: "Hey Jo, first", copied: "DM copied" });
+  eq("D10b Follow up copies the follow-up", actionFor(instagram, FOLLOW_UP, reach, null).copy, "Hey Jo, second");
+  eq("D10c every other step only opens the profile", ["follow", REPLY, "prep", "intro"].map((s) => actionFor(instagram, s, reach, null)), Array(4).fill({ href: reach.href, copy: null, copied: null }));
+  eq("D11 the goal", instagram.bars, [{ label: "DMs today", goal: 10, stage: "messaged" }]);
+}
+
+// ── E: Broker ───────────────────────────────────────────────────────────────
+eq("E0 the Broker stages", broker.stages.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Call booked", "Applied", "Closed"]);
+eq("E0b each stage's own next step", broker.stages.map((s) => broker.steps[s.next]), ["Connect", "Check if accepted", "Message", "Follow up", "Reply", "Prep the call", "Check on the deal", "None"]);
+eq("E0c the quick picks", broker.quickPicks, ["Sent a request", "They accepted", "Sent a message", "Sent an email", "They replied", "Booked a call", "They applied", "Closed", "Not interested"]);
+eq("E1 every quick pick lands on its own rule", broker.quickPicks.map((p) => kindOf(broker, p, WED)), ["request", "accepted", "message", "message", "reply", "booked", "applied", "closed", "dead"]);
+const br = (stage: string, more: Partial<LeadState> = {}): LeadState => at(stage, more, broker);
+for (const text of ["Emailed", "Sent an email", "Sent the email"]) {
+  const r = readNote(broker, text, br("request"), "2026-12-19");
+  eq(`E2 "${text}" is Messaged, by email`, [r.stage, r.next, r.via], ["messaged", FOLLOW_UP, "email"]);
+}
+eq("E2b a LinkedIn message is Messaged, by LinkedIn", readNote(broker, "Sent a message", br("connected"), WED).via, "linkedin");
+eq('E3 "booked" is Call booked', brief(readNote(broker, "Booked a call", br("replied"), WED)), ["booked", "prep", null]);
+eq('E4 "applied" is Applied', brief(readNote(broker, "They applied", br("booked"), WED)), ["applied", "deal", null]);
+eq('E5 "closed" is Closed, with nothing left to do', brief(readNote(broker, "Closed", br("applied"), WED)), ["closed", NONE, null]);
+eq("E5b …but not when the note says they aren't interested", kindOf(broker, "Not interested, closed the file", WED), "dead");
+eq("E6 accepting after an email stays Messaged, and the next step is Message", brief(readNote(broker, "They accepted", br("messaged", { via: "email", dueOn: "2026-12-22" }), "2026-12-20")), ["messaged", "message", null]);
+eq("E7 Broker is weekend work: a Saturday stays a Saturday", readNote(broker, "Sent an email", br("request"), WED).dueOn, "2026-12-26");
+eq("E7b …the 4-day one too", followUp(broker, 2, WED).dueOn, "2026-12-27");
+eq("E8 a request with a found address not yet used becomes Email", [stepShown(broker, "check", true), stepShown(broker, "check", false)], ["email", "check"]);
+eq("E8b …and only that step, and only on Broker", [stepShown(broker, "message", true), stepShown(linkedin, "check", true)], ["message", "check"]);
+eq("E8c what it is called", [stepLabel(broker, stepShown(broker, "check", true), null, WED), stepLabel(broker, "check", null, WED)], ["Email", "Check if accepted"]);
+{
+  const reach = { href: "https://www.linkedin.com/in/example", email: "jo@example.com", dm: null, followUpDm: null };
+  const guessOnly = { ...reach, email: null };
+  eq("E9 Email copies the address", actionFor(broker, "email", reach, null), { href: null, copy: "jo@example.com", copied: "Address copied" });
+  eq("E9b Follow up and Reply use whichever was used last", [FOLLOW_UP, REPLY].map((s) => [actionFor(broker, s, reach, "email").copy, actionFor(broker, s, reach, "linkedin").href]), Array(2).fill(["jo@example.com", reach.href]));
+  eq("E9c everything else opens the LinkedIn link", ["connect", "check", "message", "prep", "deal"].map((s) => actionFor(broker, s, reach, "email")), Array(5).fill({ href: reach.href, copy: null, copied: null }));
+  eq("E9d with no found address nothing is copied, whatever was used last", actionFor(broker, FOLLOW_UP, guessOnly, "email"), { href: reach.href, copy: null, copied: null });
+  eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 15", "Emails today, 20"]);
+}
+eq("E11 the LinkedIn rows of the table hold here too", ["Sent a request", "They accepted", "No reply", "I replied", "Said next week", "Not a fit"].map((t) => kindOf(broker, t, WED)), ["request", "accepted", "silent", "answered", "later", "dead"]);
+
+// ── F: groups, order and counts ─────────────────────────────────────────────
+{
+  const t = (iso: string): Date => new Date(iso);
+  const row = (id: string, stage: string, next: string, dueOn: string | null, touched: string | null, generated = "2026-12-20T15:00:00Z") => ({ id, stage, next, dueOn, lastTouchAt: touched ? t(touched) : null, generatedAt: t(generated) });
+  const rows = [
+    row("new-old", "new", "connect", null, null, "2026-12-18T15:00:00Z"),
+    row("new-new", "new", "connect", null, null, "2026-12-22T15:00:00Z"),
+    row("dead", "messaged", NONE, null, "2026-12-23T15:00:00Z"),
+    row("booked", "booked", "prep", null, "2026-12-21T15:00:00Z"),
+    row("due-today", "messaged", FOLLOW_UP, WED, "2026-12-20T15:00:00Z"),
+    row("overdue", "messaged", FOLLOW_UP, "2026-12-21", "2026-12-18T15:00:00Z"),
+    row("waiting-2h", "replied", REPLY, null, "2026-12-23T13:00:00Z"),
+    row("waiting-5h", "replied", REPLY, null, "2026-12-23T10:00:00Z"),
+    row("later", "replied", FOLLOW_UP, "2027-01-04", "2026-12-22T15:00:00Z"),
+    row("connected-old", "connected", "message", null, "2026-12-21T15:00:00Z"),
+    row("connected-new", "connected", "message", null, "2026-12-23T15:00:00Z"),
+  ];
+  const sorted = arrange(linkedin, rows, WED);
+  eq("F1 Answer now, Follow up today, Everyone else, then nothing-left-to-do", sorted.map((r) => r.id), [
+    "waiting-5h", "waiting-2h", "overdue", "due-today", "booked", "later", "connected-new", "connected-old", "new-new", "new-old", "dead",
+  ]);
+  eq("F2 Answer now is longest wait first", sorted.filter((r) => r.group === "answer").map((r) => r.id), ["waiting-5h", "waiting-2h"]);
+  eq("F3 Follow up today is most overdue first", sorted.filter((r) => r.group === "today").map((r) => r.id), ["overdue", "due-today"]);
+  eq("F4 Everyone else is furthest stage first, then newest", sorted.filter((r) => r.group === "rest").map((r) => r.id), ["booked", "later", "connected-new", "connected-old", "new-new", "new-old"]);
+  eq("F5 the tabs: All, then each stage, with counts", stageCounts(linkedin, rows).map((c) => `${c.label} ${c.count}`), ["All 11", "New 2", "Request sent 0", "Connected 2", "Messaged 3", "Replied 3", "Demo booked 1"]);
+  eq("F6 the line on the preview", summaryLine(sorted), "2 to answer, 2 to follow up today");
+  eq("F6b …with nothing due", summaryLine(arrange(linkedin, rows.slice(0, 2), WED)), "Nothing to answer or follow up today");
+  eq("F7 the next step carries its day until it is due", [stepLabel(linkedin, FOLLOW_UP, "2026-12-28", WED), stepLabel(linkedin, FOLLOW_UP, WED, WED), stepLabel(linkedin, FOLLOW_UP, "2026-12-21", WED)], ["Follow up Dec 28", "Follow up", "Follow up"]);
+  eq("F8 last touch", [touchLabel(null, t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-23T17:59:30Z"), t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-23T15:00:00Z"), t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-23T15:00:00Z"), t("2026-12-23T18:00:00Z"), true), touchLabel(t("2026-12-22T15:00:00Z"), t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-18T15:00:00Z"), t("2026-12-23T18:00:00Z"), false)], ["Not yet", "Just now", "Today", "3 hours ago", "Yesterday", "5 days ago"]);
+  // Connects today: leads that FIRST reached Request sent today.
+  const ev = (leadId: string, oldStage: string, newStage: string, when: string, via: string | null = null) => ({ leadId, oldStage, newStage, via, createdAt: t(when) });
+  const events = [
+    ev("a", "new", "request", "2026-12-23T15:00:00Z"),
+    ev("a", "request", "request", "2026-12-23T16:00:00Z"),
+    ev("b", "new", "request", "2026-12-22T15:00:00Z"),
+    ev("b", "connected", "request", "2026-12-23T15:00:00Z"),
+    ev("c", "new", "connected", "2026-12-23T15:00:00Z"),
+    ev("d", "new", "request", "2026-12-24T03:00:00Z"),
+    ev("e", "request", "messaged", "2026-12-23T15:00:00Z", "email"),
+    ev("e", "messaged", "messaged", "2026-12-23T16:00:00Z", "email"),
+    ev("f", "request", "messaged", "2026-12-20T15:00:00Z", "email"),
+    ev("f", "messaged", "messaged", "2026-12-23T15:00:00Z", "email"),
+  ];
+  eq("F9 Connects today counts a lead once, on the day it first got there", firstsToday(linkedin.bars[0], events, WED), 2);
+  eq("F9b Emails today counts leads first emailed today", firstsToday(broker.bars[1], events, WED), 1);
+  eq("F10 the goals", linkedin.bars, [{ label: "Connects today", goal: 12, stage: "request" }]);
+}
+
+// ── G: Toronto days and the date filter ─────────────────────────────────────
+eq("G1 23:30 in Toronto is still that day", dayOf(new Date("2026-12-23T04:30:00Z")), "2026-12-22");
+eq("G1b …and 00:30 is the next", dayOf(new Date("2026-12-23T05:30:00Z")), "2026-12-23");
+eq("G1c in summer the line is an hour earlier", [dayOf(new Date("2026-07-10T03:59:00Z")), dayOf(new Date("2026-07-10T04:01:00Z"))], ["2026-07-09", "2026-07-10"]);
+{
+  // A lead generated at 11:58 pm and one at 12:02 am belong to different days.
+  const generated = [new Date("2026-12-23T04:58:00Z"), new Date("2026-12-23T05:02:00Z")];
+  eq("G2 the filter splits leads at midnight Toronto time", generated.map((g) => dayOf(g) === "2026-12-22"), [true, false]);
+}
+eq("G3 the Generated column", dayLabel("2026-12-22"), "Dec 22");
+eq("G4 the filter's list", ["2026-12-23", "2026-12-22", "2026-12-21", "2026-12-18"].map((d) => filterLabel(d, WED)), ["Today, Dec 23", "Yesterday, Dec 22", "Mon, Dec 21", "Fri, Dec 18"]);
+eq("G5 only a real day is taken from the URL", [isDay("2026-12-22"), isDay("2026-13-45"), isDay("yesterday"), isDay(undefined)], [true, false, false, false]);
+eq("G6 day arithmetic crosses months and years", [addDays("2026-12-30", 3), addDays("2027-03-01", -1), weekdayOf(WED)], ["2027-01-02", "2027-02-28", 3]);
+
+// ── H: the three pipelines never share a row ────────────────────────────────
+{
+  const entry = (channel: string, leadId: string) => ({ channel, leadId, stage: "replied" });
+  const stored = [entry("linkedin", "same-id"), entry("instagram", "same-id"), entry("broker", "same-id"), entry("broker", "only-broker")];
+  for (const id of CHANNEL_IDS) {
+    const mine = entriesOf(CHANNELS[id], stored);
+    check(`H1 ${id} reads only its own entries`, Array.from(mine.values()).every((e) => e.channel === id));
+  }
+  eq("H2 the same lead id in another channel is not picked up", [entriesOf(linkedin, stored).size, entriesOf(instagram, stored).size, entriesOf(broker, stored).size], [1, 1, 2]);
+  eq("H3 there are three channels and no others", [...CHANNEL_IDS], ["linkedin", "instagram", "broker"]);
+  eq("H4 anything else is refused", [isChannel("linkedin"), isChannel("email"), isChannel(""), isChannel(null)], [true, false, false, false]);
+}
+
+// ── I: the business in a role ───────────────────────────────────────────────
+eq("I1 the company part of a role", [
+  "Owner at Example Pest Control",
+  "Owner, Example Door & Window Systems Inc.",
+  "Business Owner of Example Pest",
+  "President OF EXAMPLE PEST SOLUTIONS",
+  "Co-Founder and CEO, Example Pest | Residential and Commercial Pest Control",
+  "Co-Owner - Example Roofing & Construction",
+  "President @ Example Roofing",
+  "CEO | Example Roofing",
+  "CEO at Example - Pest Management Services",
+  "Founder, CEO at Example Roofing",
+].map(businessOf), [
+  "Example Pest Control",
+  "Example Door & Window Systems Inc.",
+  "Example Pest",
+  "EXAMPLE PEST SOLUTIONS",
+  "Example Pest",
+  "Example Roofing & Construction",
+  "Example Roofing",
+  "Example Roofing",
+  "Example - Pest Management Services",
+  "Example Roofing",
+]);
+eq("I2 none stated: a dash, never a guess", ["Owner", "Building Awesome Roofs! - Founder, CEO", "Helping roofers grow", ""].map(businessOf), [null, null, null, null]);
+
+// ── J: the source ───────────────────────────────────────────────────────────
+const read = (path: string): string => readFileSync(path, "utf8");
+const PURE = read("src/lib/pipeline.ts");
+const IO = read("src/lib/pipeline-io.ts");
+const ROUTE = read("src/app/api/pipeline/[channel]/route.ts");
+const SHEET = read("src/components/pipeline/PipelineSheet.tsx");
+const PREVIEW = read("src/components/pipeline/PipelinePreview.tsx");
+const ALL = [PURE, IO, ROUTE, SHEET, PREVIEW];
+check("J1 the rules are pure: no database, no network", !/from "@\/lib\/prisma"|@prisma\/client|\bfetch\(|next\/server|process\.env/.test(PURE));
+check("J2 no AI call anywhere in the pipeline", ALL.every((s) => !/openai|anthropic|chat\.completions/i.test(s)));
+check("J3 nothing is ever deleted", ALL.every((s) => !/\.delete\(|\.deleteMany\(|DELETE FROM/i.test(s)));
+check("J4 the server never fetches a profile", !/\bfetch\(/.test(IO) && !/\bfetch\(/.test(ROUTE));
+check("J5 every read and write is for the signed-in user", (ROUTE.match(/getServerSession\(authOptions\)/g) ?? []).length === 2 && (ROUTE.match(/status: 401/g) ?? []).length === 2);
+{
+  const queries = IO.match(/prisma\.pipeline(Entry|Event)\.(findMany|findFirst)\(\{[^]*?\}\)/g) ?? [];
+  check("J6 every pipeline query names the user and the channel", queries.length >= 4 && queries.every((q) => /where: \{ userId, channel: channelId/.test(q)), `${queries.length} queries`);
+  check("J6b …and skips rows that were set aside", queries.every((q) => /deletedAt: null/.test(q)));
+}
+check("J7 a lead is checked against its own channel before anything is saved", /const at = await standing\(userId, channelId, leadId\);\s+if \(!at\) return false;/.test(IO) && /if \(!at \|\| !isStage\(channel, stage\)\) return false;/.test(IO));
+check("J8 every save is kept as an event, in the same transaction", /prisma\.\$transaction\(\[\s+prisma\.pipelineEntry\.upsert\([^]*?prisma\.pipelineEvent\.create\(/.test(IO));
+check("J9 LinkedIn leads: handed over by a run and not cleared, or already worked", /runId: \{ not: null \}/.test(IO) && /OR: \[\{ deletedAt: null, run: \{ deletedAt: null \} \}, \{ id: \{ in: \[\.\.\.worked\] \} \}\]/.test(IO));
+check("J10 the profile opens in the browser, in a new tab", /href=\{r\.action\.href\} target="_blank" rel="noopener noreferrer"/.test(SHEET));
+check("J11 Enter saves and Escape cancels", /e\.key === "Enter"\) write\(r, draft\)/.test(SHEET) && /e\.key === "Escape"\) setEditing\(null\)/.test(SHEET));
+check("J12 the day and the tab are kept in the URL", /q\.set\("day", day\)/.test(SHEET) && /q\.set\("tab", tab\)/.test(SHEET));
+check("J13 the preview is read-only: one link, no buttons or fields", /<Link href=\{href\}/.test(PREVIEW) && !/<button|<input|<select|onClick/.test(PREVIEW) && !/"use client"/.test(PREVIEW));
+check("J14 colours come from the app's tokens", [SHEET, PREVIEW].every((s) => !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(s)));
+check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /limit: String\(loaded \+ PAGE_SIZE\)/.test(SHEET));
+{
+  const pages = ["src/app/(dashboard)/outbound/pipeline/page.tsx"];
+  check("J16 each pipeline page asks for its own channel", /pipelineView\(session\.user\.id, "linkedin"/.test(read(pages[0])));
+}
+
+console.log(`${passed} passed, ${failed.length} failed`);
+if (failed.length) {
+  for (const f of failed) console.error(`  ✗ ${f}`);
+  process.exit(1);
+}

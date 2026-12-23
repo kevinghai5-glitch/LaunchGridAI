@@ -59,6 +59,8 @@ model User {
   brokerCompanies   BrokerCompany[]
   brokerSearches    BrokerSearch[]
   brokerLookups     BrokerLookup[]
+  pipelineEntries   PipelineEntry[]
+  pipelineEvents    PipelineEvent[]
 }
 
 model Account {
@@ -928,4 +930,52 @@ model BrokerLookup {
 
   @@unique([userId, service, subject])
   @@index([userId, service, createdAt])
+}
+
+// ─── The pipeline: what happened with each lead, and what to do next ─────────
+// One sheet per channel (LinkedIn, Instagram, Broker). The three never mix:
+// every row carries its channel, and a channel only reads its own. The rules
+// are in src/lib/pipeline.ts.
+
+// Where one lead stands. No entry means the lead is New.
+model PipelineEntry {
+  id          String    @id @default(cuid())
+  userId      String
+  channel     String // "linkedin" | "instagram" | "broker"
+  leadId      String // that channel's own lead row
+  stage       String
+  note        String // the last thing written
+  nextStep    String
+  dueOn       String? // a Toronto calendar day, "2026-12-28"
+  lastTouchAt DateTime
+  via         String? // Broker: how they were last reached, "linkedin" | "email"
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime? // set aside; the row stays
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([channel, leadId])
+  @@index([userId, channel])
+}
+
+// Every save, kept for good. Today's count and the follow-up count are read
+// from here.
+model PipelineEvent {
+  id        String    @id @default(cuid())
+  userId    String
+  channel   String
+  leadId    String
+  text      String // what was written, or the stage picked by hand
+  kind      String // the rule that read it, see Kind in pipeline.ts
+  oldStage  String
+  newStage  String
+  via       String?
+  createdAt DateTime  @default(now())
+  deletedAt DateTime? // set aside; the row stays
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, channel, createdAt])
+  @@index([channel, leadId, createdAt])
 }

@@ -1,0 +1,409 @@
+"use client";
+
+// One channel's pipeline as a sheet: row numbers, columns and grid lines.
+// Clicking "What happened" turns the cell into a text field; saving sets the
+// stage, the last touch and the next step from what was written. The rules
+// that read a note are in lib/pipeline.ts, so the line under the field shows
+// exactly what Save will do.
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarDays, ChevronDown, ChevronLeft } from "lucide-react";
+import { toast } from "sonner";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, filterLabel, isDay, readNote, readingLine, type PipelineRow, type PipelineView } from "@/lib/pipeline";
+
+const ROW = 36;
+const cell: CSSProperties = {
+  height: ROW,
+  padding: "0 12px",
+  border: "1px solid var(--line)",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  textAlign: "left",
+};
+const GROUP_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text)" } as const;
+const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", bottom: "var(--text-4)" } as const;
+/** Row number, the three lead columns, Generated, Stage, Last touch, What
+ *  happened (takes what is left), Next step. */
+const WIDTHS = [44, 152, 204, 150, 96, 142, 104, undefined, 168];
+
+export function PipelineSheet({ initial, path, back, mark }: { initial: PipelineView; path: string; back: string; mark: ReactNode }) {
+  const router = useRouter();
+  const [view, setView] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dates, setDates] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  // A new day or tab arrives as new props.
+  useEffect(() => {
+    setView(initial);
+    setEditing(null);
+  }, [initial]);
+
+  useEffect(() => {
+    if (!dates) return;
+    const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setDates(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setDates(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [dates]);
+
+  const channel = CHANNELS[view.channel];
+  const api = `/api/pipeline/${view.channel}`;
+  const loaded = Math.max(PAGE_SIZE, Math.ceil(view.rows.length / PAGE_SIZE) * PAGE_SIZE);
+  const href = (day: string | null, tab: string): string => {
+    const q = new URLSearchParams();
+    if (day) q.set("day", day);
+    if (tab !== "all") q.set("tab", tab);
+    const s = q.toString();
+    return s ? `${path}?${s}` : path;
+  };
+
+  const take = async (res: Response | null): Promise<boolean> => {
+    const body = await res?.json().catch(() => null);
+    setBusy(false);
+    if (!res?.ok || !body?.view) {
+      toast.error(body?.error ?? "Couldn't save. Try again.");
+      return false;
+    }
+    setView(body.view);
+    return true;
+  };
+  const post = (change: { leadId: string; note?: string; stage?: string }): Promise<boolean> => {
+    setBusy(true);
+    return fetch(api, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...change, day: view.day, tab: view.tab, limit: loaded }),
+    })
+      .catch(() => null)
+      .then(take);
+  };
+  const more = (): Promise<boolean> => {
+    setBusy(true);
+    const q = new URLSearchParams({ limit: String(loaded + PAGE_SIZE), ...(view.day ? { day: view.day } : {}), ...(view.tab !== "all" ? { tab: view.tab } : {}) });
+    return fetch(`${api}?${q}`)
+      .catch(() => null)
+      .then(take);
+  };
+
+  const write = async (row: PipelineRow, text: string) => {
+    const note = text.trim();
+    if (!note || busy) return;
+    if (await post({ leadId: row.id, note })) setEditing(null);
+  };
+  const open = (row: PipelineRow) => {
+    setEditing(row.id);
+    setDraft(row.note);
+  };
+  const copy = (row: PipelineRow) => {
+    const { copy: text, copied } = row.action;
+    if (text) navigator.clipboard.writeText(text).then(() => toast.success(copied ?? "Copied"), () => toast.error("Couldn't copy. Try again."));
+  };
+
+  const columns = [...channel.columns, "Generated", "Stage", "Last touch", "What happened", "Next step"];
+  let number = 0;
+
+  return (
+    <div className="flex flex-col" style={{ flex: 1, minWidth: 0 }}>
+      <div className="flex items-center" style={{ gap: 14, padding: "14px 20px" }}>
+        <Link className="lg-btn lg-btn-secondary" href={back} style={{ height: 34, padding: "0 12px" }}>
+          <ChevronLeft size={15} strokeWidth={1.8} /> Back
+        </Link>
+        {mark}
+        <h1 className="lg-display" style={{ margin: 0, fontSize: 20, lineHeight: "28px", fontWeight: 500, color: "var(--text)" }}>
+          Pipeline
+        </h1>
+        <span style={{ flex: 1 }} />
+
+        <div ref={menu} style={{ position: "relative" }}>
+          <button type="button" className="lg-btn lg-btn-secondary" aria-haspopup="menu" aria-expanded={dates} onClick={() => setDates((v) => !v)} style={{ height: 34, padding: "0 12px", gap: 8 }}>
+            <CalendarDays size={15} strokeWidth={1.8} />
+            {view.day ? filterLabel(view.day, view.today) : "All dates"}
+            <ChevronDown size={14} strokeWidth={1.8} />
+          </button>
+          {dates && (
+            <div role="menu" className="lg-menu" style={{ position: "absolute", right: 0, top: 40, zIndex: 20, width: 220, padding: 8 }}>
+              <div style={{ padding: "6px 8px", fontSize: 13, color: "var(--text-3)" }}>Generated on</div>
+              {[{ day: null as string | null, label: "All dates" }, ...view.days].map((d) => (
+                <Link
+                  key={d.day ?? "all"}
+                  role="menuitem"
+                  href={href(d.day, view.tab)}
+                  onClick={() => setDates(false)}
+                  className="lg-menu-item"
+                  style={{ textDecoration: "none", ...(d.day === view.day ? { background: "var(--surface-2)", color: "var(--text)" } : {}) }}
+                >
+                  {d.label}
+                </Link>
+              ))}
+              <div style={{ height: 1, margin: "8px 0", background: "var(--line)" }} />
+              <label style={{ display: "block", padding: "0 8px 8px", fontSize: 13, color: "var(--text-3)" }}>
+                <span style={{ display: "block", marginBottom: 8 }}>Or pick any date</span>
+                <input
+                  type="date"
+                  className="lg-field"
+                  defaultValue={view.day ?? ""}
+                  max={view.today}
+                  onChange={(e) => {
+                    if (!isDay(e.target.value)) return;
+                    setDates(false);
+                    router.push(href(e.target.value, view.tab));
+                  }}
+                  style={{ width: "100%" }}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+
+        {view.bars.map((b) => (
+          <div key={b.label} style={{ width: 200, marginLeft: 10 }}>
+            <div className="flex items-center justify-between" style={{ fontSize: 13, lineHeight: "18px" }}>
+              <span style={{ color: "var(--text-3)" }}>{b.label}</span>
+              <span className="tnum" style={{ color: "var(--text)" }}>
+                {b.count} of {b.goal}
+              </span>
+            </div>
+            <div role="progressbar" aria-label={b.label} aria-valuemin={0} aria-valuemax={b.goal} aria-valuenow={Math.min(b.count, b.goal)} style={{ height: 3, marginTop: 7, background: "var(--tint-3)" }}>
+              <div style={{ height: "100%", width: `${Math.min(100, (b.count / b.goal) * 100)}%`, background: "var(--accent)" }} />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", minWidth: 1100, borderCollapse: "collapse", tableLayout: "fixed", background: "var(--surface)", fontSize: 14, lineHeight: "20px" }}>
+          <colgroup>
+            {WIDTHS.map((w, i) => (
+              <col key={i} style={w ? { width: w } : undefined} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              <th style={cell} aria-label="Row" />
+              {columns.map((c) => (
+                <th key={c} scope="col" style={{ ...cell, fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {view.rows.length === 0 && (
+              <tr>
+                <td style={cell} />
+                <td colSpan={8} style={{ ...cell, height: ROW * 3, color: "var(--text-3)" }}>
+                  {!view.any ? (
+                    <>
+                      No leads yet.{" "}
+                      <Link className="lg-dashed-link" href={back}>
+                        Generate some
+                      </Link>
+                    </>
+                  ) : (
+                    "Nothing here for this day and stage."
+                  )}
+                </td>
+              </tr>
+            )}
+            {GROUPS.map((g) => {
+              const rows = view.rows.filter((r) => r.group === g.id || (g.id === "rest" && r.group === "bottom"));
+              if (!rows.length) return null;
+              return [
+                <tr key={g.id}>
+                  <td style={cell} />
+                  <th colSpan={8} scope="colgroup" style={{ ...cell, fontWeight: 500, color: GROUP_INK[g.id], background: "var(--tint-1)" }}>
+                    {g.label}
+                    <span className="tnum" style={{ marginLeft: 10, fontWeight: 500, color: "var(--text-3)" }}>
+                      {rows.length}
+                    </span>
+                  </th>
+                </tr>,
+                ...rows.flatMap((r) => {
+                  number++;
+                  const on = editing === r.id;
+                  const dim = !r.open;
+                  const quiet = dim ? "var(--text-4)" : "var(--text-3)";
+                  const line = (
+                    <tr key={r.id}>
+                      <td className="tnum" style={{ ...cell, padding: 0, textAlign: "center", fontSize: 12, color: "var(--text-4)" }}>
+                        {number}
+                      </td>
+                      <td style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>{r.cells[0]}</td>
+                      <td style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>{r.cells[1]}</td>
+                      <td style={{ ...cell, color: quiet }}>{r.cells[2]}</td>
+                      <td className="tnum" style={{ ...cell, color: quiet }}>
+                        {r.generated}
+                      </td>
+                      <td style={{ ...cell, padding: 0, position: "relative" }}>
+                        <select
+                          aria-label={`Stage for ${r.cells[0]}`}
+                          value={r.stage}
+                          disabled={busy}
+                          onChange={(e) => post({ leadId: r.id, stage: e.target.value })}
+                          style={{
+                            appearance: "none",
+                            display: "block",
+                            width: "100%",
+                            height: ROW - 1,
+                            padding: "0 30px 0 12px",
+                            font: "inherit",
+                            color: dim ? "var(--text-4)" : "var(--text)",
+                            background: "transparent",
+                            border: "1px solid transparent",
+                            borderRadius: 0,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {channel.stages.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown aria-hidden size={14} strokeWidth={2.4} style={{ position: "absolute", right: 10, top: 11, pointerEvents: "none", color: dim ? "var(--text-4)" : "var(--text)" }} />
+                      </td>
+                      <td style={{ ...cell, color: quiet }}>{r.touch}</td>
+                      {on ? (
+                        <td style={{ ...cell, padding: 0 }}>
+                          <input
+                            autoFocus
+                            aria-label={`What happened with ${r.cells[0]}`}
+                            value={draft}
+                            maxLength={MAX_NOTE}
+                            placeholder="Write what happened"
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") write(r, draft);
+                              if (e.key === "Escape") setEditing(null);
+                            }}
+                            style={{ display: "block", width: "100%", height: ROW - 1, padding: "0 10px", font: "inherit", color: "var(--text)", background: "var(--bg)", border: "2px solid var(--line-bright)", borderRadius: 0 }}
+                          />
+                        </td>
+                      ) : (
+                        <td style={{ ...cell, padding: 0 }}>
+                          <button
+                            type="button"
+                            className="row-hover"
+                            onClick={() => open(r)}
+                            title={r.note || undefined}
+                            style={{
+                              display: "block",
+                              width: "100%",
+                              height: ROW - 1,
+                              padding: "0 12px",
+                              font: "inherit",
+                              textAlign: "left",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              color: r.note ? NOTE_INK[r.group] : "var(--text-4)",
+                              border: 0,
+                              cursor: "text",
+                            }}
+                          >
+                            {r.note || "Write what happened"}
+                          </button>
+                        </td>
+                      )}
+                      <td style={{ ...cell, color: quiet }}>
+                        {r.action.href ? (
+                          <a href={r.action.href} target="_blank" rel="noopener noreferrer" onClick={() => copy(r)} className="lg-dashed-link" style={{ textDecorationColor: "currentColor" }}>
+                            {r.stepLabel}
+                          </a>
+                        ) : r.action.copy ? (
+                          <button type="button" onClick={() => copy(r)} className="lg-dashed-link" style={{ padding: 0, font: "inherit", fontWeight: 500, background: "transparent", border: 0, cursor: "pointer", textDecorationColor: "currentColor" }}>
+                            {r.stepLabel}
+                          </button>
+                        ) : (
+                          r.stepLabel
+                        )}
+                      </td>
+                    </tr>
+                  );
+                  if (!on) return [line];
+                  const reading = draft.trim() ? readNote(channel, draft, r.state, view.today) : { kind: "note" as const, ...r.state };
+                  return [
+                    line,
+                    <tr key={`${r.id}-write`} ref={(el) => el?.scrollIntoView({ block: "nearest" })} style={{ scrollMarginBottom: 48 }}>
+                      <td style={cell} />
+                      <td colSpan={8} style={{ ...cell, height: 52, overflow: "visible" }}>
+                        <div className="flex items-center" style={{ gap: 8 }}>
+                          {channel.quickPicks.map((p) => (
+                            <button key={p} type="button" className="lg-btn lg-btn-chip" disabled={busy} onClick={() => write(r, p)} style={{ height: 30 }}>
+                              {p}
+                            </button>
+                          ))}
+                          <span style={{ flex: 1 }} />
+                          <span aria-live="polite" style={{ fontSize: 13, color: "var(--text-2)" }}>
+                            {readingLine(channel, reading, view.today, r.emailReady)}
+                          </span>
+                          <button type="button" className="lg-btn lg-btn-primary" disabled={busy || !draft.trim()} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
+                            Save
+                          </button>
+                        </div>
+                      </td>
+                    </tr>,
+                  ];
+                }),
+              ];
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {view.rows.length < view.total && (
+        <div style={{ padding: "12px 20px", background: "var(--surface)", borderBottom: "1px solid var(--line)" }}>
+          <button type="button" className="lg-btn lg-btn-secondary" disabled={busy} onClick={more}>
+            Show {Math.min(PAGE_SIZE, view.total - view.rows.length)} more
+          </button>
+        </div>
+      )}
+
+      <nav aria-label="Stages" className="flex items-center" style={{ position: "sticky", bottom: 0, zIndex: 10, height: 40, paddingLeft: 44, background: "var(--bg)", borderTop: "1px solid var(--line)", borderBottom: "1px solid var(--line)" }}>
+        {view.counts.map((c) => {
+          const current = c.id === view.tab;
+          return (
+            <Link
+              key={c.id}
+              href={href(view.day, c.id)}
+              aria-current={current ? "page" : undefined}
+              className="flex items-center"
+              style={{
+                height: "100%",
+                gap: 8,
+                padding: "0 16px",
+                fontSize: 14,
+                whiteSpace: "nowrap",
+                textDecoration: "none",
+                color: current ? "var(--text)" : "var(--text-3)",
+                background: current ? "var(--surface)" : "transparent",
+                borderLeft: "1px solid var(--line)",
+                boxShadow: current ? "inset 0 -2px 0 var(--accent)" : undefined,
+              }}
+            >
+              {c.label}
+              <span className="tnum" style={{ color: "var(--text-3)" }}>
+                {c.count}
+              </span>
+            </Link>
+          );
+        })}
+        <span style={{ alignSelf: "stretch", borderLeft: "1px solid var(--line)" }} />
+        <span style={{ flex: 1 }} />
+        <span className="tnum" style={{ padding: "0 20px", fontSize: 13, color: "var(--text-3)" }}>
+          Showing {view.rows.length} of {view.total}
+        </span>
+      </nav>
+    </div>
+  );
+}

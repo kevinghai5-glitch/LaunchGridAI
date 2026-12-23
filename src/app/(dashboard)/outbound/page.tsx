@@ -1,38 +1,28 @@
 import { getServerSession } from "next-auth";
 import { TopBar } from "@/components/dashboard/TopBar";
+import { PipelinePreview } from "@/components/pipeline/PipelinePreview";
 import { authOptions } from "@/lib/auth";
 import { LEAD_LISTS_ENABLED } from "@/lib/constants";
 import { latestLinkedinRun } from "@/lib/linkedin-io";
+import { pipelineView } from "@/lib/pipeline-io";
 import { LeadGeneratorCard } from "./lead-generator-card";
 import { LinkedinGenerator } from "./linkedin-generator";
 
 export const dynamic = "force-dynamic";
 
-// Two sections. ReclaimedHQ finds LinkedIn leads and nothing else; the second
-// is empty on purpose until there is something to put in it.
+// The LinkedIn finder, then its pipeline in small: the five leads to deal with
+// first. The full sheet is ./pipeline.
 export default async function OutboundPage() {
   const session = await getServerSession(authOptions);
-  const latest = session ? await latestLinkedinRun(session.user.id) : null;
+  const [latest, pipeline] = session
+    ? await Promise.all([latestLinkedinRun(session.user.id), pipelineView(session.user.id, "linkedin", { limit: 5 })])
+    : [null, null];
   return (
     <>
       <TopBar title="Outbound" subtitle="LinkedIn leads" />
       <div className="rise" style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 960, margin: "0 auto" }}>
         <LinkedinGenerator latest={latest} />
-        <section
-          aria-label="Empty section"
-          style={{
-            marginTop: 24,
-            height: 160,
-            display: "grid",
-            placeItems: "center",
-            border: "1px dashed var(--line-bright)",
-            borderRadius: "var(--radius)",
-            fontSize: 14,
-            color: "var(--text-4)",
-          }}
-        >
-          Empty for now
-        </section>
+        {pipeline && <PipelinePreview view={pipeline} href="/outbound/pipeline" empty="No leads yet. Generate some above." />}
         {LEAD_LISTS_ENABLED && <LeadGeneratorCard />}
       </div>
     </>
