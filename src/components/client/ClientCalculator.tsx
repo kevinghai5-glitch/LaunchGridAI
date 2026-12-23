@@ -21,7 +21,7 @@ export function ClientCalculator({ sheet, tools }: { sheet: CalculatorSheet; too
   return (
     <ClientSheet tools={tools} heading="Where the leads are going">
       <div className="lgp-answers">
-      <p className="lgp-lead">{[sheet.business.name, sheet.business.city].filter(Boolean).join(" · ")}</p>
+      <p className="lgp-whose">{[sheet.business.name, sheet.business.city].filter(Boolean).join(" · ")}</p>
 
       <dl className="lgp-nums">
         {sheet.numbers.map((n) => (

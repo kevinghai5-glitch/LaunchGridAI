@@ -840,8 +840,8 @@ for (const p of [
   for (const [mode, p] of [["founding", f], ["standard", s]] as const) {
     check(`R7d ${mode}: nothing that was taken off is back`,
       !GONE.test(p.text) && !/<footer|<ul|<ol|<li|<table|lgp-pill|lgp-list|lgp-terms|lgp-title|lgp-eyebrow|lgp-foot|lgp-sec|lgp-part/.test(markup(p.html)));
-    check(`R7g ${mode}: it opens with the banner: the logo, the name and the welcome`,
-      /<div class="lgp-doc"><header class="lgp-banner"><p class="lgp-brand"><i aria-hidden="true"><\/i>ReclaimedHQ<\/p><h1 class="lgp-welcome">Welcome, Dana\.<\/h1><\/header>/.test(p.html) &&
+    check(`R7g ${mode}: it opens with the header: the band, the logo in its seal, the name and the welcome`,
+      /<div class="lgp-doc"><header class="lgp-banner"><div class="lgp-band" aria-hidden="true"><\/div><div class="lgp-seal" aria-hidden="true"><i><\/i><\/div><p class="lgp-brand">ReclaimedHQ<\/p><h1 class="lgp-welcome">Welcome, Dana\.<\/h1><\/header>/.test(p.html) &&
         p.text.startsWith("ReclaimedHQ Welcome, Dana. "));
     check(`R7h ${mode}: the five blocks, in order, with both buttons inside the frame`,
       /<header class="lgp-banner">[\s\S]*<section class="lgp-loss">[\s\S]*<div class="lgp-frame"><section class="lgp-price">[\s\S]*<section class="lgp-rest">[\s\S]*<section class="lgp-end">/.test(markup(p.html)) &&
@@ -896,46 +896,63 @@ for (const p of [
   const css = /const CSS = `([\s\S]*?)`;/.exec(compRaw)?.[1] ?? "";
   check("R15 no monospace font on the page",
     css.length > 500 && !/mono|Menlo|Consolas|Courier/i.test(css) && !/mono/i.test(comp), "the stylesheet names a monospace face");
-  // A LETTER ON ONE WHITE SHEET (owner ruling and approved picture,
-  // 2026-12-23: "It must read as a DOCUMENT: one white sheet with square
-  // corners, like a printed letter. It takes only its font from my demo and
-  // calculator, not their cards."). Read off the stylesheet the page ships.
+  // A LETTER ON ONE WHITE SHEET, IN BLACK, WHITE AND GOLD. The sheet is the
+  // owner's ruling (2026-12-23: "It must read as a DOCUMENT: one white sheet with
+  // square corners, like a printed letter."). The look on it is the one he picked
+  // the same day from the options drawn for him ("b3 is the one"), with his one
+  // change: "dont add this gold line inbetween the white and the blackheader.
+  // just black to white". Read off the stylesheet the page ships.
   const rule = (selector: string): string =>
     new RegExp(`${selector.replace(/[.+]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
   const token = (name: string): string => new RegExp(`--${name}:(#[0-9A-Fa-f]{6,8});`).exec(css)?.[1] ?? "";
   check("R15b the offer is one white sheet, 860 wide, on a tinted ground",
     token("paper") === "#FFFFFF" && /background:var\(--paper\)/.test(rule(".lgp .lgp-doc")) && /border:1px solid var\(--edge\)/.test(rule(".lgp .lgp-doc")) &&
       /max-width:860px/.test(rule(".lgp .lgp-doc")) && /background:var\(--ground\)/.test(rule(".lgp")));
-  check("R15b1 …a sheet, not a card: no rounded corner, no shadow, no gradient anywhere", !/border-radius|box-shadow|gradient/.test(css));
-  eq("R15b1b …and no tinted boxes: the only fills are the ground, the paper, the banner and the Sign button",
+  check("R15b1 …a sheet, not a card: no shadow, no gradient, and the one round thing on it is the seal",
+    !/box-shadow|gradient/.test(css) &&
+      Array.from(css.matchAll(/([^{}]+)\{[^{}]*border-radius[^{}]*\}/g)).map((m) => m[1].trim()).join(" | ") === ".lgp .lgp-seal | .lgp .lgp-seal i");
+  eq("R15b1b …and no tinted boxes: the only fills are the ground, the paper, the black of the band and the logo, and the Sign button",
     Array.from(new Set(css.match(/background:[^;}]+/g) ?? [])).sort().join(" | "),
-    ["background:currentColor", "background:none", "background:var(--accent)", "background:var(--ground)", "background:var(--ink)", "background:var(--paper)"].join(" | "));
+    ["background:none", "background:var(--accent)", "background:var(--ground)", "background:var(--ink)", "background:var(--paper)"].join(" | "));
   check("R15b2 …and the two buttons sit side by side where there is room, one over the other on a phone",
     /\.lgp-close \{[^}]*grid-template-columns:repeat\(auto-fit,minmax\(min\(240px,100%\),1fr\)\)/.test(css));
-  // ONE TYPEFACE: the calculator's and the demo's. No serif, no italics, no
-  // tabular figures. The one other face is the signature's.
-  check("R15b3 it is set in Plus Jakarta Sans, everything centred",
-    /font-family:var\(--font-app\),'Plus Jakarta Sans'/.test(rule(".lgp")) && /text-align:center/.test(rule(".lgp")) &&
+  // TWO FACES. The words are in Inter. The welcome, the two figures and the
+  // headings are in Cinzel's carved capitals, which is where the look he picked
+  // comes from. No italics, no tabular figures. The one other face is the
+  // signature's.
+  check("R15b3 the words are set in Inter, everything centred",
+    /font-family:var\(--font-sans\),'Inter'/.test(rule(".lgp")) && /text-align:center/.test(rule(".lgp")) &&
       /font-variant-numeric:proportional-nums/.test(rule(".lgp")));
+  eq("R15b3a the welcome, the two figures, the headings and the answers' total are in the carved capitals",
+    Array.from(css.matchAll(/([^{}]+)\{[^{}]*font-family:var\(--crest\)[^{}]*\}/g)).map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim()).join(" | "),
+    ".lgp .lgp-welcome | .lgp .lgp-big | .lgp .lgp-amount | .lgp .lgp-rest h2 | .lgp .lgp-col h3 | .lgp .lgp-sum-fig");
+  check("R15b3a2 …which is Cinzel, loaded for the page",
+    /--crest:var\(--font-crest\),'Cinzel','Times New Roman',serif;/.test(rule(".lgp")) &&
+      /Cinzel\(\{[^}]*variable: "--font-crest"/.test(read("src/app/layout.tsx")) && /\$\{crest\.variable\}/.test(read("src/app/layout.tsx")));
   eq("R15b3b …and the only other face on the page is the signature's",
-    (css.match(/font-family:(?!inherit)[^;]+/g) ?? []).map((d) => d.split(",")[0]).join(" | "),
-    "font-family:var(--font-app) | font-family:var(--font-signature)");
-  check("R15b3c no serif, no italics, no tabular figures",
-    !/font-serif|Source Serif|Georgia|Times|italic|oblique|tabular-nums/i.test(css) && !/font-serif|italic|<em\b/.test(comp));
+    Array.from(new Set((css.match(/font-family:(?!inherit)[^;]+/g) ?? []).map((d) => d.split(",")[0]))).sort().join(" | "),
+    "font-family:var(--crest) | font-family:var(--font-sans) | font-family:var(--font-signature)");
+  check("R15b3c no italics, no tabular figures, and the old serif is not back",
+    !/font-serif|Source Serif|Georgia|italic|oblique|tabular-nums/i.test(css) && !/font-serif|italic|<em\b/.test(comp));
   eq("R15b3d the weights are 500, 600 and 700 (the signature's face has only its own)",
     Array.from(new Set(css.replace(/\.lgp \.lgp-end \.lgp-sign \{[^}]*\}/, "").match(/font-weight:\d+/g) ?? [])).sort().join(" "),
     "font-weight:500 font-weight:600 font-weight:700");
-  check("R15b3e headings are weight 600, pulled in", /\.lgp h1, \.lgp h2 \{ font-weight:600; letter-spacing:-\.025em; \}/.test(css));
+  check("R15b3e headings are weight 600", /\.lgp h1, \.lgp h2 \{ font-weight:600; \}/.test(css));
   check("R15b4 the sheet is as tall as the screen it is opened on",
     /flex:1 1 auto/.test(rule(".lgp")) && /flex:1 1 auto/.test(rule(".lgp .lgp-doc")) &&
       /minHeight: "100vh", display: "flex", flexDirection: "column"/.test(pageSrc));
-  check("R15b5 the banner is dark, the full width of the sheet, with a thin gold line under it",
-    token("ink") === "#1A1814" && token("gold") === "#C9A961" && /background:var\(--ink\)/.test(rule(".lgp .lgp-banner")) &&
-      /color:var\(--paper\)/.test(rule(".lgp .lgp-banner")) && /border-bottom:2px solid var\(--gold\)/.test(rule(".lgp .lgp-banner")) &&
-      /padding:0 0 \d+px/.test(rule(".lgp .lgp-doc")));
-  check("R15b6 the price sits inside a double gold line, square and white",
-    token("gold-soft") === "#E3D6B4" && /border:1px solid var\(--gold\)/.test(rule(".lgp .lgp-frame")) &&
-      /border:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-price")) && !/background/.test(rule(".lgp .lgp-frame") + rule(".lgp .lgp-price")));
+  check("R15b5 the header is a black band the full width of the sheet, straight into the white: no line under it",
+    token("ink") === "#111111" && /align-self:stretch; height:\d+px; background:var\(--ink\);/.test(rule(".lgp .lgp-band")) &&
+      !/border/.test(rule(".lgp .lgp-band")) && !/border|background/.test(rule(".lgp .lgp-banner")) && /padding:0 0 \d+px/.test(rule(".lgp .lgp-doc")));
+  check("R15b5b the logo sits in a gold seal, half on the band, and a gold line closes the header under the welcome",
+    token("gold") === "#C9A961" && /margin-top:-52px; width:104px; height:104px;/.test(rule(".lgp .lgp-seal")) &&
+      /border:1px solid var\(--gold\); border-radius:50%/.test(rule(".lgp .lgp-seal")) &&
+      /border:1px solid var\(--gold\); border-radius:50%/.test(rule(".lgp .lgp-seal i")) &&
+      /background:var\(--ink\); -webkit-mask:url\(\/brand\/reclaimedhq\.png\)/.test(rule(".lgp .lgp-seal i::before")) &&
+      /border-top:1px solid var\(--gold\)/.test(rule(".lgp .lgp-banner::after")));
+  check("R15b6 the price sits inside a black line with a gold line inside it, square and white",
+    token("gold-soft") === "#E3D6B4" && /border:2px solid var\(--ink\)/.test(rule(".lgp .lgp-frame")) &&
+      /border:1px solid var\(--gold\)/.test(rule(".lgp .lgp-price")) && !/background/.test(rule(".lgp .lgp-frame") + rule(".lgp .lgp-price")));
   {
     // The price is the biggest text on the page. The signature is handwriting,
     // sized by its flourishes, so it is not measured against it.
@@ -947,31 +964,34 @@ for (const p of [
     check("R15b7 the price is the biggest text on the page", amount > next && next > 0, `${amount}px against ${next}px`);
   }
   check("R15b8 three plain columns with a thin gold line between them, one column on a phone",
-    /grid-template-columns:repeat\(3,1fr\)/.test(rule(".lgp .lgp-cols")) && /border-left:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-col + .lgp-col")) &&
+    /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(rule(".lgp .lgp-cols")) && /border-left:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-col + .lgp-col")) &&
       /@media \(max-width: 640px\) \{[\s\S]*\.lgp \.lgp-cols \{[^}]*grid-template-columns:1fr;/.test(css) && !/background|border:/.test(rule(".lgp .lgp-col")));
   check("R15b9 a thin gold line, then the sign-off", /border-top:1px solid var\(--gold-soft\)/.test(rule(".lgp .lgp-end")));
-  check("R15b10 Sign is solid gold with white text; Pay is white with gold text and a thin gold border",
+  check("R15b10 Sign is solid gold with white text; Pay is white with gold text and a gold border",
     token("accent") === "#8C6F38" && token("accent-text") === "#7E6229" &&
-      /background:var\(--accent\); color:var\(--paper\); border:1px solid var\(--accent\)/.test(rule(".lgp .lgp-btn")) &&
+      /background:var\(--accent\); color:var\(--paper\); border:2px solid var\(--accent\)/.test(rule(".lgp .lgp-btn")) &&
       /background:var\(--paper\); color:var\(--accent-text\)/.test(rule(".lgp .lgp-btn.is-second")));
+  check("R15b11 the two small labels are gold capitals with a short gold line each side",
+    /text-transform:uppercase; color:var\(--accent-text\)/.test(rule(".lgp .lgp-lead")) &&
+      /width:44px; border-top:1px solid var\(--gold\)/.test(rule(".lgp .lgp-lead::before, .lgp .lgp-lead::after")));
   {
-    // THE CALCULATOR'S AND THE DEMO'S COLOURS, read off the calculator's own
-    // stylesheet, not typed in here, so the two cannot drift apart.
+    // BLACK, WHITE AND GOLD. The white, the golds of the buttons and the green
+    // are the calculator's own, read off its stylesheet and not typed in here, so
+    // the two cannot drift apart. The black, the grey and the ground are this
+    // page's: the look the owner picked is black and white, not the calculator's
+    // warm ink.
     const calc = read("src/app/(present)/library/[id]/calculator/page.tsx");
     const triple = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
     const ours = (name: string) => new RegExp(`--${name}:(#[0-9A-Fa-f]{6});`).exec(css)?.[1] ?? "#000000";
-    const SAME: [string, string][] = [
-      ["ground", "surface-2"], ["paper", "surface"], ["ink", "ink"], ["ink-muted", "muted"],
-      ["accent", "accent"], ["accent-text", "accent-text"], ["good", "clean"],
-    ];
+    const SAME: [string, string][] = [["paper", "surface"], ["accent", "accent"], ["accent-text", "accent-text"], ["good", "clean"]];
     const off = SAME.filter(([mine, theirs]) => !calc.includes(`--${theirs}:${triple(ours(mine))};`)).map(([mine]) => mine);
-    eq("R15c every colour on the page is the calculator's", off.join(" "), "");
-    eq("R15c2 …but for its ink, thinned, for the sheet's edge, and the two golds of the lines",
-      (css.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).filter((c) => !SAME.some(([mine]) => ours(mine) === c)).join(" "), `${ours("ink")}33 #C9A961 #E3D6B4`);
-    // Owner ruling, 2026-12-23: "get rid of the red for the dollar and make it
-    // gold same as the button color".
-    check("R15c3 the monthly figure is the gold of the Sign button, and nothing on the page is red",
-      /color:var\(--accent\)/.test(rule(".lgp .lgp-big")) && /background:var\(--accent\)/.test(rule(".lgp .lgp-btn")) &&
+    eq("R15c the white, the golds of the buttons and the green are the calculator's", off.join(" "), "");
+    eq("R15c2 …and the rest is the page's own: the ground, the black, its tint for the sheet's edge, the grey, and the two golds of the lines",
+      (css.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).filter((c) => !SAME.some(([mine]) => ours(mine) === c)).join(" "), "#F1F1EF #11111126 #111111 #5C5C5C #C9A961 #E3D6B4");
+    // Owner ruling, 2026-12-23: "this version with just gold buttons".
+    check("R15c3 the money is black: the one gold fill on the page is the Sign button, and nothing on it is red",
+      !/color:/.test(rule(".lgp .lgp-big") + rule(".lgp .lgp-amount") + rule(".lgp .lgp-q-fig") + rule(".lgp .lgp-sum-fig")) &&
+        (css.match(/background:var\(--accent\)/g) ?? []).length === 1 && /background:var\(--accent\)/.test(rule(".lgp .lgp-btn")) &&
         !/A8443B|--critical|\bred\b/i.test(css));
   }
   check("R15d the public page puts the sheet on the ground the document declares",
@@ -1146,10 +1166,13 @@ for (const p of [
     /answersHref=\{`\/p\/\$\{params\.publicId\}\/calculator`\}/.test(publicPage));
 
   // THE DOWNLOAD. One Letter page that says what the page says.
+  // A line of the file's carved capitals is several runs, a capital and then
+  // the smaller letters after it: the first is written with Tj and the rest
+  // with TJ, so they are read back as one line.
   const pdfText = (pdf: Buffer): string =>
-    Array.from(pdf.toString("latin1").matchAll(/<([0-9a-f]*)> Tj/g))
-      .map((m) => Buffer.from(m[1], "hex").toString("latin1"))
-      .join(" ")
+    Array.from(pdf.toString("latin1").matchAll(/(\[)?<([0-9a-f]*)>\]? T[jJ]/g))
+      .map((m) => (m[1] ? "" : " ") + Buffer.from(m[2], "hex").toString("latin1"))
+      .join("")
       .replace(/\s+/g, " ")
       .trim();
   const pdfLinks = (pdf: Buffer): string[] =>
@@ -1169,21 +1192,38 @@ for (const p of [
         Number(/startxref\n(\d+)\n/.exec(raw)?.[1]) === raw.lastIndexOf("xref\n0 "));
     // Word for word, but for the signature: on the page it is the name in the
     // handwriting face, in the file it is a picture of the same.
+    // Capitals aside: on the page the labels and the carved lines are capitals
+    // by their styling, in the file they are written as capitals.
     eq(`T5c ${mode}: it says what the page says, word for word`,
-      pdfText(pdf).replace("Kevin Ghai , Founder", "Kevin Ghai, Founder"),
-      seen(render(o)).trim().replace("Kevin Ghai Kevin Ghai, Founder", "Kevin Ghai, Founder"));
+      pdfText(pdf).replace("Kevin Ghai , Founder", "Kevin Ghai, Founder").toLowerCase(),
+      seen(render(o)).trim().replace("Kevin Ghai Kevin Ghai, Founder", "Kevin Ghai, Founder").toLowerCase());
+    check(`T5c2 ${mode}: the header, the labels, the figures and the headings are capitals; the sentences are not`,
+      pdfText(pdf).startsWith("RECLAIMEDHQ WELCOME. RIGHT NOW, YOU'RE LOSING ABOUT $") &&
+        pdfText(pdf).includes(" A MONTH Our estimate, from the numbers you gave us. WE FIX IT FOR $") &&
+        pdfText(pdf).includes(" YOU RUN YOUR BUSINESS. WE TAKE CARE OF THE REST. WE BUILD IT FOR YOU Set up and tested") &&
+        pdfText(pdf).includes(" It will be a pleasure looking after you. If you need anything, call or text me directly. Kevin Ghai"),
+      pdfText(pdf).slice(0, 160));
     eq(`T5d ${mode}: its links are the page's: the agreement, the payment, then the number that dials`,
       pdfLinks(pdf).join(" | "), "https://sign.example/x | https://pay.example/x | tel:+19054837430");
-    check(`T5e ${mode}: it is set in a sans, with the logo and the signature drawn`,
-      /\/BaseFont \/Helvetica /.test(raw) && /\/BaseFont \/Helvetica-Bold /.test(raw) && !/Times|Courier|Oblique|Italic/.test(raw) &&
-        /\/Im1 Do/.test(raw) && /\/Im2 Do/.test(raw) && (raw.match(/\/SMask \d+ 0 R/g) ?? []).length === 2);
+    check(`T5e ${mode}: the words are in a sans, the capitals in Times Bold, with the logo and the signature drawn`,
+      /\/BaseFont \/Helvetica /.test(raw) && /\/BaseFont \/Helvetica-Bold /.test(raw) && /\/BaseFont \/Times-Bold /.test(raw) &&
+        !/Courier|Oblique|Italic/.test(raw) && /\/Im1 Do/.test(raw) && /\/Im2 Do/.test(raw) && (raw.match(/\/SMask \d+ 0 R/g) ?? []).length === 2);
+    {
+      const baselines = Array.from(raw.matchAll(/ (-?[\d.]+) Td /g)).map((m) => Number(m[1]));
+      check(`T5f ${mode}: nothing runs off the sheet`,
+        baselines.length > 20 && Math.min(...baselines) >= 36 && Math.max(...baselines) <= 756, `${Math.min(...baselines)} to ${Math.max(...baselines)}`);
+    }
+    // Owner ruling, 2026-12-23: "just black to white". The band is filled, the
+    // seal is drawn on its edge, and nothing is drawn between the two.
+    check(`T5g ${mode}: the band runs straight into the white, with the seal on its edge`,
+      /^0\.07 0\.07 0\.07 rg 0 752 612 40 re f\n1 1 1 rg 0\.79 0\.66 0\.38 RG 0\.75 w [^\n]* c h B\n/m.test(raw));
   }
   {
     const founding = offerPdf(both("founding"), { answersUrl: "https://offer.example/p/abc/calculator" });
     eq("T6 with a full address the PDF carries the small button too, as its first link",
       pdfLinks(founding).join(" | "), "https://offer.example/p/abc/calculator | https://sign.example/x | https://pay.example/x | tel:+19054837430");
     check("T6b …in the same place",
-      pdfText(founding).includes("Our estimate, from the numbers you gave us. See your answers We fix it for"));
+      pdfText(founding).includes("Our estimate, from the numbers you gave us. See your answers WE FIX IT FOR"));
     const bare = offerPdf({ ...both("founding"), agreement: undefined, payment: undefined });
     check("T6c with neither link set the PDF has no button, and the only link is the number",
       pdfLinks(bare).join(" | ") === "tel:+19054837430" && !/Sign the agreement|Pay \$/.test(pdfText(bare)));
@@ -1264,7 +1304,7 @@ for (const p of [
     WORKFLOWS.every((w) => !text.includes(w.name)) && computed.rows.every((r) => !r.fix || !text.includes(r.fix)));
   check("U11 never says AI system", !/AI system/i.test(html));
   check("U11b it is printed on the offer's own sheet",
-    /<div class="lgp-doc"><header class="lgp-banner"><p class="lgp-brand"><i aria-hidden="true"><\/i>ReclaimedHQ<\/p><h1 class="lgp-welcome">Where the leads are going<\/h1><\/header><div class="lgp-answers">/.test(html));
+    /<div class="lgp-doc"><header class="lgp-banner"><div class="lgp-band" aria-hidden="true"><\/div><div class="lgp-seal" aria-hidden="true"><i><\/i><\/div><p class="lgp-brand">ReclaimedHQ<\/p><h1 class="lgp-welcome">Where the leads are going<\/h1><\/header><div class="lgp-answers">/.test(html));
   {
     const blank = emptyInputs();
     for (const q of LEAKS) blank.answers[q.id] = q.options.length - 1;

@@ -77,7 +77,7 @@ export default async function ClientOfferPage({ params }: PageProps) {
   // as the screen, with Copy link and Download over it, and one small button to
   // the saved calculator (./calculator). Nothing else.
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F4F2EC" }}>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F1F1EF" }}>
       <ClientOffer
         offer={offer}
         tools={<OfferTools pdfHref={`/p/${params.publicId}/pdf`} />}

@@ -52,7 +52,7 @@ export default async function ClientCalculatorPage({ params }: PageProps) {
   if (!sheet) notFound();
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F4F2EC" }}>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F1F1EF" }}>
       <ClientCalculator
         sheet={sheet}
         tools={

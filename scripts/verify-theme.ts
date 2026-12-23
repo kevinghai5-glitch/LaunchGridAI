@@ -875,12 +875,18 @@ check("A5 · no fence class, theme marker or dashboard token reaches a client do
 check("A6 · the public proposal page carries no off-brand hex of its own", () => {
   // The proposal PAGE is the one client route left under the root layout. Its
   // stylesheet lives in PublicProposal.tsx (B8 proves it .lgp-scoped); the page
-  // wrapper itself must not introduce colours the brand does not own.
+  // wrapper itself must not introduce colours the brand does not own. The one
+  // other colour it may type is the ground its own document declares on .lgp
+  // (black, white and gold since 2026-12-23, so no longer the brand's cream):
+  // the sheet then stands on one colour from edge to edge. verify-offer-page
+  // R15d holds the two equal.
   const pageHexes = Array.from(
     new Set(codeOnly(PUBLIC_PROPOSAL_PAGE).toLowerCase().match(/#[0-9a-f]{6}\b/g) ?? [])
   ).sort();
-  const offBrand = pageHexes.filter((h) => !BRAND_VALUES.includes(h));
+  const documentGround = (/--ground:(#[0-9A-Fa-f]{6});/.exec(read(PUBLIC_PROPOSAL))?.[1] ?? "").toLowerCase();
+  const offBrand = pageHexes.filter((h) => !BRAND_VALUES.includes(h) && h !== documentGround);
   show("hexes typed on the page", pageHexes.length ? pageHexes.join(" ") : "(none)");
+  show("the document's own ground", documentGround || "(none declared)");
   show("off-brand", offBrand.length ? offBrand : "(none)");
   assert.equal(
     offBrand.length,
@@ -1354,13 +1360,14 @@ const OTHER_DEFINITION_SOURCES = {
   clientDocumentVocabulary: {
     file: PUBLIC_PROPOSAL,
     tokens: [
-      "--ink", "--ink-muted", "--ground", "--paper", "--edge", "--gold", "--gold-soft", "--good",
+      "--ink", "--ink-muted", "--ground", "--paper", "--edge", "--gold", "--gold-soft", "--good", "--crest",
       // 2026-12-23: the offer is a letter on one white sheet, on a tinted ground,
-      // in the calculator's colours. --ground is the tint, --paper the sheet,
-      // --edge its border, --gold the line under the banner and round the price,
-      // --gold-soft the inner line and the lines between sections, and --good
-      // the green for an area that is covered on the answers page. Nothing on it
-      // is red. (--accent and --accent-text are declared there too, and
+      // in black, white and gold (the look the owner picked). --ground is the
+      // tint, --paper the sheet, --edge its border, --gold the seal, the line
+      // under the welcome and the line inside the price's frame, --gold-soft the
+      // lines between sections, and --good the green for an area that is covered
+      // on the answers page. --crest is the stack of its carved capitals. Nothing
+      // on it is red. (--accent and --accent-text are declared there too, and
       // globals.css has names like them, which is why they are not listed.) No
       // mono face: verify-offer-page R15 holds it out.
     ],
@@ -1377,11 +1384,13 @@ const OTHER_DEFINITION_SOURCES = {
     // the offer page and the deliverable covers were all rendering in the Georgia
     // fallback. It is loaded by next/font now, which is why it belongs here.
     // --font-app is the software's face, read by --font-ui: Plus Jakarta Sans
-    // since 2026-12-23, the calculator's and the demo's, and the offer document's.
+    // since 2026-12-23, the calculator's and the demo's.
     // --font-sheet is Hanken Grotesk, kept for the pipeline sheet alone.
     // --font-signature is Mrs Saint Delafield, read by the offer's signature
     // and nothing else.
-    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app", "--font-sheet", "--font-signature"],
+    // --font-crest is Cinzel, the offer's carved capitals. The offer's words
+    // are in --font-sans.
+    tokens: ["--font-sans", "--font-mono", "--font-serif", "--font-app", "--font-sheet", "--font-signature", "--font-crest"],
     why: "next/font generates these; the root layout names them via the `variable:` option.",
   },
   /** Supplied by Radix on the element it measures, at runtime. */

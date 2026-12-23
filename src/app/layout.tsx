@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Hanken_Grotesk, Inter, JetBrains_Mono, Mrs_Saint_Delafield, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
+import { Cinzel, Hanken_Grotesk, Inter, JetBrains_Mono, Mrs_Saint_Delafield, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "sonner";
@@ -62,6 +62,17 @@ const signature = Mrs_Saint_Delafield({
   preload: false,
 });
 
+// The carved capitals the offer's welcome, its figures and its headings are set
+// in (the look the owner picked, 2026-12-23). Only the offer and its answers
+// sheet read it. It is preloaded because it is the first thing a client reads
+// on that page, and a late swap from the fallback would show.
+const crest = Cinzel({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--font-crest",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "ReclaimedHQ — Build AI Systems Local Businesses Will Pay Monthly For",
   description:
@@ -91,7 +102,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${jakarta.variable} ${hanken.variable} ${signature.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${jetbrainsMono.variable} ${sourceSerif.variable} ${jakarta.variable} ${hanken.variable} ${signature.variable} ${crest.variable} font-sans antialiased`}>
         <Providers>
           {children}
           <Toaster position="bottom-right" />
