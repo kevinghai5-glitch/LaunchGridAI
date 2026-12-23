@@ -393,15 +393,33 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 {
   const pages: [string, string][] = [
     ["src/app/(dashboard)/outbound/pipeline/page.tsx", "linkedin"],
-    ["src/app/(dashboard)/outbound/partners/pipeline/page.tsx", "instagram"],
+    ["src/app/(dashboard)/outbound/instagram/pipeline/page.tsx", "instagram"],
     ["src/app/(dashboard)/broker/pipeline/page.tsx", "broker"],
   ];
   for (const [page, channel] of pages) {
     const asked = (read(page).match(/pipelineView\(session\.user\.id, "(\w+)"/g) ?? []).map((m) => m.split('"')[1]);
     eq(`J16 the ${channel} pipeline page asks for its own channel and no other`, asked, [channel]);
   }
+  // One Outbound tab in the sidebar, two pages inside it: LinkedIn and
+  // Instagram. Each page shows its own preview and no other channel's.
   const outbound = read("src/app/(dashboard)/outbound/page.tsx");
-  check("J17 Outbound shows the two previews apart, each linked to its own sheet", /pipelineView\(session\.user\.id, "linkedin", \{ limit: 5 \}\)/.test(outbound) && /pipelineView\(session\.user\.id, "instagram", \{ limit: 5 \}\)/.test(outbound) && /href="\/outbound\/pipeline"/.test(outbound) && /href="\/outbound\/partners\/pipeline"/.test(outbound));
+  const outboundInstagram = read("src/app/(dashboard)/outbound/instagram/page.tsx");
+  const channelsOn = (src: string) => (src.match(/pipelineView\(session\.user\.id, "(\w+)"/g) ?? []).map((m) => m.split('"')[1]);
+  check("J17 the LinkedIn page of Outbound shows the LinkedIn preview only, linked to its sheet",
+    channelsOn(outbound).join() === "linkedin" && /pipelineView\(session\.user\.id, "linkedin", \{ limit: 5 \}\)/.test(outbound) &&
+      /href="\/outbound\/pipeline"/.test(outbound) && !/PartnerGenerator/.test(outbound));
+  check("J17a the Instagram page of Outbound shows the Instagram preview only, linked to its sheet",
+    channelsOn(outboundInstagram).join() === "instagram" && /pipelineView\(session\.user\.id, "instagram", \{ limit: 5 \}\)/.test(outboundInstagram) &&
+      /href="\/outbound\/instagram\/pipeline"/.test(outboundInstagram) && !/LinkedinGenerator/.test(outboundInstagram));
+  {
+    const tabs = read("src/app/(dashboard)/outbound/outbound-tabs.tsx");
+    const nav = read("src/components/dashboard/Sidebar.tsx");
+    check("J17c the two pages switch at the top of each, LinkedIn first",
+      /label: "LinkedIn", href: "\/outbound"[^]*label: "Instagram", href: "\/outbound\/instagram"/.test(tabs) &&
+        /<OutboundTabs current="linkedin" \/>/.test(outbound) && /<OutboundTabs current="instagram" \/>/.test(outboundInstagram));
+    check("J17d Outbound is one tab in the sidebar, with no Instagram tab beside it",
+      (nav.match(/href: "\/outbound/g) ?? []).length === 1 && !/label: "Instagram"|label: "Partners"/.test(nav));
+  }
   const brokerPage = read("src/app/(dashboard)/broker/page.tsx");
   check("J17b Broker keeps its finder card, with its preview right below", /<BrokerGenerator latest=\{latest\} \/>\s+\{pipeline && <PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(brokerPage) && /pipelineView\(session\.user\.id, "broker", \{ limit: 5 \}\)/.test(brokerPage));
   check("J18 Instagram accounts: handed over by a run and not cleared, or already worked", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));

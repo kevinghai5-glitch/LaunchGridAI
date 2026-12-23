@@ -8,7 +8,7 @@ import { ArrowUpRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { PartnerRunView, StepOutcome } from "@/lib/partner-io";
 import { DEFAULT_TARGET, MAX_TARGET, PARTNER_TYPES, clampTarget, typeOf } from "@/lib/partner-leads";
-import { InstagramMark } from "./instagram-mark";
+import { InstagramMark } from "../instagram-mark";
 
 const accounts = (n: number): string => `${n} ${n === 1 ? "account" : "accounts"}`;
 const searches = (n: number): string => `${n} ${n === 1 ? "search" : "searches"}`;
@@ -104,7 +104,7 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
           <div style={{ fontSize: 14, color: "var(--text-3)" }}>Accounts that can send you roofers</div>
         </div>
         <span style={{ flex: 1 }} />
-        <a className="lg-btn lg-btn-ghost" href="/outbound/partners" target="_blank">
+        <a className="lg-btn lg-btn-ghost" href="/outbound/instagram/partners" target="_blank">
           All partners <ArrowUpRight size={14} strokeWidth={1.8} />
         </a>
       </div>
@@ -176,7 +176,7 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
             </button>
           )}
           {run.found > 0 && (!run.running || stuck) && (
-            <a className="lg-btn lg-btn-primary" href={`/outbound/partners?run=${run.id}`} target="_blank">
+            <a className="lg-btn lg-btn-primary" href={`/outbound/instagram/partners?run=${run.id}`} target="_blank">
               Open partners <ArrowUpRight size={14} strokeWidth={1.8} />
             </a>
           )}

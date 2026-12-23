@@ -49,14 +49,16 @@ export function PartnerList({ rows, templates }: { rows: PartnerRow[]; templates
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: 14, lineHeight: "20px" }}>
           <colgroup>
             <col style={{ width: 44 }} />
-            <col style={{ width: 190 }} />
             <col style={{ width: 170 }} />
+            <col style={{ width: 150 }} />
             <col style={{ width: 124 }} />
-            <col style={{ width: 96 }} />
+            <col style={{ width: 88 }} />
+            {/* The bio takes what is left: the fixed columns are kept tight so
+                it is not squeezed to three words a line on a laptop. */}
             <col />
-            <col style={{ width: 170 }} />
-            <col style={{ width: 128 }} />
-            <col style={{ width: 112 }} />
+            <col style={{ width: 150 }} />
+            <col style={{ width: 120 }} />
+            <col style={{ width: 108 }} />
           </colgroup>
           <thead>
             <tr>

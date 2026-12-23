@@ -6,7 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { partnerTemplates } from "@/lib/partner-io";
 import { typeOf } from "@/lib/partner-leads";
 import { prisma } from "@/lib/prisma";
-import { InstagramMark } from "../instagram-mark";
+import { InstagramMark } from "../../instagram-mark";
 import { PartnerList } from "./partner-list";
 
 export const dynamic = "force-dynamic";
@@ -41,14 +41,14 @@ export default async function PartnerBoard({ searchParams }: { searchParams: { r
     <>
       <TopBar title="Outbound" subtitle="All partners" />
       <div key={open?.id} className="rise" style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 1320, margin: "0 auto" }}>
-        <Link className="lg-btn lg-btn-secondary" href="/outbound" style={{ marginBottom: 24 }}>
+        <Link className="lg-btn lg-btn-secondary" href="/outbound/instagram" style={{ marginBottom: 24 }}>
           <ArrowLeft size={14} strokeWidth={1.8} /> Back
         </Link>
         {!open ? (
           <div className="surface flex flex-col items-center" style={{ padding: "64px 24px", gap: 16, textAlign: "center" }}>
             <InstagramMark size={40} />
             <div style={{ fontSize: 15, color: "var(--text-2)" }}>No accounts yet.</div>
-            <Link className="lg-btn lg-btn-primary" href="/outbound">
+            <Link className="lg-btn lg-btn-primary" href="/outbound/instagram">
               Find some
             </Link>
           </div>
@@ -58,7 +58,7 @@ export default async function PartnerBoard({ searchParams }: { searchParams: { r
               {runs.map((r) => (
                 <Link
                   key={r.id}
-                  href={`/outbound/partners?run=${r.id}`}
+                  href={`/outbound/instagram/partners?run=${r.id}`}
                   aria-current={r.id === open.id ? "page" : undefined}
                   className={`lg-btn ${r.id === open.id ? "lg-btn-primary" : "lg-btn-chip"}`}
                   style={{ flex: "none", height: "auto", padding: "8px 14px", display: "block", textAlign: "left", whiteSpace: "nowrap" }}

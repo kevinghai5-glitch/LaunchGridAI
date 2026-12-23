@@ -17,7 +17,7 @@ export default async function PartnerPipeline({ searchParams }: { searchParams: 
   return (
     <>
       <TopBar title="Outbound" subtitle="Partner pipeline" />
-      <PipelineSheet initial={view} path="/outbound/partners/pipeline" back="/outbound" mark={<InstagramMark size={30} />} />
+      <PipelineSheet initial={view} path="/outbound/instagram/pipeline" back="/outbound/instagram" mark={<InstagramMark size={30} />} />
     </>
   );
 }
