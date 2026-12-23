@@ -9,8 +9,8 @@ import { BrokerGenerator } from "./broker-generator";
 export const dynamic = "force-dynamic";
 
 // The weekend side business: companies to refer to micro1 and the person to
-// talk to at each. This page finds them; ./leads keeps every list, and
-// ./pipeline is what happened with each and what to do next.
+// talk to at each. This page finds them, and ./pipeline is every one of them,
+// what happened with each and what to do next.
 export default async function BrokerPage() {
   const session = await getServerSession(authOptions);
   const [latest, pipeline] = session ? await Promise.all([latestBrokerRun(session.user.id), pipelineView(session.user.id, "broker", { limit: 5 })]) : [null, null];

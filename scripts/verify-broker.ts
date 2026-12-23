@@ -9,7 +9,7 @@
 // I  addresses from the free sources: their site, the finders, the mailbox
 //    check, the freight filing; what a row may say, and what is exported
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { scanSiteWith } from "@/lib/lead-gen";
 import { extractOwnersRegex } from "@/lib/owner-name";
 import { FINDER_READS, REGISTRY, datagmaRead, finderSubject, getprospectRead, hunterRead, mcIn, nameParts, officerLeader, prospeoRead, qevRead, registryAsk, registryPick, usdotIn } from "@/lib/broker-email";
@@ -471,8 +471,6 @@ const SOURCES = [
   "src/app/api/broker/csv/route.ts",
   "src/app/(dashboard)/broker/page.tsx",
   "src/app/(dashboard)/broker/broker-generator.tsx",
-  "src/app/(dashboard)/broker/leads/page.tsx",
-  "src/app/(dashboard)/broker/leads/broker-list.tsx",
 ];
 const CLIENT = SOURCES.filter((f) => /broker-(generator|list)\.tsx$/.test(f));
 for (const f of SOURCES) {
@@ -777,14 +775,18 @@ eq("F7f LinkedIn links are recognised, not followed", [linkedinCompanyUrl("https
   "https://www.linkedin.com/company/example-it", null, null,
 ]);
 check("F8 Broker has its own place in the sidebar", /id: "broker", label: "Broker", icon: Handshake, href: "\/broker"/.test(read("src/components/dashboard/Sidebar.tsx")));
-const list = read("src/app/(dashboard)/broker/leads/broker-list.tsx");
-check("F9 a guess is shown as a guess", /guess: \{mail\.email\}/.test(list) && /Not verified/.test(list));
-check("F9b what a row says about its address comes from one rule, never straight off the row", /const mail = emailStanding\(r\);/.test(list) && !/\{r\.email\}|\{r\.emailGuess\}/.test(list));
-check("F9c the list is a table with a header for every field", /const HEADERS = \["Company", "Lane", "City", "Founded", "Headcount", "Decision maker", "Email", "LinkedIn", "Stack signals", "Hook", "Status"\]/.test(list) && /<th key=\{h\} scope="col"/.test(list));
-const leadsPage = read("src/app/(dashboard)/broker/leads/page.tsx");
-check("F10 the board has one tab per list, newest first, with its date", /brokerLists\(session\.user\.id\)/.test(leadsPage) && /when\(l\.createdAt\)/.test(leadsPage) && /orderBy: \{ createdAt: "desc" \}/.test(io));
+// The leads page is gone (owner ruling, 2026-12-23: "since we have the
+// pipeline just remove these pages, the pipeline does the job. for all").
+// The pipeline is the only place a company is listed, so the rules the table
+// kept are held there: a guess is never shown as an address.
+const pipelineIo = read("src/lib/pipeline-io.ts");
+const finder = read("src/app/(dashboard)/broker/broker-generator.tsx");
+check("F9 a guess never reaches the page: only a found address becomes the Email step", /const found = mail\.as === "theirs" \? mail\.email : null;/.test(pipelineIo) && /email: found,/.test(pipelineIo));
+check("F9b what a row says about its address comes from one rule, never straight off the row", /const mail = emailStanding\(c\);/.test(pipelineIo) && !/email: c\.email\b|email: c\.emailGuess/.test(pipelineIo));
+check("F9c the pipeline lists each company with its contact and city", /columns: \["Company", "Contact", "City"\]/.test(read("src/lib/pipeline.ts")));
+check("F10 there is no separate leads page", !existsSync("src/app/(dashboard)/broker/leads"));
 check("F10b a list only shows its own companies, and never a cleared one", /where: \{ userId, runId, deletedAt: null \}/.test(io));
-check("F10c the find page opens the board", /href="\/broker\/leads"/.test(read("src/app/(dashboard)/broker/broker-generator.tsx")) && /href=\{`\/broker\/leads\?run=\$\{run\.id\}`\}/.test(read("src/app/(dashboard)/broker/broker-generator.tsx")));
+check("F10c the find page hands its companies to the pipeline under it, and opens no other page", !/\/broker\/leads|Open leads|All leads|target="_blank"/.test(finder) && /return router\.refresh\(\);/.test(finder) && /<PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(read("src/app/(dashboard)/broker/page.tsx")));
 
 (async () => {
   // The scan itself, over made-up pages: a site that links out to LinkedIn.

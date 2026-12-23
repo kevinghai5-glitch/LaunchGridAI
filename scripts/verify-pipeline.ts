@@ -8,7 +8,7 @@
 // H  the three pipelines never share a row
 // I  the business in a role         J  the source
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   CHANNELS,
   CHANNEL_IDS,
@@ -28,6 +28,7 @@ import {
   entriesOf,
   filterLabel,
   firstsToday,
+  networkRank,
   followUp,
   groupOf,
   isChannel,
@@ -288,6 +289,16 @@ eq("E11 the LinkedIn rows of the table hold here too", ["Sent a request", "They 
   eq("F4 Everyone else is furthest stage first, then newest", sorted.filter((r) => r.group === "rest").map((r) => r.id), ["booked", "later", "connected-new", "connected-old", "new-new", "new-old"]);
   eq("F5 the tabs: All, then each stage, with counts", stageCounts(linkedin, rows).map((c) => `${c.label} ${c.count}`), ["All 11", "New 2", "Request sent 0", "Connected 2", "Messaged 3", "Replied 3", "Demo booked 1"]);
   eq("F6 the line on the preview", summaryLine(sorted), "2 to answer, 2 to follow up today");
+  {
+    // The leads pages are gone, so the sheet keeps their order: within one
+    // batch, the best connected first, then the most followed, unknown last.
+    const fresh = (id: string, rank?: number) => ({ ...row(id, "new", "connect", null, null, "2026-12-23T15:00:00Z"), rank });
+    const batch = [fresh("unknown"), fresh("small", networkRank(120, 900)), fresh("big", networkRank(500, 40)), fresh("followed", networkRank(null, 8000)), fresh("big-and-followed", networkRank(500, 4000))];
+    eq("F4b within one batch the best lead comes first", arrange(linkedin, batch, WED).map((r) => r.id), ["big-and-followed", "big", "small", "followed", "unknown"]);
+    const older = { ...row("older-but-huge", "new", "connect", null, null, "2026-12-20T15:00:00Z"), rank: networkRank(500, 90000) };
+    eq("F4c …and never ahead of a newer batch", arrange(linkedin, [older, ...batch], WED).map((r) => r.id).pop(), "older-but-huge");
+    check("F4d the rank is a whole number a sort can hold", [networkRank(500, 2_000_000_000), networkRank(null, null), networkRank(0, 0)].every((n) => Number.isSafeInteger(n)) && networkRank(null, null) === 0);
+  }
   eq("F6b …with nothing due", summaryLine(arrange(linkedin, rows.slice(0, 2), WED)), "Nothing to answer or follow up today");
   eq("F7 the next step carries its day until it is due", [stepLabel(linkedin, FOLLOW_UP, "2026-12-28", WED), stepLabel(linkedin, FOLLOW_UP, WED, WED), stepLabel(linkedin, FOLLOW_UP, "2026-12-21", WED)], ["Follow up Dec 28", "Follow up", "Follow up"]);
   eq("F8 last touch", [touchLabel(null, t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-23T17:59:30Z"), t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-23T15:00:00Z"), t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-23T15:00:00Z"), t("2026-12-23T18:00:00Z"), true), touchLabel(t("2026-12-22T15:00:00Z"), t("2026-12-23T18:00:00Z"), false), touchLabel(t("2026-12-18T15:00:00Z"), t("2026-12-23T18:00:00Z"), false)], ["Not yet", "Just now", "Today", "3 hours ago", "Yesterday", "5 days ago"]);
@@ -434,6 +445,20 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   const brokerPage = read("src/app/(dashboard)/broker/page.tsx");
   check("J17b Broker keeps its finder card, with its preview right below", /<BrokerGenerator latest=\{latest\} \/>\s+\{pipeline && <PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(brokerPage) && /pipelineView\(session\.user\.id, "broker", \{ limit: 5 \}\)/.test(brokerPage));
   check("J18 Instagram accounts: handed over by a run and not cleared, or already worked", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));
+
+  // The separate leads pages are gone (owner ruling, 2026-12-23: "since we
+  // have the pipeline just remove these pages, the pipeline does the job. for
+  // all"). A finder hands its leads to the pipeline shown right under it.
+  const gone = ["src/app/(dashboard)/outbound/leads", "src/app/(dashboard)/outbound/instagram/partners", "src/app/(dashboard)/broker/leads"];
+  eq("J24 there is no leads page beside any pipeline", gone.filter((dir) => existsSync(dir)), []);
+  const cards = ["outbound/linkedin-generator.tsx", "outbound/instagram/partner-generator.tsx", "broker/broker-generator.tsx"].map((f) => read(`src/app/(dashboard)/${f}`));
+  check("J24b no finder card links to one", cards.every((c) => !/\/leads|\/partners|Open leads|All leads|Open partners|All partners|target="_blank"/.test(c.replace(/\/\/.*$/gm, ""))));
+  check("J24c a finished run shows up in the pipeline under its card without a reload", cards.every((c) => /if \(step && !step\.run\.running\) \{[^]{0,200}?return router\.refresh\(\);/.test(c)));
+  check("J24d the sheet keeps the old pages' order: best connected first, then most followed",
+    /rank: networkRank\(l\.connections, l\.followers\),/.test(IO) && /rank: networkRank\(null, l\.followers\),/.test(IO) && /\(b\.rank \?\? 0\) - \(a\.rank \?\? 0\) \|\|/.test(PURE));
+  check("J24e the two DMs the Instagram pipeline copies can still be edited, on the Instagram page",
+    /\{templates && <DmTemplates templates=\{templates\} \/>\}/.test(outboundInstagram) && /partnerTemplates\(session\.user\.id\)/.test(outboundInstagram) &&
+      /fetch\("\/api\/partner-leads\/templates", \{ method: "PUT"/.test(read("src/app/(dashboard)/outbound/instagram/dm-templates.tsx")));
 }
 {
   const brokerIo = read("src/lib/broker-io.ts");

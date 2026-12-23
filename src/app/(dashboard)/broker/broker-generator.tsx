@@ -1,10 +1,13 @@
 "use client";
 
-// Pick a lane, say how many, press Find. The companies open on their own
-// board (./leads) in a new tab. Same three steps as the LinkedIn leads.
+// Pick a lane, say how many, press Find. The companies land in the pipeline,
+// which is shown in small right under this card. There is no separate leads
+// page any more (owner ruling, 2026-12-23: the pipeline does that job). Same
+// three steps as the LinkedIn leads.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowUpRight, Handshake, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Handshake, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { BAND, DEFAULT_TARGET, LANES, MAX_TARGET, clampTarget, laneOf, type LaneId } from "@/lib/broker";
 import type { BrokerRunView, StepOutcome } from "@/lib/broker-io";
@@ -41,6 +44,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
+  const router = useRouter();
   const [lane, setLane] = useState<LaneId>(laneOf(latest?.lane ?? "")?.id ?? LANES[0].id);
   const [count, setCount] = useState(String(DEFAULT_TARGET));
   const [run, setRun] = useState(latest);
@@ -61,16 +65,24 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
           .catch(() => null);
         if (!live) return;
         if (step) setRun(step.run);
-        if (step && !step.run.running) return;
+        // Done: the pipeline under this card is read again, so the new
+        // companies are in it without a reload.
+        if (step && !step.run.running) {
+          if (step.run.found > 0) toast.success(`${companies(step.run.found)} in the pipeline`);
+          return router.refresh();
+        }
         misses = !step || step.failed ? misses + 1 : 0;
-        if (misses === 3) return setStuck(true);
+        if (misses === 3) {
+          router.refresh();
+          return setStuck(true);
+        }
         await new Promise((r) => setTimeout(r, misses ? 2000 : (step?.waitMs ?? 0)));
       }
     })();
     return () => {
       live = false;
     };
-  }, [runningId]);
+  }, [runningId, router]);
 
   const busy = starting || runningId !== null;
   const target = clampTarget(count);
@@ -106,12 +118,6 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
           </h1>
           <div style={{ fontSize: 14, color: "var(--text-3)" }}>Companies of {BAND} people to refer to micro1, and who to talk to</div>
         </div>
-        <span style={{ flex: 1 }} />
-        {run && (
-          <a className="lg-btn lg-btn-ghost" href="/broker/leads" target="_blank">
-            All leads <ArrowUpRight size={14} strokeWidth={1.8} />
-          </a>
-        )}
       </div>
 
       <div className="rise flex flex-col" style={{ gap: 28 }}>
@@ -158,7 +164,8 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
         <div role="status" className="flex items-center" style={{ gap: 14, marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line-strong)" }}>
           {run.running && !stuck && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Progress while it runs. Once it's done, the button says it all. */}
+            {/* Progress while it runs. Once it's done, the companies are in
+                the pipeline under this card. */}
             {run.running && (
               <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
                 {laneOf(run.lane)?.label ?? run.lane}: found {run.found} of {run.target}
@@ -182,11 +189,6 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
             <button type="button" className="lg-btn lg-btn-secondary" onClick={() => setStuck(false)}>
               Keep looking
             </button>
-          )}
-          {run.found > 0 && (!run.running || stuck) && (
-            <a className="lg-btn lg-btn-primary" href={`/broker/leads?run=${run.id}`} target="_blank">
-              Open leads <ArrowUpRight size={14} strokeWidth={1.8} />
-            </a>
           )}
         </div>
       )}

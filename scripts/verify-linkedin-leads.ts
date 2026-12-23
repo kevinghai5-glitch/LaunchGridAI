@@ -5,7 +5,7 @@
 // C  what a lead says      D  no repeats, sign-in and nothing deleted (source)
 // E  only people who use LinkedIn   F  Serper's replies
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   MAX_SEARCHES_PER_RUN,
   MAX_TARGET,
@@ -150,9 +150,13 @@ check("D7 a run can't use up the month", /run\.searches >= MAX_SEARCHES_PER_RUN/
 check("D8 it never touches the paid Outscraper account", !/outscraper"/.test(io));
 for (const f of [...routes, "src/lib/linkedin-io.ts"]) check(`D9 ${f} never deletes`, !/\.delete(Many)?\(|DELETE FROM/i.test(read(f)));
 for (const f of routes) check(`D10 ${f} needs a sign-in`, /getServerSession\(authOptions\)/.test(read(f)) && /status: 401/.test(read(f)));
-const board = read("src/app/(dashboard)/outbound/leads/page.tsx");
-check("D11 the board only shows your own runs", /where: \{ userId: session\.user\.id, deletedAt: null, leads: \{ some: \{ deletedAt: null \} \} \}/.test(board) && /where: \{ runId: open\.id, deletedAt: null \}/.test(board));
+// The leads page is gone (owner ruling, 2026-12-23: the pipeline does that
+// job). The leads are read by the pipeline, which is the only list there is.
+const pipelineIo = read("src/lib/pipeline-io.ts");
+const sheetPage = read("src/app/(dashboard)/outbound/pipeline/page.tsx");
 const gen = read("src/app/(dashboard)/outbound/linkedin-generator.tsx");
+check("D11 the pipeline only shows your own leads, handed over by a run", /prisma\.linkedinLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(pipelineIo) && /pipelineView\(session\.user\.id, "linkedin"/.test(sheetPage));
+check("D11b there is no separate leads page, and the card links to none", !existsSync("src/app/(dashboard)/outbound/leads") && !/\/outbound\/leads|Open leads|All leads/.test(gen));
 check("D12 the page imports only types from the server file", /import type \{[^}]*\} from "@\/lib\/linkedin-io"/.test(gen) && !/firecrawl|serper/i.test(gen));
 const serper = read("src/lib/serper.ts");
 check("D12b LinkedIn searches go through the shared search", /import \{[^}]*\bsearchWeb\b[^}]*\} from "@\/lib\/serper"/.test(io) && !/creditsRefillOn|FIRECRAWL_API_KEY/.test(io));
@@ -166,7 +170,7 @@ for (const m of ["20261217120000_linkedin_leads", "20261217180000_linkedin_netwo
 check("D14 a cleared lead is never handed out", /niche: run\.niche, runId: null, deletedAt: null \}/.test(io));
 check("D15 and never comes back: its row keeps the name taken", /skipDuplicates: true/.test(io));
 eq("D16 a cleared run never reopens", io.match(/deletedAt: null \}/g)?.length, 3);
-check("D17 every page has a way back", /href="\/outbound"/.test(board));
+check("D17 every page has a way back", /back="\/outbound"/.test(sheetPage));
 check("D18 no pop-up on any page", !/MotivationPopup/.test(read("src/app/(dashboard)/layout.tsx")));
 
 // ── E ───────────────────────────────────────────────────────────────────────
@@ -187,7 +191,7 @@ eq("E10 no number means no proof, so not", owner("Location: Tulsa. View Jo Examp
 eq("E11 a following counts too", owner("4K followers"), 1);
 eq("E12 the same rule everywhere", [isOnLinkedin({ connections: null, followers: null }), isOnLinkedin({ connections: 12, followers: 900 })], [false, true]);
 check("E13 nothing is saved without it", /peopleFromResults\(results, niche\)/.test(io) && !/personFromResult/.test(io));
-check("E14 the board shows the number and puts the best first", /\{network\(l\)\}/.test(board) && /connections: \{ sort: "desc", nulls: "last" \}/.test(board));
+check("E14 the pipeline puts the best connected first", /connections: true, followers: true,/.test(pipelineIo) && /rank: networkRank\(l\.connections, l\.followers\),/.test(pipelineIo));
 
 // ── F ───────────────────────────────────────────────────────────────────────
 // Serper, with made-up replies. Nothing leaves this machine.

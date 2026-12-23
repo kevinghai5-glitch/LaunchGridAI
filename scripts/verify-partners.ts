@@ -6,7 +6,7 @@
 // E  the source: no repeats, sign-in, nothing deleted, instagram.com never fetched
 // F  the shared search: SerpApi first, then Serper
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   DEFAULT_TARGET,
   DEFAULT_TEMPLATES,
@@ -191,14 +191,17 @@ const START = read("src/app/api/partner-leads/route.ts");
 const STEP = read("src/app/api/partner-leads/[id]/step/route.ts");
 const TEMPLATES = read("src/app/api/partner-leads/templates/route.ts");
 const CARD = read("src/app/(dashboard)/outbound/instagram/partner-generator.tsx");
-const BOARD = read("src/app/(dashboard)/outbound/instagram/partners/page.tsx");
-const LIST = read("src/app/(dashboard)/outbound/instagram/partners/partner-list.tsx");
+// The partners page is gone (owner ruling, 2026-12-23: the pipeline does that
+// job). What is left on the page: the finder, the pipeline, and the two DMs.
+const PAGE = read("src/app/(dashboard)/outbound/instagram/page.tsx");
+const DMS = read("src/app/(dashboard)/outbound/instagram/dm-templates.tsx");
+const SHEET = read("src/components/pipeline/PipelineSheet.tsx");
 const PIPELINE_IO = read("src/lib/pipeline-io.ts");
 const SCHEMA = read("prisma/schema.prisma");
-const SERVER = [PURE, IO, START, STEP, TEMPLATES, BOARD, PIPELINE_IO, read("src/lib/serper.ts")];
-const ALL = [...SERVER, CARD, LIST];
+const SERVER = [PURE, IO, START, STEP, TEMPLATES, PAGE, PIPELINE_IO, read("src/lib/serper.ts")];
+const ALL = [...SERVER, CARD, DMS];
 /** The partner files themselves (the shared search is checked in F). */
-const OWN = [PURE, IO, START, STEP, TEMPLATES, BOARD, CARD, LIST];
+const OWN = [PURE, IO, START, STEP, TEMPLATES, PAGE, CARD, DMS];
 
 check("E1 the rules are pure: no database, no network", !/from "@\/lib\/prisma"|@prisma\/client|\bfetch\(|process\.env/.test(PURE));
 {
@@ -206,7 +209,7 @@ check("E1 the rules are pure: no database, no network", !/from "@\/lib\/prisma"|
   const fetches = SERVER.flatMap((s) => s.match(/\bfetch\([^)]*\)?/g) ?? []);
   check("E2 nothing on the server fetches instagram.com", SERVER.every((s) => !/fetch\([^)]*instagram/i.test(s)) && fetches.length === 2, `${fetches.length} fetches`);
   eq("E2b the only hosts it asks", (read("src/lib/serper.ts").match(/https:\/\/[a-z0-9.-]+/g) ?? []).sort(), ["https://google.serper.dev", "https://serpapi.com"]);
-  check("E2c the profile is only ever a link the browser opens, in a new tab", /href=\{r\.url\} target="_blank" rel="noopener noreferrer"/.test(LIST));
+  check("E2c the profile is only ever a link the browser opens, in a new tab", /reach: \{ href: l\.url,/.test(PIPELINE_IO) && /<a href=\{r\.action\.href\} target="_blank" rel="noopener noreferrer"/.test(SHEET));
 }
 check("E3 no Instagram API and no paid scraper", OWN.every((s) => !/graph\.instagram|graph\.facebook|apify|phantombuster|rapidapi|outscraper|firecrawl/i.test(s)));
 check("E4 nothing follows, likes or DMs for you", ALL.every((s) => !/\/friendships\/|\/web\/likes\/|direct_v2|\/follow\/|autoFollow|sendDm/i.test(s)));
@@ -219,9 +222,10 @@ check("E9 the run stops at the cap even if it is short", /if \(run\.searches >= 
 check("E10 at most one search a step", (IO.match(/await searchWeb\(/g) ?? []).length === 1);
 check("E11 every route checks who is signed in", [START, STEP, TEMPLATES].every((s) => /getServerSession\(authOptions\)/.test(s) && /status: 401/.test(s)));
 check("E11b …and every query is for that user", (IO.match(/prisma\.partner(Run|Lead|Search)\.(findMany|findFirst|count|updateMany)\(\{[^]*?\}\)/g) ?? []).filter((q) => !/userId|runId: run\.id|id: run\.id/.test(q)).length === 0);
-check("E12 the search keys stay on the server", [CARD, LIST].every((s) => !/process\.env|SERPER|SERPAPI/.test(s)) && /import type \{[^}]*\} from "@\/lib\/partner-io"/.test(CARD));
+check("E12 the search keys stay on the server", [CARD, DMS].every((s) => !/process\.env|SERPER|SERPAPI/.test(s)) && /import type \{[^}]*\} from "@\/lib\/partner-io"/.test(CARD));
 check("E13 the card shows searches used this run and this month", /this run, \{run\.monthSearches\} this month/.test(CARD));
-check("E14 the board lists what the spec asks for", ["Name", "Handle", "Type", "Followers", "Bio", "Website", "Profile", "DM"].every((h) => LIST.includes(`"${h}"`)) && /Open profile/.test(LIST) && /Copy DM/.test(LIST));
+check("E14 the pipeline is the only list: name, handle and type, and the step copies the DM", /columns: \["Name", "Handle", "Type"\]/.test(read("src/lib/pipeline.ts")) && /dm: fillTemplate\(dms\.first, l\.name, l\.handle\)/.test(PIPELINE_IO) && !existsSync("src/app/(dashboard)/outbound/instagram/partners"));
+check("E14b the two DMs can still be edited, and the biggest following comes first", /<DmTemplates templates=\{templates\} \/>/.test(PAGE) && /"First DM"/.test(DMS) && /"Follow-up"/.test(DMS) && /rank: networkRank\(null, l\.followers\),/.test(PIPELINE_IO));
 check("E15 the Instagram pipeline reads only handed-over accounts", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(PIPELINE_IO));
 
 // ── F ───────────────────────────────────────────────────────────────────────

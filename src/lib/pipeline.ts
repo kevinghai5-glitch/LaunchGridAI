@@ -465,13 +465,22 @@ export interface Sortable {
   dueOn: string | null;
   lastTouchAt: Date | null;
   generatedAt: Date;
+  /** How good the lead is within its own batch, higher first: the size of a
+   *  LinkedIn owner's network, an Instagram account's following. The lead
+   *  pages used to carry this order; the sheet does now that they are gone. */
+  rank?: number;
 }
 
 const time = (d: Date | null): number => (d ? d.getTime() : 0);
 
+/** One number for "connections first, then followers", unknown last. */
+export const networkRank = (connections: number | null, followers: number | null): number =>
+  ((connections ?? -1) + 1) * 1_000_000_000 + Math.min((followers ?? -1) + 1, 999_999_999);
+
 /** The order of the sheet. Answer now: longest wait first. Follow up today:
- *  most overdue first. Everyone else: furthest stage first, then newest. Rows
- *  with nothing left to do go to the very bottom. */
+ *  most overdue first. Everyone else: furthest stage first, then newest, and
+ *  within one batch the best lead first. Rows with nothing left to do go to
+ *  the very bottom. */
 export function arrange<T extends Sortable>(channel: Channel, rows: readonly T[], today: string): (T & { group: Group })[] {
   const order: Group[] = ["answer", "today", "rest", "bottom"];
   return rows
@@ -484,6 +493,7 @@ export function arrange<T extends Sortable>(channel: Channel, rows: readonly T[]
         (a.group === "rest" ? stageRank(channel, b.stage) - stageRank(channel, a.stage) : 0) ||
         time(b.lastTouchAt) - time(a.lastTouchAt) ||
         time(b.generatedAt) - time(a.generatedAt) ||
+        (b.rank ?? 0) - (a.rank ?? 0) ||
         a.id.localeCompare(b.id)
       );
     });

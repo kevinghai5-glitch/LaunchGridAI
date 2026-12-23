@@ -9,7 +9,7 @@ import { LinkedinMark } from "../linkedin-mark";
 export const dynamic = "force-dynamic";
 
 // The LinkedIn pipeline: every lead a run has handed over, what happened with
-// each, and what to do next. All leads (../leads) is a different page.
+// each, and what to do next. It is the only list of leads there is.
 export default async function LinkedinPipeline({ searchParams }: { searchParams: { day?: string; tab?: string } }) {
   const session = await getServerSession(authOptions);
   // It opens on today's leads. Another day, or every date, is picked at the top.

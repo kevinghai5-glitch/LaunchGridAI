@@ -1,10 +1,13 @@
 "use client";
 
-// Pick an industry, say how many, press Generate. The leads open on their own
-// board (./leads) in a new tab.
+// Pick an industry, say how many, press Generate. The leads land in the
+// pipeline, which is shown in small right under this card. There is no
+// separate leads page any more (owner ruling, 2026-12-23: the pipeline does
+// that job).
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { LinkedinRunView, StepOutcome } from "@/lib/linkedin-io";
 import { DEFAULT_TARGET, MAX_TARGET, NICHE_LABELS, clampTarget } from "@/lib/linkedin-leads";
@@ -42,6 +45,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 export function LinkedinGenerator({ latest }: { latest: LinkedinRunView | null }) {
+  const router = useRouter();
   const [niche, setNiche] = useState(latest?.niche ?? NICHE_LABELS[0]);
   const [count, setCount] = useState(String(DEFAULT_TARGET));
   const [run, setRun] = useState(latest);
@@ -62,16 +66,24 @@ export function LinkedinGenerator({ latest }: { latest: LinkedinRunView | null }
           .catch(() => null);
         if (!live) return;
         if (step) setRun(step.run);
-        if (step && !step.run.running) return;
+        // Done: the pipeline under this card is read again, so the new leads
+        // are in it without a reload.
+        if (step && !step.run.running) {
+          if (step.run.found > 0) toast.success(`${people(step.run.found)} in the pipeline`);
+          return router.refresh();
+        }
         misses = !step || step.failed ? misses + 1 : 0;
-        if (misses === 3) return setStuck(true);
+        if (misses === 3) {
+          router.refresh();
+          return setStuck(true);
+        }
         await new Promise((r) => setTimeout(r, misses ? 2000 : (step?.waitMs ?? 0)));
       }
     })();
     return () => {
       live = false;
     };
-  }, [runningId]);
+  }, [runningId, router]);
 
   const busy = starting || runningId !== null;
   const target = clampTarget(count);
@@ -102,12 +114,6 @@ export function LinkedinGenerator({ latest }: { latest: LinkedinRunView | null }
           </h1>
           <div style={{ fontSize: 14, color: "var(--text-3)" }}>Business owners who actually use LinkedIn</div>
         </div>
-        <span style={{ flex: 1 }} />
-        {run && (
-          <a className="lg-btn lg-btn-ghost" href="/outbound/leads" target="_blank">
-            All leads <ArrowUpRight size={14} strokeWidth={1.8} />
-          </a>
-        )}
       </div>
 
       <div className="rise flex flex-col" style={{ gap: 28 }}>
@@ -150,11 +156,12 @@ export function LinkedinGenerator({ latest }: { latest: LinkedinRunView | null }
         </Step>
       </div>
 
-      {run && (run.running || run.note || run.found > 0) && (
+      {run && (run.running || run.note) && (
         <div role="status" className="flex items-center" style={{ gap: 14, marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line-strong)" }}>
           {run.running && !stuck && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Progress while it runs. Once it's done, the button says it all. */}
+            {/* Progress while it runs. Once it's done, the leads are in the
+                pipeline under this card. */}
             {run.running && (
               <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
                 {run.niche}: found {run.found} of {run.target}
@@ -172,11 +179,6 @@ export function LinkedinGenerator({ latest }: { latest: LinkedinRunView | null }
             <button type="button" className="lg-btn lg-btn-secondary" onClick={() => setStuck(false)}>
               Keep looking
             </button>
-          )}
-          {run.found > 0 && (!run.running || stuck) && (
-            <a className="lg-btn lg-btn-primary" href={`/outbound/leads?run=${run.id}`} target="_blank">
-              Open leads <ArrowUpRight size={14} strokeWidth={1.8} />
-            </a>
           )}
         </div>
       )}

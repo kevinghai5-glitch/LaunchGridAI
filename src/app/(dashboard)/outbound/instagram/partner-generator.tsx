@@ -1,10 +1,13 @@
 "use client";
 
-// Pick a type, say how many, press Find. The accounts open on their own board
-// (./partners) in a new tab. Following and DMing is done by hand.
+// Pick a type, say how many, press Find. The accounts land in the pipeline,
+// which is shown in small right under this card. There is no separate partners
+// page any more (owner ruling, 2026-12-23: the pipeline does that job).
+// Following and DMing is done by hand.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { PartnerRunView, StepOutcome } from "@/lib/partner-io";
 import { DEFAULT_TARGET, MAX_TARGET, PARTNER_TYPES, clampTarget, typeOf } from "@/lib/partner-leads";
@@ -43,6 +46,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) {
+  const router = useRouter();
   const [type, setType] = useState(latest?.type ?? PARTNER_TYPES[0].id);
   const [count, setCount] = useState(String(DEFAULT_TARGET));
   const [run, setRun] = useState(latest);
@@ -63,16 +67,24 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
           .catch(() => null);
         if (!live) return;
         if (step) setRun(step.run);
-        if (step && !step.run.running) return;
+        // Done: the pipeline under this card is read again, so the new
+        // accounts are in it without a reload.
+        if (step && !step.run.running) {
+          if (step.run.found > 0) toast.success(`${accounts(step.run.found)} in the pipeline`);
+          return router.refresh();
+        }
         misses = !step || step.failed ? misses + 1 : 0;
-        if (misses === 3) return setStuck(true);
+        if (misses === 3) {
+          router.refresh();
+          return setStuck(true);
+        }
         await new Promise((r) => setTimeout(r, misses ? 2000 : (step?.waitMs ?? 0)));
       }
     })();
     return () => {
       live = false;
     };
-  }, [runningId]);
+  }, [runningId, router]);
 
   const busy = starting || runningId !== null;
   const target = clampTarget(count);
@@ -103,10 +115,6 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
           </h2>
           <div style={{ fontSize: 14, color: "var(--text-3)" }}>Accounts that can send you roofers</div>
         </div>
-        <span style={{ flex: 1 }} />
-        <a className="lg-btn lg-btn-ghost" href="/outbound/instagram/partners" target="_blank">
-          All partners <ArrowUpRight size={14} strokeWidth={1.8} />
-        </a>
       </div>
 
       <div className="rise flex flex-col" style={{ gap: 28 }}>
@@ -153,7 +161,8 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
         <div role="status" className="flex items-center" style={{ gap: 14, marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line-strong)" }}>
           {run.running && !stuck && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Progress while it runs. Once it's done, the button says it all. */}
+            {/* Progress while it runs. Once it's done, the accounts are in the
+                pipeline under this card. */}
             {run.running && (
               <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
                 {typeOf(run.type)?.label ?? run.type}: found {run.found} of {run.target}
@@ -174,11 +183,6 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
             <button type="button" className="lg-btn lg-btn-secondary" onClick={() => setStuck(false)}>
               Keep looking
             </button>
-          )}
-          {run.found > 0 && (!run.running || stuck) && (
-            <a className="lg-btn lg-btn-primary" href={`/outbound/instagram/partners?run=${run.id}`} target="_blank">
-              Open partners <ArrowUpRight size={14} strokeWidth={1.8} />
-            </a>
           )}
         </div>
       )}

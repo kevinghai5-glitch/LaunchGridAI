@@ -24,6 +24,7 @@ import {
   firstsToday,
   isDay,
   isStage,
+  networkRank,
   newState,
   pickStage,
   readNote,
@@ -49,6 +50,8 @@ interface Source {
   cells: [string | null, string | null, string | null];
   /** When the run that handed it over was started. */
   generatedAt: Date;
+  /** Best first within a batch. See Sortable.rank. */
+  rank?: number;
   reach: Reach;
   /** Broker: there is a found address that hasn't been used yet. */
   emailReady: boolean;
@@ -69,12 +72,14 @@ const linkedin: Finder = async (userId, worked, only) => {
       ...(only ? { id: only } : {}),
       OR: [{ deletedAt: null, run: { deletedAt: null } }, { id: { in: [...worked] } }],
     },
-    select: { id: true, name: true, role: true, location: true, url: true, createdAt: true, run: { select: { createdAt: true } } },
+    select: { id: true, name: true, role: true, location: true, url: true, connections: true, followers: true, createdAt: true, run: { select: { createdAt: true } } },
   });
   return rows.map((l) => ({
     id: l.id,
     cells: [l.name, businessOf(l.role), l.location],
     generatedAt: l.run?.createdAt ?? l.createdAt,
+    // Best connected first, then most followed: the order the leads page had.
+    rank: networkRank(l.connections, l.followers),
     reach: { href: l.url, email: null, dm: null, followUpDm: null },
     emailReady: false,
   }));
@@ -89,7 +94,7 @@ const instagram: Finder = async (userId, worked, only) => {
         ...(only ? { id: only } : {}),
         OR: [{ deletedAt: null, run: { deletedAt: null } }, { id: { in: [...worked] } }],
       },
-      select: { id: true, handle: true, name: true, type: true, url: true, createdAt: true, run: { select: { createdAt: true } } },
+      select: { id: true, handle: true, name: true, type: true, url: true, followers: true, createdAt: true, run: { select: { createdAt: true } } },
     }),
     partnerTemplates(userId),
   ]);
@@ -97,6 +102,8 @@ const instagram: Finder = async (userId, worked, only) => {
     id: l.id,
     cells: [l.name ?? `@${l.handle}`, `@${l.handle}`, typeName(l.type)],
     generatedAt: l.run?.createdAt ?? l.createdAt,
+    // Biggest following first: the order the partners page had.
+    rank: networkRank(null, l.followers),
     reach: { href: l.url, email: null, dm: fillTemplate(dms.first, l.name, l.handle), followUpDm: fillTemplate(dms.followUp, l.name, l.handle) },
     emailReady: false,
   }));
