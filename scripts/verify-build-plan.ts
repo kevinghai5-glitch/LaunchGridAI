@@ -111,9 +111,14 @@ if (!goldenPack) {
   const rowFigures = a.rows
     .filter((r) => r.monthlyLow !== null && r.monthlyHigh !== null && !r.clean)
     .map((r) => `CAD $${(r.monthlyLow as number).toLocaleString("en-CA")}`);
-  const missingOnOffer = rowFigures.filter((f) => !offerHtml.includes(f));
+  // The offer page is short now (owner ruling, 2026-12-23): it states the total
+  // and names the leaking areas, with no rows and no math. So the row figures
+  // belong to the Diagnosis alone, and the offer must print none of them — a
+  // row figure there would be a second ledger for the client to add up.
+  const onOffer = rowFigures.filter((f) => f !== wantTotal && offerHtml.includes(f));
   const missingOnDiag = rowFigures.filter((f) => !diagHtml.includes(f));
-  eq("A3 every row figure reaches the offer page", missingOnOffer.length, 0);
+  check("A3 the fixture really has row figures to keep off the offer page", rowFigures.length > 0);
+  eq("A3b the offer page prints the total only, and no row figure", onOffer.length, 0);
   eq("A4 every row figure reaches the Diagnosis", missingOnDiag.length, 0);
 
   // And the Diagnosis never recomputes: the assembler it uses imports no

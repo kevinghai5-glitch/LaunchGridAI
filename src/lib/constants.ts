@@ -93,6 +93,29 @@ export const MONTHLY_RETAINER_CAD = 1000;
 // figures above when a price changes.
 export const FIRST_YEAR_VALUE_CAD = SETUP_FEE_CAD + MONTHLY_RETAINER_CAD * 12;
 
+// ── THE OFFER MODE — founding now, standard later, one switch ───────────────
+// NEXT_PUBLIC_OFFER_MODE is "founding" (the default, and what anything else
+// falls back to) or "standard". Only the client offer page reads it:
+//
+//   founding  FOUNDING_FEE_CAD, one time. No monthly fee. The 24/7 Service
+//             Agent is optional at SERVICE_AGENT_CAD a month from go-live; it
+//             is ticked on the agreement and is not part of the payment.
+//   standard  SETUP_FEE_CAD one time, then MONTHLY_RETAINER_CAD a month from
+//             go-live.
+//
+// The calculator, the scan and the CRM deal values are not touched by it: they
+// keep reading SETUP_FEE_CAD and MONTHLY_RETAINER_CAD.
+export type OfferMode = "founding" | "standard";
+export const OFFER_MODE_ENV_VAR = "NEXT_PUBLIC_OFFER_MODE";
+export const readOfferMode = (raw: string | undefined): OfferMode =>
+  raw?.trim().toLowerCase() === "standard" ? "standard" : "founding";
+export const OFFER_MODE: OfferMode = readOfferMode(process.env.NEXT_PUBLIC_OFFER_MODE);
+
+export const FOUNDING_FEE_CAD = 1500;
+export const SERVICE_AGENT_CAD = 200;
+/** What the Pay button takes in each mode. Standard pays the build only. */
+export const PAY_NOW_CAD: Record<OfferMode, number> = { founding: FOUNDING_FEE_CAD, standard: SETUP_FEE_CAD };
+
 // ── THE TWO CLOSING LINKS ───────────────────────────────────────────────────
 // The bottom of the client-facing offer page is two buttons: sign, then pay.
 // Both are external — the agreement lives with the e-sign provider, the payment
@@ -108,10 +131,23 @@ export const FIRST_YEAR_VALUE_CAD = SETUP_FEE_CAD + MONTHLY_RETAINER_CAD * 12;
 // it. The per-client override (Business.agreementUrl) still resolves first, but
 // its box on the intake screen is hidden by PER_CLIENT_AGREEMENT below.
 export const AGREEMENT_URL = process.env.NEXT_PUBLIC_AGREEMENT_URL?.trim() || undefined;
-export const PAYMENT_URL = process.env.NEXT_PUBLIC_PAYMENT_URL?.trim() || undefined;
-
 export const AGREEMENT_URL_ENV_VAR = "NEXT_PUBLIC_AGREEMENT_URL";
-export const PAYMENT_URL_ENV_VAR = "NEXT_PUBLIC_PAYMENT_URL";
+
+// TWO PAYMENT LINKS, ONE PER MODE, so a founding client can never be sent to
+// the standard amount or the other way round. The single link this replaced
+// (the old payment variable, with no mode in its name) is retired: nothing
+// reads it.
+export const PAYMENT_URLS: Record<OfferMode, string | undefined> = {
+  founding: process.env.NEXT_PUBLIC_PAYMENT_URL_FOUNDING?.trim() || undefined,
+  standard: process.env.NEXT_PUBLIC_PAYMENT_URL_STANDARD?.trim() || undefined,
+};
+export const PAYMENT_URL_ENV_VARS: Record<OfferMode, string> = {
+  founding: "NEXT_PUBLIC_PAYMENT_URL_FOUNDING",
+  standard: "NEXT_PUBLIC_PAYMENT_URL_STANDARD",
+};
+/** The link, and its variable, for the mode that is on. */
+export const PAYMENT_URL = PAYMENT_URLS[OFFER_MODE];
+export const PAYMENT_URL_ENV_VAR = PAYMENT_URL_ENV_VARS[OFFER_MODE];
 
 /** Show the "agreement link for this client" box on the intake screen. Off: the
  *  agreement is the same for everyone. */

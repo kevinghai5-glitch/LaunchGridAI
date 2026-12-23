@@ -37,7 +37,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!row || row.business.deletedAt) return { title: "Not found" };
   return {
     title: `${row.business.name} — conversion recovery`,
-    description: "What's leaking, what we build, and what it costs.",
+    // No price in the metadata, in either mode: a link preview is read by
+    // whoever the link is forwarded to.
+    description: "What we found, what we install, and how to start.",
   };
 }
 

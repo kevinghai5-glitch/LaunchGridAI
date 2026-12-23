@@ -19,13 +19,16 @@
 //   G. The nine always-installed workflows can never appear as omitted.
 //   N. The agreement link is PER CLIENT — his own https link, else the env
 //      default, else no button — and the pre-send check agrees, env set or not.
+//   R. FOUNDING AND STANDARD are one switch: each mode has its own price card,
+//      its own payment link and its own Pay button, and in founding mode the
+//      standard prices appear nowhere on the page or in its metadata.
 //
 // The money law on this page lives in verify-phase4 sections H and J — it is a
 // law about every prospect-facing surface, not about this one page, so it stays
 // where the other surfaces are checked rather than being copied here.
 
 import { spawnSync } from "child_process";
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -39,6 +42,7 @@ import {
   AGREEMENT_UNSET,
   offerPath,
   offerShareUrl,
+  paymentUnset,
   preSendProblems,
   resolveAgreementUrl,
   SHARE_URL_UNSET,
@@ -50,12 +54,21 @@ import {
   APP_URL_IS_LOCAL,
   ASSET_PACKS_ENABLED,
   DEMO_PATH,
+  FOUNDING_FEE_CAD,
   LIVE_URL,
   MONTHLY_RETAINER_CAD,
+  OFFER_MODE,
+  OFFER_MODE_ENV_VAR,
   PAYMENT_URL,
+  PAYMENT_URLS,
   PAYMENT_URL_ENV_VAR,
+  PAYMENT_URL_ENV_VARS,
+  PAY_NOW_CAD,
   PUBLIC_BASE_URL,
+  SERVICE_AGENT_CAD,
   SETUP_FEE_CAD,
+  readOfferMode,
+  type OfferMode,
 } from "../src/lib/constants";
 
 let pass = 0;
@@ -85,11 +98,51 @@ function assessment(worst: boolean) {
   for (const leak of LEAKS) inputs.answers[leak.id] = worst ? leak.options.length - 1 : 0;
   return computeAssessment(inputs);
 }
-function offerFor(worst: boolean, toggles: unknown = {}) {
-  return buildClientOffer({ business: PROSPECT, computed: assessment(worst), workflowToggles: toggles });
+function offerFor(worst: boolean, toggles: unknown = {}, mode: OfferMode = OFFER_MODE) {
+  return buildClientOffer({ business: PROSPECT, computed: assessment(worst), workflowToggles: toggles }, mode);
 }
-const render = (o: NonNullable<ReturnType<typeof buildClientOffer>>): string =>
-  renderToStaticMarkup(createElement(ClientOffer, { offer: o }));
+type Built = NonNullable<ReturnType<typeof buildClientOffer>>;
+const render = (o: Built): string => renderToStaticMarkup(createElement(ClientOffer, { offer: o }));
+/** What a reader sees: tags and the stylesheet out, React's escapes read back. */
+const seen = (html: string): string =>
+  html
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    // React's <!-- --> text separators are not a gap a reader sees.
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+/** Every file under a folder, for a scan that must not miss one. */
+function filesUnder(rel: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(join(ROOT, rel))) {
+    const child = `${rel}/${name}`;
+    if (statSync(join(ROOT, child)).isDirectory()) out.push(...filesUnder(child));
+    else if (/\.(ts|tsx)$/.test(name)) out.push(child);
+  }
+  return out;
+}
+
+// Section R runs THIS file again in a child process with the offer mode and
+// the two payment links set each way, so the switch itself is proven: what the
+// env says is what a client is shown and where the Pay button goes.
+if (process.argv.includes("--mode-probe")) {
+  const clean = offerFor(false)!;
+  const worst = offerFor(true)!;
+  const html = render(clean);
+  console.log(JSON.stringify({
+    mode: OFFER_MODE,
+    offerMode: worst.mode,
+    payHref: worst.payment?.href ?? null,
+    payLabel: worst.payment?.label ?? null,
+    hrefs: Array.from(render(worst).matchAll(/<a[^>]+href="([^"]*)"/g)).map((m) => m[1]),
+    seen: seen(html),
+    standardPriceInHtml: /6,?500|1,?000/.test(html),
+    problems: preSendProblems("https://sign.example/x"),
+  }));
+  process.exit(0);
+}
 
 // Section N runs THIS file again in a child process with the agreement env var
 // set, then unset, so both branches are proven whatever this machine's env is.
@@ -173,6 +226,9 @@ for (const p of [
   check("C2 the rendering is deterministic", render(a!) === render(b!));
   eq("C3 the prices come from constants, not a row", a?.setupFeeCad, SETUP_FEE_CAD);
   eq("C4 the retainer comes from constants", a?.monthlyRetainerCad, MONTHLY_RETAINER_CAD);
+  eq("C5 the founding fee comes from constants", a?.foundingFeeCad, FOUNDING_FEE_CAD);
+  eq("C6 the Service Agent price comes from constants", a?.serviceAgentCad, SERVICE_AGENT_CAD);
+  eq("C7 the offer carries the mode that is on", a?.mode, OFFER_MODE);
 }
 
 // ── D · The frozen computation is never re-run ──────────────────────────────
@@ -236,17 +292,19 @@ for (const p of [
   check("E3 with neither link set there is no closing section at all", !/Ready to start/.test(bareVisible));
   check("E3b …and no env var name or placeholder reaches the client",
     !/LINK NOT SET|not set/i.test(bareVisible + visible) && !/NEXT_PUBLIC_/.test(bare + html));
-  const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay now", href: "https://pay.example/x" } });
+  const onlyPay = render({ ...o, agreement: undefined, payment: { label: "Pay CAD $1,500", href: "https://pay.example/x" } });
   check("E3c one link set renders that button alone",
     /href="https:\/\/pay\.example\/x"/.test(onlyPay) && !/Sign the agreement/.test(onlyPay) &&
       !/LINK NOT SET|not set/i.test(onlyPay.replace(/<[^>]+>/g, " ")) && !/NEXT_PUBLIC_/.test(onlyPay));
+  check("E3d …and the note does not tell them to sign something that is not there",
+    !/Sign first/.test(seen(onlyPay)) && /Kickoff is the same week\./.test(seen(onlyPay)), seen(onlyPay).slice(-200));
   const comp = strip(read("src/components/client/ClientOffer.tsx"));
   check("E4 the component has no placeholder branch left to render", !/LINK NOT SET|missingEnvVar/.test(comp));
   // …and the operator is told instead, naming the button that is missing.
   const problems = preSendProblems(null);
   check("E5 the pre-send check names every missing closing button",
     (Boolean(AGREEMENT_URL) || problems.some((p) => p.includes("Sign the agreement"))) &&
-      (Boolean(PAYMENT_URL) || problems.some((p) => p.includes("Pay now"))),
+      (Boolean(PAYMENT_URL) || problems.some((p) => p.includes("Pay CAD $") && p.includes(PAYMENT_URL_ENV_VAR))),
     problems.join(" | "));
   // …for THIS client: each screen passes the business's own agreement link in.
   for (const [rel, threaded] of [
@@ -341,14 +399,21 @@ for (const p of [
   eq("H4 every question came back covered", clean.cleanRows.length, LEAKS.length);
   const html = render(clean);
   check("H5 the page still renders the build", html.includes(WORKFLOWS[0].name));
-  check("H6 the page still renders the prices", /CAD\s*\$6,500/.test(html.replace(/<[^>]+>/g, " ")));
+  // The price is the mode's: founding shows the founding fee, standard the build.
+  for (const mode of ["founding", "standard"] as const) {
+    const text = seen(render(offerFor(false, {}, mode)!));
+    const want = `CAD $${PAY_NOW_CAD[mode].toLocaleString("en-CA")}`;
+    check(`H6 the ${mode} page still renders its price`, text.includes(want), want);
+  }
   check("H7 it does not read as a failure", !/error|failed|unavailable/i.test(html.replace(/<[^>]+>/g, " ")));
+  check("H8 it says so in one line", /No leak found\. Every area we asked about came back covered\./.test(seen(html)));
+  check("H9 …with no pills and no total", !/lgp-pill"/.test(html) && !/a month, from your scan/.test(seen(html)));
 }
 
 // ── I · No numbers, no figures ──────────────────────────────────────────────
 // Without their enquiry count and job value every figure would be built on a
-// number nobody gave us. The rows still render — what they said and what it
-// costs them in words — and no leak figure appears anywhere on the page.
+// number nobody gave us. The leaking areas are still named, as pills, and no
+// leak figure appears anywhere on the page.
 {
   const inputs = emptyInputs();
   for (const q of LEAKS) inputs.answers[q.id] = q.options.length - 1;
@@ -359,14 +424,26 @@ for (const p of [
   check("I4 …and not one row carries a figure", o.leakRows.every((r) => r.monthlyLow === null && r.monthlyHigh === null));
   check("I5 an unanswered sheet is not mistaken for a clean one", !o.allClean && o.cleanRows.length === 0);
   // React writes an apostrophe as &#x27; — a reader sees an apostrophe.
-  const visible = render(o).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
-  const setup = `CAD $${SETUP_FEE_CAD.toLocaleString("en-CA")}`;
-  const retainer = `CAD $${MONTHLY_RETAINER_CAD.toLocaleString("en-CA")}`;
-  const figures = (visible.match(/\$\s?[\d,]+/g) ?? []).map((f) => `CAD ${f.replace(/\s/g, "")}`);
-  check("I6 the only dollar figures on the page are the two prices",
-    figures.every((f) => f === setup || f === retainer), figures.join(" "));
-  check("I7 no total section without a total", !/What that adds up to|Estimated monthly recoverable/.test(visible));
-  check("I8 the rows still say what they cost in words", visible.includes(LEAKS[0].options[LEAKS[0].options.length - 1].consequence));
+  const cadOf = (n: number) => `CAD $${n.toLocaleString("en-CA")}`;
+  // Each mode's own prices, and nothing else with a dollar sign on it.
+  const PRICES: Record<OfferMode, string[]> = {
+    founding: [cadOf(FOUNDING_FEE_CAD), cadOf(SERVICE_AGENT_CAD)],
+    standard: [cadOf(SETUP_FEE_CAD), cadOf(MONTHLY_RETAINER_CAD)],
+  };
+  for (const mode of ["founding", "standard"] as const) {
+    const text = seen(render({ ...o, mode }));
+    const figures = (text.match(/\$\s?[\d,]+/g) ?? []).map((f) => `CAD ${f.replace(/\s/g, "").replace(/,$/, "")}`);
+    check(`I6 the only dollar figures on the ${mode} page are that offer's prices`,
+      figures.length > 0 && figures.every((f) => PRICES[mode].includes(f)), figures.join(" "));
+  }
+  const visible = seen(render(o));
+  check("I7 no total without a total", !/a month, from your scan|What that adds up to|Estimated/.test(visible));
+  check("I8 every leaking area is still named", o.leakRows.every((r) => visible.includes(r.label)));
+  // No rows and no math: what they answered and what it costs in words stay in
+  // the calculator, where they were said out loud.
+  const worstOption = LEAKS[0].options[LEAKS[0].options.length - 1];
+  check("I9 …as a name only: no answer, no consequence, no fix",
+    !visible.includes(worstOption.consequence) && o.leakRows.every((r) => !r.fix || !visible.includes(r.fix)));
 }
 
 // ── J · The floor: no "CAD $50–50/mo", and the column still adds up ────────
@@ -406,7 +483,10 @@ for (const p of [
   check("J6 nothing on the page reads 50–50", !/\$50–50/.test(visible));
 }
 
-// ── K · The build: fifteen in the catalogue, a demo on every card ──────────
+// ── K · The build: fifteen in the catalogue, listed by name ─────────────────
+// The page used to open each workflow into a demo. It is a short page now: the
+// installed names as a plain list, no demos, and nothing about what is not
+// being installed. The demos stay in the catalogue and in WorkflowDemo.tsx.
 {
   eq("K1 fifteen workflows", WORKFLOWS.length, 15);
   const names = WORKFLOWS.map((w) => w.name);
@@ -423,13 +503,24 @@ for (const p of [
   check("K6 an omitted workflow carries no demo — no pitch for work we are not doing",
     offerFor(true, { "text-to-pay": false })!.omitted.every((w) => !w.demo));
   const html = render(all);
-  check("K7 the header count is the ticked count, not a constant",
-    html.includes(`${all.installedCount} automations, built inside your own account`));
+  const listed = (h: string) =>
+    Array.from((/<ul class="lgp-list">([\s\S]*?)<\/ul>/.exec(h)?.[1] ?? "").matchAll(/<li>([^<]+)<\/li>/g))
+      .map((m) => m[1].replace(/&amp;/g, "&"));
+  check("K7 the list is the ticked workflows, by name, in order",
+    listed(html).join("|") === all.installed.map((w) => w.name).join("|"), listed(html).join(" | "));
   const fewer = offerFor(true, Object.fromEntries(DECIDABLE_WORKFLOWS.map((w) => [w.id, false])))!;
+  const fewerHtml = render(fewer);
   check("K8 …and it moves when a workflow is switched off",
-    render(fewer).includes(`${fewer.installedCount} automations, built inside your own account`) &&
-      fewer.installedCount < all.installedCount);
-  check("K9 each card is a button that opens a dialog", (html.match(/aria-haspopup="dialog"/g) ?? []).length === all.installedCount);
+    listed(fewerHtml).length === fewer.installedCount && fewer.installedCount < all.installedCount);
+  check("K8b a workflow that is not installed is not on the page at all",
+    fewer.omitted.length > 0 &&
+      fewer.omitted.every((w) => !seen(fewerHtml).includes(w.name) && !seen(fewerHtml).includes(w.omittedBecause ?? "\u0000")) &&
+      !/not install/i.test(seen(fewerHtml)));
+  check("K9 no demos on the page: no card opens a dialog",
+    !/aria-haspopup|<dialog|lgp-card|lgp-demo/.test(html) &&
+      !/WorkflowDemo/.test(strip(read("src/components/client/ClientOffer.tsx"))));
+  check("K9b the list ends on the handover line",
+    /Built inside your own account and handed over working\./.test(seen(html)));
   const comp = strip(read("src/components/client/WorkflowDemo.tsx"));
   check("K10 hand-off chips only reach workflows in THIS build",
     /handsOffTo\.map\(\(id\) => byId\.get\(id\)\)\.filter/.test(comp));
@@ -480,17 +571,31 @@ for (const p of [
   eq("M4 a frozen claim of published benchmarks is dropped on the page, the figures kept",
     staleClaim.derivation, "Built from 60 enquiries a month at CAD $3,000 a job and a 30% close rate.");
 
-  // "These areas came back covered" over a single area read as a template.
+  // A sheet that is part covered, part leaking: the pills are the leaking areas
+  // and only those. A covered area is not a finding, so it is not on the page.
   const withClean = (n: number) => {
     const inputs = emptyInputs();
     inputs.monthlyEnquiries = 45;
     inputs.avgJobValue = 850;
     LEAKS.forEach((leak, i) => (inputs.answers[leak.id] = i < n ? 0 : 1));
-    return render(buildClientOffer({ business: PROSPECT, computed: computeAssessment(inputs), workflowToggles: {} })!);
+    const o = buildClientOffer({ business: PROSPECT, computed: computeAssessment(inputs), workflowToggles: {} })!;
+    const html = render(o);
+    return { o, pills: Array.from(html.matchAll(/class="lgp-pill">([^<]+)</g)).map((m) => m[1].replace(/&amp;/g, "&")), text: seen(html) };
   };
-  const one = withClean(1);
-  check("M5 one covered area is spoken of as one", /This area came back covered/.test(one) && !/These areas/.test(one));
-  check("M6 several are spoken of as several", /These areas came back covered/.test(withClean(2)));
+  const part = withClean(2);
+  check("M5 the pills are exactly the leaking areas",
+    part.pills.length > 0 && part.pills.join("|") === part.o.leakRows.map((r) => r.label).join("|"), part.pills.join(" | "));
+  check("M6 a covered area is not listed, and the page does not call itself clean",
+    part.o.cleanRows.length === 2 && part.o.cleanRows.every((r) => !part.pills.includes(r.label)) && !/No leak found/.test(part.text));
+  // One line with the scan's own total, and no row math under it.
+  const total = `CAD $${part.o.totalLow.toLocaleString("en-CA")}`;
+  check("M7 a priced sheet states the monthly range once, from the scan",
+    part.o.priced && part.text.includes(total) && /a month, from your scan\./.test(part.text) &&
+      (part.text.match(/a month/g) ?? []).length === 1, total);
+  check("M8 …and prints no derivation, annual figure or per-area figure",
+    !part.text.includes(part.o.derivation) && !/a year|\/yr|annual/i.test(part.text) &&
+      part.o.leakRows.every((r) => r.monthlyLow === null || r.monthlyLow === part.o.totalLow ||
+        !part.text.includes(`CAD $${r.monthlyLow.toLocaleString("en-CA")}–`)));
 }
 
 // ── N · The agreement link is per client, and fails closed ─────────────────
@@ -519,7 +624,11 @@ for (const p of [
   const probe = (value: string | undefined) => {
     // The payment link is pinned so (c) renders the payment-only close the
     // client really sees, not an empty section that proves nothing.
-    const env: NodeJS.ProcessEnv = { ...process.env, [PAYMENT_URL_ENV_VAR]: PAY };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      [PAYMENT_URL_ENV_VARS.founding]: PAY,
+      [PAYMENT_URL_ENV_VARS.standard]: PAY,
+    };
     if (value === undefined) delete env[AGREEMENT_URL_ENV_VAR];
     else env[AGREEMENT_URL_ENV_VAR] = value;
     const r = spawnSync(process.execPath, [...process.execArgv, __filename, "--agreement-probe"], { env, encoding: "utf8" });
@@ -569,6 +678,210 @@ for (const p of [
     check("N8 an http:// stored link is ignored with the env set", badOn.href === ENV && !badOn.hrefs.includes(badOn.stored!));
     check("N8b …and with it unset: no button, and the gap is named",
       badOff.href === null && !badOff.signs && badOff.problems.includes(AGREEMENT_UNSET));
+  }
+}
+
+// ── R · Founding and standard: one switch ───────────────────────────────────
+// Proven three ways. In-process with the mode passed in, so both pages are
+// checked whatever this machine's env says. By reading the source, for what a
+// render cannot show. And in a child process with the env set each way, so the
+// switch itself, and which link each mode's Pay button gets, is real.
+{
+  for (const [raw, want] of [
+    [undefined, "founding"], ["", "founding"], ["founding", "founding"], ["standard", "standard"],
+    [" Standard ", "standard"], ["STANDARD", "standard"], ["premium", "founding"], ["true", "founding"],
+  ] as const) {
+    eq(`R1 an offer mode of ${JSON.stringify(raw)} reads as ${want}`, readOfferMode(raw), want);
+  }
+  eq("R2 the switch is NEXT_PUBLIC_OFFER_MODE", OFFER_MODE_ENV_VAR, "NEXT_PUBLIC_OFFER_MODE");
+  eq("R3 the founding fee", FOUNDING_FEE_CAD, 1500);
+  eq("R3b the Service Agent", SERVICE_AGENT_CAD, 200);
+  eq("R3c the standard build is kept", SETUP_FEE_CAD, 6500);
+  eq("R3d the standard monthly is kept", MONTHLY_RETAINER_CAD, 1000);
+  eq("R4 founding pays the founding fee", PAY_NOW_CAD.founding, FOUNDING_FEE_CAD);
+  eq("R4b standard pays the build only", PAY_NOW_CAD.standard, SETUP_FEE_CAD);
+  eq("R5 each mode has its own payment variable",
+    `${PAYMENT_URL_ENV_VARS.founding} ${PAYMENT_URL_ENV_VARS.standard}`,
+    "NEXT_PUBLIC_PAYMENT_URL_FOUNDING NEXT_PUBLIC_PAYMENT_URL_STANDARD");
+  eq("R5b the link in use is the one for the mode that is on", PAYMENT_URL, PAYMENT_URLS[OFFER_MODE]);
+
+  // Each mode's page, with both links on it so the whole close renders.
+  const cadOf = (n: number) => `CAD $${n.toLocaleString("en-CA")}`;
+  const pageFor = (mode: OfferMode, worst = true) => {
+    const o: Built = {
+      ...offerFor(worst, {}, mode)!,
+      agreement: { label: "Sign the agreement", href: "https://sign.example/x" },
+      payment: { label: `Pay ${cadOf(PAY_NOW_CAD[mode])}`, href: "https://pay.example/x" },
+    };
+    const html = render(o);
+    return { o, html, text: seen(html) };
+  };
+  const f = pageFor("founding");
+  const s = pageFor("standard");
+
+  // FOUNDING, top to bottom, in the owner's words.
+  for (const line of [
+    "What we found, what we install, and how to start.",
+    "Built inside your own account and handed over working.",
+    "Founding client",
+    "CAD $1,500 one time",
+    "No monthly fee.",
+    "Every dollar back if you're not happy within 60 days of go-live.",
+    "In return: a short video once it's booking you jobs.",
+    "No minimum term. Either side can end it on 30 days' notice.",
+    "Optional 24/7 Service Agent: CAD $200/month from go-live. Tick it on the agreement if you want it.",
+    "Sign first, then pay. Kickoff is the same week.",
+    "Prepared by ReclaimedHQ. Figures are estimates, not guarantees.",
+  ]) {
+    check(`R6 founding says: ${line}`, f.text.includes(line));
+  }
+  const at = (text: string, parts: string[]) => parts.map((p) => text.indexOf(p));
+  const inOrder = (ns: number[]) => ns.every((n, i) => n > -1 && (i === 0 || n > ns[i - 1]));
+  check("R7 founding runs header, leaks, install, price, start, footer",
+    inOrder(at(f.text, [PROSPECT.name, "What's leaking", "What we install", "Founding client", "Ready to start", "Prepared by ReclaimedHQ"])));
+  check("R7b founding: sign, then pay the founding fee",
+    inOrder(at(f.text, ["Ready to start", "Sign the agreement", "Pay CAD $1,500", "Sign first, then pay."])));
+  check("R7c founding: the Service Agent is not part of the payment",
+    !/Pay CAD \$1,700|Pay CAD \$200/.test(f.text) && f.text.indexOf("Service Agent") < f.text.indexOf("Ready to start"));
+
+  // THE STANDARD PRICES ARE NOWHERE IN FOUNDING MODE. The client's own scan
+  // figure is theirs and can be any number, so that one line is cut out before
+  // the page is searched. The all-clean page and the unpriced page carry no
+  // scan figure, so they are searched whole: markup, attributes and stylesheet.
+  const STANDARD_PRICE = /6,?500|1,?000/;
+  const outsideScan = (html: string) =>
+    html.replace(/<h2>What&#x27;s leaking<\/h2>[\s\S]*?<h2>What we install<\/h2>/, "<h2>What we install</h2>");
+  check("R8 founding: the scan line really was cut for this search", outsideScan(f.html).length < f.html.length);
+  check("R8b founding: no standard price outside the client's own scan line", !STANDARD_PRICE.test(outsideScan(f.html)));
+  check("R8c founding, all clean: no standard price anywhere in the page", !STANDARD_PRICE.test(pageFor("founding", false).html));
+  {
+    const inputs = emptyInputs();
+    for (const q of LEAKS) inputs.answers[q.id] = q.options.length - 1;
+    const unpriced = buildClientOffer({ business: PROSPECT, computed: computeAssessment(inputs), workflowToggles: {} }, "founding")!;
+    check("R8d founding, no numbers given: no standard price anywhere in the page",
+      !unpriced.priced && !STANDARD_PRICE.test(render(unpriced)));
+  }
+  const compRaw = read("src/components/client/ClientOffer.tsx");
+  const comp = strip(compRaw);
+  const standardBranch = /if \(offer\.mode === "standard"\) \{[\s\S]*?\n  \}/.exec(comp)?.[0] ?? "";
+  check("R8e the standard prices are read only inside the standard card",
+    /setupFeeCad/.test(standardBranch) && /monthlyRetainerCad/.test(standardBranch) &&
+      !/setupFeeCad|monthlyRetainerCad|6,?500|1,?000/.test(comp.replace(standardBranch, "")));
+  const pageSrc = strip(read("src/app/p/[publicId]/page.tsx"));
+  check("R9 the page's metadata carries no price in either mode",
+    /generateMetadata/.test(pageSrc) &&
+      !/6,?500|1,?000|1,?500|\$\d|_CAD\b|what it costs/i.test(pageSrc), "a link preview is read by whoever it is forwarded to");
+
+  // STANDARD: the same short page, with its own price card.
+  for (const line of [
+    "What we found, what we install, and how to start.",
+    "Built inside your own account and handed over working.",
+    "CAD $6,500 one-time build",
+    "CAD $1,000/month, starting at go-live",
+    "Sign first, then pay. Kickoff is the same week.",
+    "Prepared by ReclaimedHQ. Figures are estimates, not guarantees.",
+  ]) {
+    check(`R10 standard says: ${line}`, s.text.includes(line));
+  }
+  check("R11 standard: no founding terms and no Service Agent line",
+    !/Founding client|No monthly fee|Every dollar back|short video|minimum term|Service Agent|CAD \$1,500|CAD \$200/.test(s.text));
+  check("R11b standard: the Pay button takes the build only",
+    inOrder(at(s.text, ["Ready to start", "Sign the agreement", "Pay CAD $6,500"])) && !/Pay CAD \$(7,500|1,000)/.test(s.text));
+  eq("R12 above the price card the two modes are the same page, word for word",
+    s.text.split("What it costs")[0], f.text.split("What it costs")[0]);
+
+  // The rules that hold in both.
+  for (const [mode, p] of [["founding", f], ["standard", s]] as const) {
+    check(`R13 ${mode}: says custom AI infrastructure, never AI system`,
+      /custom AI infrastructure/.test(p.text) && !/AI system/i.test(p.html));
+    check(`R14 ${mode}: one price card, and no rows or math under the leaks`,
+      (p.html.match(/class="lgp-price"/g) ?? []).length === 1 && !/<table|lgp-row|lgp-total/.test(p.html));
+  }
+  const css = /const CSS = `([\s\S]*?)`;/.exec(compRaw)?.[1] ?? "";
+  check("R15 no monospace font on the page",
+    css.length > 500 && !/mono|Menlo|Consolas|Courier/i.test(css) && !/mono/i.test(comp), "the stylesheet names a monospace face");
+  check("R16 no offer source says AI system",
+    !/AI system/i.test(comp + strip(read("src/lib/client-offer.ts")) + pageSrc));
+
+  // Only the offer reads the mode. The calculator, the scan and the CRM deal
+  // values keep the standard figures, whatever the offer page is showing.
+  const NEW = /OFFER_MODE|FOUNDING_FEE_CAD|SERVICE_AGENT_CAD|PAY_NOW_CAD/;
+  eq("R17 the mode is read by the offer and nothing else",
+    filesUnder("src").filter((rel) => NEW.test(strip(read(rel)))).sort().join(" "),
+    ["src/lib/client-offer.ts", "src/lib/constants.ts", "src/lib/share-link.ts"].join(" "));
+  for (const rel of ["src/app/api/crm/route.ts", "src/lib/crm-rollup.ts"]) {
+    check(`R17b ${rel} still values a deal at the standard monthly`, /dealValue \|\| MONTHLY_RETAINER_CAD/.test(strip(read(rel))));
+  }
+  // The single link the two replaced is retired: nothing may read it.
+  eq("R18 nothing in src reads the retired payment variable",
+    filesUnder("src").filter((rel) => /NEXT_PUBLIC_PAYMENT_URL(?![_A-Z])/.test(strip(read(rel)))).join(" "), "");
+
+  // THE SWITCH ITSELF, in a child process. The retired variable is set in
+  // every run, to prove it is ignored.
+  const F = "https://pay.example/founding";
+  const S = "https://pay.example/standard";
+  const OLD = "https://pay.example/retired";
+  type ModeProbe = {
+    mode: string; offerMode: string; payHref: string | null; payLabel: string | null;
+    hrefs: string[]; seen: string; standardPriceInHtml: boolean; problems: string[];
+  };
+  const modeProbe = (label: string, mode: string | undefined, links: { founding?: string; standard?: string }): ModeProbe | null => {
+    const env: NodeJS.ProcessEnv = { ...process.env, NEXT_PUBLIC_PAYMENT_URL: OLD };
+    const put = (key: string, value: string | undefined) => {
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    };
+    put(OFFER_MODE_ENV_VAR, mode);
+    put(PAYMENT_URL_ENV_VARS.founding, links.founding);
+    put(PAYMENT_URL_ENV_VARS.standard, links.standard);
+    const r = spawnSync(process.execPath, [...process.execArgv, __filename, "--mode-probe"], { env, encoding: "utf8" });
+    const last = (r.stdout ?? "").trim().split("\n").pop() ?? "";
+    try {
+      return JSON.parse(last) as ModeProbe;
+    } catch {
+      failures.push(`R19 the ${label} probe did not run — ${r.stderr || r.error}`);
+      return null;
+    }
+  };
+  const unset = modeProbe("mode-unset", undefined, { founding: F, standard: S });
+  const standard = modeProbe("standard", "standard", { founding: F, standard: S });
+  const odd = modeProbe("unknown-mode", "premium", { founding: F, standard: S });
+  const noFounding = modeProbe("founding-without-its-link", "founding", { standard: S });
+  const noStandard = modeProbe("standard-without-its-link", "standard", { founding: F });
+  if (unset && standard && odd && noFounding && noStandard) {
+    eq("R20 with no mode set, the offer is the founding one", `${unset.mode} ${unset.offerMode}`, "founding founding");
+    eq("R20b …its Pay button goes to the founding link", unset.payHref, F);
+    eq("R20c …and names the founding fee", unset.payLabel, "Pay CAD $1,500");
+    check("R20d …the standard link and the retired link are on no button",
+      unset.hrefs.includes(F) && !unset.hrefs.includes(S) && !unset.hrefs.includes(OLD), unset.hrefs.join(" "));
+    check("R20e …and the standard prices are nowhere in the page", !unset.standardPriceInHtml && /CAD \$1,500 one time/.test(unset.seen));
+    eq("R20f …with nothing for the pre-send check to say", unset.problems.join(" | "), "");
+
+    eq("R21 NEXT_PUBLIC_OFFER_MODE=standard switches the offer", `${standard.mode} ${standard.offerMode}`, "standard standard");
+    eq("R21b …its Pay button goes to the standard link", standard.payHref, S);
+    eq("R21c …and takes the build only", standard.payLabel, "Pay CAD $6,500");
+    check("R21d …the founding link and the retired link are on no button",
+      standard.hrefs.includes(S) && !standard.hrefs.includes(F) && !standard.hrefs.includes(OLD), standard.hrefs.join(" "));
+    check("R21e …and the page shows the build and the monthly",
+      standard.seen.includes("CAD $6,500 one-time build") && standard.seen.includes("CAD $1,000/month, starting at go-live") &&
+        !/Founding client|Service Agent/.test(standard.seen));
+
+    eq("R22 a mode it does not know is the founding offer", `${odd.mode} ${odd.payHref}`, `founding ${F}`);
+
+    // No link for the mode that is on: no Pay button, and the operator is told
+    // which variable. The other mode's link is never borrowed.
+    eq("R23 founding with no founding link: no payment on the offer", noFounding.payHref, null);
+    check("R23b …no Pay button, and no borrowed link",
+      !/Pay CAD/.test(noFounding.seen) && !noFounding.hrefs.includes(S) && !noFounding.hrefs.includes(OLD), noFounding.hrefs.join(" "));
+    check("R23c …and the pre-send check names the founding variable",
+      noFounding.problems.includes(paymentUnset("founding")) && paymentUnset("founding").includes(PAYMENT_URL_ENV_VARS.founding) &&
+        paymentUnset("founding").includes("Pay CAD $1,500"), noFounding.problems.join(" | "));
+    eq("R24 standard with no standard link: no payment on the offer", noStandard.payHref, null);
+    check("R24b …no Pay button, and no borrowed link",
+      !/Pay CAD/.test(noStandard.seen) && !noStandard.hrefs.includes(F) && !noStandard.hrefs.includes(OLD), noStandard.hrefs.join(" "));
+    check("R24c …and the pre-send check names the standard variable",
+      noStandard.problems.includes(paymentUnset("standard")) && paymentUnset("standard").includes(PAYMENT_URL_ENV_VARS.standard) &&
+        paymentUnset("standard").includes("Pay CAD $6,500"), noStandard.problems.join(" | "));
   }
 }
 

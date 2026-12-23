@@ -19,9 +19,13 @@
 import {
   AGREEMENT_URL,
   DEMO_PATH,
-  PAYMENT_URL,
+  OFFER_MODE,
+  PAYMENT_URLS,
+  PAYMENT_URL_ENV_VARS,
+  PAY_NOW_CAD,
   PUBLIC_BASE_URL,
   PUBLIC_URL_ENV_VAR,
+  type OfferMode,
 } from "@/lib/constants";
 
 /** Relative path to the offer. Always valid — opening it locally is fine. */
@@ -47,8 +51,13 @@ export const SHARE_URL_UNSET = `Set ${PUBLIC_URL_ENV_VAR} in .env to copy a clie
 /** The pre-send line for a client whose offer would have no agreement button. */
 export const AGREEMENT_UNSET =
   "No agreement link yet, so the offer page has no “Sign the agreement” button.";
-/** …and for one with no payment button. */
-export const PAYMENT_UNSET = "No payment link yet, so the offer page has no “Pay now” button.";
+/** …and for one with no payment button. Names the offer that is on and the
+ *  variable its link goes in, so the next thing to do is on the line. */
+export function paymentUnset(mode: OfferMode = OFFER_MODE): string {
+  const amount = PAY_NOW_CAD[mode].toLocaleString("en-CA");
+  return "No payment link for the " + mode + " offer yet (" + PAYMENT_URL_ENV_VARS[mode] + "), so the offer page has no “Pay CAD $" + amount + "” button.";
+}
+export const PAYMENT_UNSET = paymentUnset();
 export const AGREEMENT_URL_INVALID =
   "Agreement link must be a full https:// address — or leave it blank to use the default agreement.";
 
@@ -96,10 +105,11 @@ export function resolveAgreementUrl(own: string | null | undefined): string | un
  *
  * Empty array = ready to send.
  */
-export function preSendProblems(agreementUrl: string | null | undefined): string[] {
+export function preSendProblems(agreementUrl: string | null | undefined, mode: OfferMode = OFFER_MODE): string[] {
   const out: string[] = [];
   if (!PUBLIC_BASE_URL) out.push(SHARE_URL_UNSET);
   if (!resolveAgreementUrl(agreementUrl)) out.push(AGREEMENT_UNSET);
-  if (!PAYMENT_URL) out.push(PAYMENT_UNSET);
+  // The link for the offer that is on: founding or standard.
+  if (!PAYMENT_URLS[mode]) out.push(paymentUnset(mode));
   return out;
 }

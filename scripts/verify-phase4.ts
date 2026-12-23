@@ -51,6 +51,13 @@ import { gradeOf, intakeFieldsForZeroInferred, LEAKS } from "@/lib/leak-taxonomy
 import { NURTURE_SEQUENCE } from "@/lib/asset-generation";
 import { buildClientOffer } from "@/lib/client-offer";
 import { ClientOffer } from "@/components/client/ClientOffer";
+import {
+  FOUNDING_FEE_CAD,
+  MONTHLY_RETAINER_CAD,
+  SERVICE_AGENT_CAD,
+  SETUP_FEE_CAD,
+  type OfferMode,
+} from "@/lib/constants";
 // Aliased: leak-taxonomy also exports LEAKS, and they are different lists — the
 // taxonomy's detection catalogue versus the calculator's six questions.
 import { computeAssessment, emptyInputs } from "@/lib/leak-calculator";
@@ -278,7 +285,7 @@ const PROSPECT = { name: "Harbourline Air", industry: "HVAC", city: "Dartmouth",
  *  so this section cannot pass against a blob that the shipped code would never
  *  produce. Worst answer on every question — the page with the most figures on
  *  it, which is the page most likely to leak an unmarked one. */
-function syntheticOffer(worst: boolean): NonNullable<ReturnType<typeof buildClientOffer>> {
+function syntheticOffer(worst: boolean, mode?: OfferMode): NonNullable<ReturnType<typeof buildClientOffer>> {
   const inputs = emptyInputs();
   inputs.monthlyEnquiries = 45;
   inputs.avgJobValue = 850;
@@ -287,60 +294,99 @@ function syntheticOffer(worst: boolean): NonNullable<ReturnType<typeof buildClie
     inputs.answers[leak.id] = worst ? leak.options.length - 1 : 0;
   }
   inputs.customRows[0] = { label: "Abandoned online bookings", jobsPerMonth: 1 };
-  const offer = buildClientOffer({
-    business: PROSPECT,
-    computed: computeAssessment(inputs),
-    workflowToggles: { "text-to-pay": false },
-  });
+  const offer = buildClientOffer(
+    {
+      business: PROSPECT,
+      computed: computeAssessment(inputs),
+      workflowToggles: { "text-to-pay": false },
+    },
+    // Left out, it is whichever offer this machine's env has switched on.
+    mode
+  );
   assert(offer, "buildClientOffer returned null for a fully-answered assessment");
   return offer;
 }
+
+/** The offer is founding or standard (OFFER_MODE in src/lib/constants.ts), and
+ *  each prints its own two figures. The law is checked on both. */
+const OFFER_MODES: OfferMode[] = ["founding", "standard"];
+const cadFigure = (n: number): RegExp => new RegExp(`CAD\\s*\\$${n.toLocaleString("en-CA")}(?![\\d,])`);
+const MODE_PRICES: Record<OfferMode, { name: string; cad: number }[]> = {
+  founding: [
+    { name: "the founding fee", cad: FOUNDING_FEE_CAD },
+    { name: "the optional Service Agent", cad: SERVICE_AGENT_CAD },
+  ],
+  standard: [
+    { name: "the one-time build", cad: SETUP_FEE_CAD },
+    { name: "the monthly retainer", cad: MONTHLY_RETAINER_CAD },
+  ],
+};
 
 function renderOffer(offer: NonNullable<ReturnType<typeof buildClientOffer>>): string {
   return renderToStaticMarkup(createElement(ClientOffer, { offer }));
 }
 
-check("H1 · RUNTIME — the offer page renders with no bare dollar figure anywhere visible", () => {
-  const visible = visibleText(renderOffer(syntheticOffer(true)));
-  const bare = bareDollarFigures(visible);
-  show("marked figures", Array.from(new Set(visible.match(/CAD \$[\d,]+/g) ?? [])).slice(0, 8));
-  show("bare figures  ", bare);
-  assert.deepEqual(bare, [], "the offer a client opens carries a bare dollar figure");
+check("H1 · RUNTIME — the offer page renders with no bare dollar figure anywhere visible, in either mode", () => {
+  for (const mode of OFFER_MODES) {
+    const visible = visibleText(renderOffer(syntheticOffer(true, mode)));
+    const bare = bareDollarFigures(visible);
+    show(`${mode}: marked figures`, Array.from(new Set(visible.match(/CAD \$[\d,]+/g) ?? [])).slice(0, 8));
+    show(`${mode}: bare figures  `, bare);
+    assert.deepEqual(bare, [], `the ${mode} offer a client opens carries a bare dollar figure`);
+  }
 });
 
-check("H2 · RUNTIME — the two headline prices are the offer's prices, CAD-marked", () => {
-  const visible = visibleText(renderOffer(syntheticOffer(true)));
-  show("one-time", /CAD\s*\$6,500/.test(visible));
-  show("monthly ", /CAD\s*\$1,000/.test(visible));
-  assert(/CAD\s*\$6,500/.test(visible), "the one-time fee is not rendered as CAD $6,500");
-  assert(/CAD\s*\$1,000/.test(visible), "the monthly retainer is not rendered as CAD $1,000");
+check("H2 · RUNTIME — each mode's two headline prices are that offer's prices, CAD-marked", () => {
+  // Founding: the one payment and the optional Service Agent. Standard: the
+  // one-time build and the monthly retainer. And the founding page prints
+  // neither standard price as a price — a founding client is never shown them.
+  for (const mode of OFFER_MODES) {
+    const visible = visibleText(renderOffer(syntheticOffer(false, mode)));
+    for (const p of MODE_PRICES[mode]) {
+      show(`${mode}: ${p.name}`, cadFigure(p.cad).test(visible));
+      assert(cadFigure(p.cad).test(visible), `${p.name} is not rendered as CAD $${p.cad.toLocaleString("en-CA")} in ${mode} mode`);
+    }
+  }
+  // The all-clean fixture has no scan figure on it, so any 6,500 or 1,000 here
+  // could only be the standard price.
+  const founding = visibleText(renderOffer(syntheticOffer(false, "founding")));
+  for (const p of MODE_PRICES.standard) {
+    assert(!cadFigure(p.cad).test(founding), `the founding offer prints ${p.name}`);
+  }
 });
 
 check("H3 · RUNTIME — the all-clean page is a different code path, and it holds the law too", () => {
-  // Every answer clean renders a page with no leak table and no total. It is a
-  // real outcome, not an error state, and it still prints the two prices — so it
+  // Every answer clean renders a page with no leaking areas and no total. It is
+  // a real outcome, not an error state, and it still prints the price — so it
   // is a second surface the law has to hold on, exercised separately.
-  const offer = syntheticOffer(false);
-  const visible = visibleText(renderOffer(offer));
-  show("all clean  ", offer.allClean);
-  show("bare figures", bareDollarFigures(visible));
-  assert(offer.allClean, "the all-clean fixture is not actually all clean — this check proves nothing");
-  assert.deepEqual(bareDollarFigures(visible), [], "the all-clean offer carries a bare dollar figure");
-  assert(/CAD\s*\$6,500/.test(visible), "the all-clean page dropped the one-time price");
+  for (const mode of OFFER_MODES) {
+    const offer = syntheticOffer(false, mode);
+    const visible = visibleText(renderOffer(offer));
+    show(`${mode}: all clean  `, offer.allClean);
+    show(`${mode}: bare figures`, bareDollarFigures(visible));
+    assert(offer.allClean, "the all-clean fixture is not actually all clean — this check proves nothing");
+    assert.deepEqual(bareDollarFigures(visible), [], `the all-clean ${mode} offer carries a bare dollar figure`);
+    assert(cadFigure(MODE_PRICES[mode][0].cad).test(visible), `the all-clean ${mode} page dropped its price`);
+  }
 });
 
-check("H4 · RUNTIME — an omitted workflow is named WITH its reason, never listed bare", () => {
-  // The offer states what we are not installing. An omission with no reason
-  // beside it reads to a client as something we forgot, so the reason is part of
-  // the data, not the copy.
+check("H4 · RUNTIME — a workflow that is not being installed is not on the page; its reason stays in the data", () => {
+  // The offer used to list what we are not installing, each with its reason.
+  // The page is short now (owner ruling, 2026-12-23): it names what is
+  // installed and nothing else, so an omitted workflow must not appear at all —
+  // not bare, and not with a reason. The reason is still part of the data, for
+  // the operator's screens that do show the decision.
   const offer = syntheticOffer(true);
   const visible = visibleText(renderOffer(offer));
   show("omitted", offer.omitted.map((w) => w.name));
   assert(offer.omitted.length > 0, "the fixture switched a workflow off but none came back omitted");
   for (const w of offer.omitted) {
     assert(w.omittedBecause && w.omittedBecause.length > 0, `${w.id} is omitted with no reason`);
-    assert(visible.includes(w.name), `${w.name} is omitted but not named on the page`);
-    assert(visible.includes(w.omittedBecause), `${w.name} is named but its reason is not on the page`);
+    assert(!visible.includes(w.name), `${w.name} is not being installed but is named on the page`);
+    assert(!visible.includes(w.omittedBecause), `the reason for leaving out ${w.name} is on the page`);
+  }
+  for (const w of offer.installed) {
+    assert(visible.includes(w.name), `${w.name} is installed but not named on the page`);
   }
 });
 

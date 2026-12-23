@@ -18,13 +18,22 @@
 
 import { WORKFLOWS, type WorkflowDemo } from "./workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, OFF_WHEN, readDecisions } from "./build-decisions";
-import { MONTHLY_RETAINER_CAD, PAYMENT_URL, SETUP_FEE_CAD } from "./constants";
+import {
+  FOUNDING_FEE_CAD,
+  MONTHLY_RETAINER_CAD,
+  OFFER_MODE,
+  PAYMENT_URLS,
+  PAY_NOW_CAD,
+  SERVICE_AGENT_CAD,
+  SETUP_FEE_CAD,
+  type OfferMode,
+} from "./constants";
 import { resolveAgreementUrl } from "./share-link";
-// markCurrency, repairDerivation and shownLedger are the ONLY values imported from
-// the calculator, and deliberately so: none of them re-prices anything.
-// computeAssessment is absent on purpose (see the header) and
+// cad, markCurrency, repairDerivation and shownLedger are the ONLY values
+// imported from the calculator, and deliberately so: none of them re-prices
+// anything. computeAssessment is absent on purpose (see the header) and
 // scripts/verify-offer-page.ts D1 asserts its absence.
-import { markCurrency, repairDerivation, shownLedger } from "./leak-calculator";
+import { cad, markCurrency, repairDerivation, shownLedger } from "./leak-calculator";
 import type { ComputedAssessment, ComputedRow } from "./leak-calculator";
 import { displayCity } from "./utils";
 
@@ -83,10 +92,17 @@ export interface ClientOffer {
   /** installed.length — stated, because "12 of 15" is the wrong frame. */
   installedCount: number;
 
+  /** Which offer the page makes: the founding one, or the standard one. */
+  mode: OfferMode;
+  /** Founding: the one payment, and the optional Service Agent a month. */
+  foundingFeeCad: number;
+  serviceAgentCad: number;
+  /** Standard: the one-time build, and the monthly from go-live. */
   setupFeeCad: number;
   monthlyRetainerCad: number;
 
-  /** Present only when configured — see OfferLink. */
+  /** Present only when configured — see OfferLink. The payment link is the
+   *  one for `mode`, and its label names the amount it takes. */
   agreement?: OfferLink;
   payment?: OfferLink;
 }
@@ -122,7 +138,7 @@ export interface OfferSource {
   workflowToggles: unknown;
 }
 
-export function buildClientOffer(src: OfferSource): ClientOffer | null {
+export function buildClientOffer(src: OfferSource, mode: OfferMode = OFFER_MODE): ClientOffer | null {
   const computed = readComputed(src.computed);
   if (!computed) return null;
   const priced = computed.ready === true;
@@ -196,9 +212,13 @@ export function buildClientOffer(src: OfferSource): ClientOffer | null {
     installed,
     omitted,
     installedCount: installed.length,
+    mode,
+    foundingFeeCad: FOUNDING_FEE_CAD,
+    serviceAgentCad: SERVICE_AGENT_CAD,
     setupFeeCad: SETUP_FEE_CAD,
     monthlyRetainerCad: MONTHLY_RETAINER_CAD,
     ...(agreementHref ? { agreement: { label: "Sign the agreement", href: agreementHref } } : {}),
-    ...(PAYMENT_URL ? { payment: { label: "Pay now", href: PAYMENT_URL } } : {}),
+    // One payment link per mode. No link for this mode, no Pay button.
+    ...(PAYMENT_URLS[mode] ? { payment: { label: "Pay " + cad(PAY_NOW_CAD[mode]), href: PAYMENT_URLS[mode] as string } } : {}),
   };
 }
