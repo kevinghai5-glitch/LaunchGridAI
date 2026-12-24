@@ -881,6 +881,19 @@ for (const p of [
   check("R9 the page's metadata carries no price in either mode",
     /generateMetadata/.test(pageSrc) &&
       !/6,?500|1,?000|1,?500|\$\d|_CAD\b|what it costs/i.test(pageSrc), "a link preview is read by whoever it is forwarded to");
+  // Owner ruling, 2026-12-23, of a tab that read "<business> \u2014 conversion
+  // recovery": "no added text for this page. just business name".
+  check("R9b the tab's title is the business name and nothing else",
+    /const title = row\.business\.name;/.test(pageSrc) && /return \{\s*title,\s*description,/.test(pageSrc) &&
+      !/conversion recovery|title: `/.test(pageSrc));
+  // What a phone shows when the link is texted. Unset, a page takes the one the
+  // whole site shares, which is written for our own app ("Generate AI
+  // systems\u2026"): never words for a client's partner to read.
+  for (const [label, src] of [["the offer", pageSrc], ["the answers", strip(read("src/app/p/[publicId]/calculator/page.tsx"))]] as const) {
+    check(`R9c ${label}: the link preview is the page's own two lines, not the site's`,
+      /keywords: null,/.test(src) && /openGraph: \{ title, description, type: "website" \},/.test(src) &&
+        /twitter: \{ card: "summary", title, description \},/.test(src) && !/AI system/i.test(src));
+  }
   {
     const lossOf = (html: string) => /<section class="lgp-loss">[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
     check("R12 the monthly total is the same block in both modes, word for word", lossOf(f.html).length > 80 && lossOf(s.html) === lossOf(f.html));

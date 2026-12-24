@@ -34,7 +34,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const row = await load(params.publicId);
   if (!row || row.business.deletedAt) return { title: "Not found" };
   // No figure in the metadata: a link preview is read by whoever it is sent to.
-  return { title: `${row.business.name} — your answers`, description: "The questions we asked, and what you told us." };
+  const title = `${row.business.name} — your answers`;
+  const description = "The questions we asked, and what you told us.";
+  // The preview a phone shows is set here too, or it would be the one the
+  // whole site shares, which is written for our own app and not for a client.
+  return {
+    title,
+    description,
+    keywords: null,
+    openGraph: { title, description, type: "website" },
+    twitter: { card: "summary", title, description },
+  };
 }
 
 export default async function ClientCalculatorPage({ params }: PageProps) {

@@ -36,11 +36,22 @@ async function load(publicId: string) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const row = await load(params.publicId);
   if (!row || row.business.deletedAt) return { title: "Not found" };
+  // The tab says whose document it is and nothing else (owner, 2026-12-23:
+  // "no added text for this page. just business name").
+  const title = row.business.name;
+  // No price in the metadata, in either mode: a link preview is read by
+  // whoever the link is forwarded to.
+  const description = "Your estimate, and how to start.";
   return {
-    title: `${row.business.name} — conversion recovery`,
-    // No price in the metadata, in either mode: a link preview is read by
-    // whoever the link is forwarded to.
-    description: "Your estimate, and how to start.",
+    title,
+    description,
+    // The preview a phone shows when the link is texted. Left unset, it would
+    // be the one the whole site shares, which is written for our own app and
+    // not for a client: so it is set here, to the same two lines, and the
+    // site's keywords are dropped.
+    keywords: null,
+    openGraph: { title, description, type: "website" },
+    twitter: { card: "summary", title, description },
   };
 }
 
