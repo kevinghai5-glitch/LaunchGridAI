@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "prisma generate && prisma migrate deploy && npm run build:calculator-file && next build",
     "build:calculator-file": "tsx scripts/build-calculator-file.ts",
+    "build:offer-fonts": "tsx scripts/build-offer-fonts.ts",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
@@ -30,7 +31,7 @@
     "verify:export": "tsx scripts/verify-export.ts",
     "verify:dial-status": "tsx scripts/verify-dial-status.ts",
     "verify:calculator": "tsx scripts/verify-calculator.ts && tsx scripts/build-calculator-file.ts --check",
-    "verify:offer": "tsx scripts/verify-offer-page.ts",
+    "verify:offer": "tsx scripts/verify-offer-page.ts && tsx scripts/build-offer-fonts.ts --check",
     "verify:build-plan": "tsx scripts/verify-build-plan.ts",
     "verify:deliverable-ui": "tsx scripts/verify-deliverable-ui.ts",
     "verify:metros": "tsx scripts/verify-metros.ts",
@@ -83,6 +84,8 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",

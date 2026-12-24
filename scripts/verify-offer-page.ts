@@ -36,6 +36,7 @@
 import { spawnSync } from "child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
+import { inflateSync } from "zlib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -46,6 +47,7 @@ import { ClientOffer } from "../src/components/client/ClientOffer";
 import { ClientCalculator } from "../src/components/client/ClientCalculator";
 import { buildCalculatorSheet } from "../src/lib/calculator-sheet";
 import { offerPdf, offerPdfFilename } from "../src/lib/offer-pdf";
+import { OFFER_FONTS } from "../src/lib/offer-fonts";
 import { computeAssessment, emptyInputs } from "../src/lib/leak-calculator";
 import { QUESTIONS as LEAKS, WORKFLOWS } from "../src/lib/workflow-catalogue";
 import { DECIDABLE_WORKFLOWS, ALWAYS_INSTALLED_COUNT } from "../src/lib/build-decisions";
@@ -1166,15 +1168,13 @@ for (const p of [
     /answersHref=\{`\/p\/\$\{params\.publicId\}\/calculator`\}/.test(publicPage));
 
   // THE DOWNLOAD. One Letter page that says what the page says.
-  // A line of the file's carved capitals is several runs, a capital and then
-  // the smaller letters after it: the first is written with Tj and the rest
-  // with TJ, so they are read back as one line.
-  const pdfText = (pdf: Buffer): string =>
-    Array.from(pdf.toString("latin1").matchAll(/(\[)?<([0-9a-f]*)>\]? T[jJ]/g))
-      .map((m) => (m[1] ? "" : " ") + Buffer.from(m[2], "hex").toString("latin1"))
-      .join("")
-      .replace(/\s+/g, " ")
-      .trim();
+  // Every run of text in the file is one TJ: its letters in pieces, with the
+  // space the face takes out between two of them written as a number between
+  // the pieces. Read back, the pieces of a run are one string.
+  const pdfRuns = (pdf: Buffer): string[] =>
+    Array.from(pdf.toString("latin1").matchAll(/\[(<[0-9a-f]*>(?: -?\d+ <[0-9a-f]*>)*)\] TJ/g)).map((m) =>
+      Array.from(m[1].matchAll(/<([0-9a-f]*)>/g)).map((p) => Buffer.from(p[1], "hex").toString("latin1")).join(""));
+  const pdfText = (pdf: Buffer): string => pdfRuns(pdf).join(" ").replace(/\s+/g, " ").trim();
   const pdfLinks = (pdf: Buffer): string[] =>
     Array.from(pdf.toString("latin1").matchAll(/\/URI <([0-9a-f]*)>/g)).map((m) => Buffer.from(m[1], "hex").toString("latin1"));
   for (const mode of ["founding", "standard"] as const) {
@@ -1192,22 +1192,62 @@ for (const p of [
         Number(/startxref\n(\d+)\n/.exec(raw)?.[1]) === raw.lastIndexOf("xref\n0 "));
     // Word for word, but for the signature: on the page it is the name in the
     // handwriting face, in the file it is a picture of the same.
-    // Capitals aside: on the page the labels and the carved lines are capitals
-    // by their styling, in the file they are written as capitals.
+    // Capitals aside: on the page the two labels and our name are capitals by
+    // their styling, in the file they are written as capitals.
     eq(`T5c ${mode}: it says what the page says, word for word`,
       pdfText(pdf).replace("Kevin Ghai , Founder", "Kevin Ghai, Founder").toLowerCase(),
       seen(render(o)).trim().replace("Kevin Ghai Kevin Ghai, Founder", "Kevin Ghai, Founder").toLowerCase());
-    check(`T5c2 ${mode}: the header, the labels, the figures and the headings are capitals; the sentences are not`,
-      pdfText(pdf).startsWith("RECLAIMEDHQ WELCOME. RIGHT NOW, YOU'RE LOSING ABOUT $") &&
-        pdfText(pdf).includes(" A MONTH Our estimate, from the numbers you gave us. WE FIX IT FOR $") &&
-        pdfText(pdf).includes(" YOU RUN YOUR BUSINESS. WE TAKE CARE OF THE REST. WE BUILD IT FOR YOU Set up and tested") &&
+    // The lines in Cinzel are written the way the page writes them: the face
+    // has no lower case, so it draws them as capitals itself, and a reader who
+    // copies a line out of the file gets the page's own words.
+    check(`T5c2 ${mode}: our name and the two labels are written as capitals; every other line as the page writes it`,
+      pdfText(pdf).startsWith("RECLAIMEDHQ Welcome. RIGHT NOW, YOU'RE LOSING ABOUT $") &&
+        pdfText(pdf).includes(" a month Our estimate, from the numbers you gave us. WE FIX IT FOR $") &&
+        pdfText(pdf).includes(" You run your business. We take care of the rest. We build it for you Set up and tested") &&
         pdfText(pdf).includes(" It will be a pleasure looking after you. If you need anything, call or text me directly. Kevin Ghai"),
       pdfText(pdf).slice(0, 160));
     eq(`T5d ${mode}: its links are the page's: the agreement, the payment, then the number that dials`,
       pdfLinks(pdf).join(" | "), "https://sign.example/x | https://pay.example/x | tel:+19054837430");
-    check(`T5e ${mode}: the words are in a sans, the capitals in Times Bold, with the logo and the signature drawn`,
-      /\/BaseFont \/Helvetica /.test(raw) && /\/BaseFont \/Helvetica-Bold /.test(raw) && /\/BaseFont \/Times-Bold /.test(raw) &&
-        !/Courier|Oblique|Italic/.test(raw) && /\/Im1 Do/.test(raw) && /\/Im2 Do/.test(raw) && (raw.match(/\/SMask \d+ 0 R/g) ?? []).length === 2);
+    // Owner ruling, 2026-12-23, on a download set in the faces a reader has of
+    // its own: "should look the same as the link". The file carries the page's
+    // two typefaces, and names no other.
+    const FACE_NAMES = ["Inter-Medium", "Inter-SemiBold", "Inter-Bold", "Cinzel-SemiBold", "Cinzel-Bold"];
+    check(`T5e ${mode}: the page's two typefaces are inside the file, and it names no other; the logo and the signature are drawn`,
+      FACE_NAMES.every((name, i) =>
+        new RegExp(`<< /Type /Font /Subtype /TrueType /BaseFont /RHQSUB\\+${name} /FirstChar 32 /LastChar 255 /Widths \\[[\\d ]+\\] /FontDescriptor \\d+ 0 R /Encoding /WinAnsiEncoding >>`).test(raw) &&
+          new RegExp(`/FontName /RHQSUB\\+${name} /Flags 32 [^>]*/FontFile2 \\d+ 0 R >>`).test(raw) &&
+          new RegExp(`/F${i + 1} \\d+ 0 R`).test(raw)) &&
+        (raw.match(/\/BaseFont \//g) ?? []).length === 5 && !/\/Type1|Helvetica|Times|Courier|Arial/.test(raw) &&
+        /\/Im1 Do/.test(raw) && /\/Im2 Do/.test(raw) && (raw.match(/\/SMask \d+ 0 R/g) ?? []).length === 2);
+    {
+      // Each font file, taken back out of the PDF: it opens, it is as long as
+      // the file says, and it is a TrueType font with its outlines in it.
+      const files = Array.from(raw.matchAll(/<< \/Length1 (\d+) \/Filter \/FlateDecode \/Length (\d+) >>\nstream\n/g)).map((m) => {
+        const start = (m.index ?? 0) + m[0].length;
+        try {
+          const font = inflateSync(pdf.subarray(start, start + Number(m[2])));
+          const tags = Array.from({ length: font.readUInt16BE(4) }, (_, i) => font.toString("latin1", 12 + 16 * i, 16 + 16 * i));
+          return font.length === Number(m[1]) && font.readUInt32BE(0) === 0x00010000 &&
+            ["cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp"].every((tag) => tags.includes(tag));
+        } catch {
+          return false;
+        }
+      });
+      check(`T5e2 ${mode}: all five font files open, at the length the file states`, files.length === 5 && files.every(Boolean), JSON.stringify(files));
+      // Every run names one of the five, and every letter written is one that
+      // face can draw: nothing falls back to a reader's own font or to a blank.
+      const runs = Array.from(raw.matchAll(/BT \/F(\d) [\d.]+ Tf [^\[\n]*\[(<[0-9a-f]*>(?: -?\d+ <[0-9a-f]*>)*)\] TJ/g));
+      const faces = [OFFER_FONTS.text, OFFER_FONTS.semi, OFFER_FONTS.bold, OFFER_FONTS.crest, OFFER_FONTS.crestBold];
+      const blank = runs.filter((m) =>
+        !faces[Number(m[1]) - 1] ||
+        Array.from(Buffer.from(Array.from(m[2].matchAll(/<([0-9a-f]*)>/g)).map((p) => p[1]).join(""), "hex")).some((b) => !(faces[Number(m[1]) - 1].widths[b - 32] > 0)));
+      check(`T5e3 ${mode}: every run is in one of the five, and every letter in it is one the face has`,
+        runs.length === pdfRuns(pdf).length && runs.length > 20 && blank.length === 0, `${runs.length} runs, ${blank.length} with a letter missing`);
+      // A PDF reader does not kern. The space Cinzel takes out between the "W"
+      // and the "e" of the welcome is in the line, as the browser sets it.
+      check(`T5e4 ${mode}: the pairs are closed up the way the page closes them`,
+        /BT \/F4 [\d.]+ Tf [^\[\n]*\[<57> [1-9]\d* <65/.test(raw) && (raw.match(/> -?\d+ </g) ?? []).length > 40);
+    }
     {
       const baselines = Array.from(raw.matchAll(/ (-?[\d.]+) Td /g)).map((m) => Number(m[1]));
       check(`T5f ${mode}: nothing runs off the sheet`,

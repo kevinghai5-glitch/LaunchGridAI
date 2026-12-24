@@ -1,14 +1,21 @@
 // The offer document as a PDF: what "Download" on the offer page hands over.
 //
-// It says what the page says, in the same order, the same colours and the same
-// layout, on one Letter sheet: the black band with the logo in its gold seal,
-// the figure, the price inside its black and gold lines with the two buttons
-// as real links, the three columns, and the sign-off with the signature. It is
-// written here by hand rather than with a PDF library: it is one page, and it
-// uses faces every PDF reader already has, so nothing is embedded but the logo
-// and the signature. The words are Helvetica. The page's carved capitals are
-// not a face a reader has, so those lines are set the way that face sets them,
-// in Times Bold: all capitals, with a small letter drawn smaller.
+// It says what the page says, in the same order, the same colours, the same
+// layout and the same two typefaces, on one Letter sheet: the black band with
+// the logo in its gold seal, the figure, the price inside its black and gold
+// lines with the two buttons as real links, the three columns, and the
+// sign-off with the signature. It is written here by hand rather than with a
+// PDF library: it is one page.
+//
+// THE TYPE. The page is set in Inter and Cinzel. Neither is a face a PDF
+// reader has of its own, and the owner's ruling on a download set in the ones
+// it does have was plain (2026-12-23: "should look the same as the link"). So
+// the file carries both, cut down to the letters it can print:
+// scripts/build-offer-fonts.ts packs them into ./offer-fonts. Cinzel has no
+// lower case (a small letter is a smaller capital), so its lines are written
+// the way the page writes them and come out as the page's carved capitals. A
+// PDF reader does not kern, so the space each face takes out between two
+// letters is written into the line.
 //
 // Server only. Nothing in it is generated or worked out: every figure is the
 // offer's own, the same object the page renders.
@@ -19,6 +26,7 @@ import { deflateSync, inflateSync } from "zlib";
 import { MARK } from "@/app/(present)/library/[id]/calculator/mark";
 import { FOUNDER } from "./constants";
 import { money } from "./leak-calculator";
+import { OFFER_FONTS, type OfferFace } from "./offer-fonts";
 import { SIGNATURE } from "./offer-signature";
 import type { ClientOffer } from "./client-offer";
 
@@ -38,82 +46,72 @@ const MARGIN = 60;
 const CONTENT_W = PAGE_W - 2 * MARGIN;
 const CX = PAGE_W / 2;
 
-// Advance widths of Helvetica and Helvetica-Bold, characters 32 to 126, in
-// thousandths of the font size. Used to wrap a long line and to centre one.
-const W_REGULAR = [
-  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
-  556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
-  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
-  667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
-  333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
-  556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
-];
-const W_BOLD = [
-  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
-  556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
-  975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
-  667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
-  333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
-  611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
-];
-// Times-Bold, the same range. The carved capitals are set in it.
-const W_SERIF = [
-  250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278,
-  500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
-  930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778,
-  611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500,
-  333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500,
-  556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520,
-];
+// The page's faces, in the order the file numbers them, /F1 to /F5: Inter at
+// the three weights the page uses, then Cinzel at its two.
+const FACES: OfferFace[] = ["text", "semi", "bold", "crest", "crestBold"];
+const fontOf = (face: OfferFace): string => `F${FACES.indexOf(face) + 1}`;
+
+/** Bytes 32 to 255: whether every face has a letter for it. */
+const DRAWN: boolean[] = OFFER_FONTS.text.widths.map((_, i) => FACES.every((face) => OFFER_FONTS[face].widths[i] > 0));
+
+const kerning = new Map<OfferFace, Map<number, number>>();
+/** The space a face takes out between two letters, in thousandths of the font
+ *  size, looked up by `first byte * 256 + second byte`. */
+function kernOf(face: OfferFace): Map<number, number> {
+  let pairs = kerning.get(face);
+  if (!pairs) {
+    pairs = new Map<number, number>();
+    const raw = inflateSync(Buffer.from(OFFER_FONTS[face].kern, "base64"));
+    for (let i = 0; i + 4 <= raw.length; i += 4) pairs.set(raw[i] * 256 + raw[i + 1], raw.readInt16BE(i + 2));
+    kerning.set(face, pairs);
+  }
+  return pairs;
+}
 
 // The characters Windows-1252 keeps outside Latin-1, which a name can carry:
 // curly quotes, dashes, the ellipsis.
 const CP1252: Record<string, number> = {
-  "\u20ac": 0x80, "\u2026": 0x85, "\u2018": 0x91, "\u2019": 0x92, "\u201c": 0x93,
-  "\u201d": 0x94, "\u2022": 0x95, "\u2013": 0x96, "\u2014": 0x97, "\u2122": 0x99,
+  "\u20ac": 0x80, "\u2026": 0x85, "\u0152": 0x8c, "\u2018": 0x91, "\u2019": 0x92, "\u201c": 0x93,
+  "\u201d": 0x94, "\u2022": 0x95, "\u2013": 0x96, "\u2014": 0x97, "\u2122": 0x99, "\u0153": 0x9c,
 };
 
-/** One character as its Windows-1252 byte, or the nearest plain letter. */
+/** One character as its Windows-1252 byte. A letter the faces cannot draw
+ *  becomes the nearest plain one. */
 function byteOf(ch: string): number {
   const code = ch.charCodeAt(0);
-  if (code >= 0x20 && code <= 0x7e) return code;
-  if (code >= 0xa0 && code <= 0xff) return code;
-  if (CP1252[ch] !== undefined) return CP1252[ch];
+  const byte = (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) ? code : CP1252[ch];
+  if (byte !== undefined && DRAWN[byte - 32]) return byte;
   const plain = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const p = plain.charCodeAt(0);
   return plain.length === 1 && p >= 0x20 && p <= 0x7e ? p : 0x3f;
 }
 
+/** A soft hyphen is a place a word may break, not a letter: it is left out. */
 function bytesOf(text: string): number[] {
-  return Array.from(text).map(byteOf);
+  return Array.from(text.replace(/\u00ad/g, "")).map(byteOf);
 }
 
-/** Width of a line in points. An accented letter is as wide as its plain one. */
-function widthOf(text: string, bold: boolean, size: number): number {
-  const table = bold ? W_BOLD : W_REGULAR;
+/** Width of a line in points: its letters, less what the face takes out
+ *  between pairs. `em` is the space added after each letter but the last, in
+ *  ems, the way the page's letter-spacing is given. */
+function widthOf(text: string, face: OfferFace, size: number, em = 0): number {
+  const bytes = bytesOf(text);
+  const { widths } = OFFER_FONTS[face];
+  const pairs = kernOf(face);
   let units = 0;
-  for (const ch of Array.from(text)) {
-    let b = byteOf(ch);
-    // The centred dot between "Founder" and the number.
-    if (b === 0xb7) {
-      units += 278;
-      continue;
-    }
-    if (b > 0x7e) {
-      const plain = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").charCodeAt(0);
-      b = plain >= 0x20 && plain <= 0x7e ? plain : 0x6e;
-    }
-    units += table[b - 32] ?? 556;
-  }
-  return (units * size) / 1000;
+  bytes.forEach((b, i) => {
+    units += widths[b - 32];
+    if (i > 0) units += pairs.get(bytes[i - 1] * 256 + b) ?? 0;
+  });
+  return (units / 1000 + em * Math.max(0, bytes.length - 1)) * size;
 }
 
-function wrap(text: string, bold: boolean, size: number, max: number): string[] {
+function wrap(text: string, face: OfferFace, size: number, max: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word;
-    if (line && widthOf(next, bold, size) > max) {
+    if (line && widthOf(next, face, size) > max) {
       lines.push(line);
       line = word;
     } else {
@@ -126,14 +124,14 @@ function wrap(text: string, bold: boolean, size: number, max: number): string[] 
 
 /** The same number of lines as `wrap`, but of even length: the narrowest
  *  measure that does not add a line, so a paragraph never ends on one word. */
-function balance(text: string, bold: boolean, size: number, max: number): string[] {
-  let best = wrap(text, bold, size, max);
+function balance(text: string, face: OfferFace, size: number, max: number): string[] {
+  let best = wrap(text, face, size, max);
   if (best.length < 2) return best;
   let low = max / best.length;
   let high = max;
   for (let i = 0; i < 12; i++) {
     const tryAt = (low + high) / 2;
-    const lines = wrap(text, bold, size, tryAt);
+    const lines = wrap(text, face, size, tryAt);
     if (lines.length === best.length) {
       best = lines;
       high = tryAt;
@@ -145,52 +143,8 @@ function balance(text: string, bold: boolean, size: number, max: number): string
 }
 
 /** The size a single line is set at: `size`, or smaller if it would not fit. */
-const fit = (text: string, bold: boolean, size: number, max: number): number =>
-  Math.min(size, Math.floor((max / widthOf(text, bold, 1)) * 10) / 10);
-
-/** How tall a small letter is drawn, against a capital, in the carved capitals. */
-const SMALL_CAP = 0.8;
-
-type Run = { text: string; size: number };
-
-/** A line as the page's display face sets it. That face has no lower case: a
- *  small letter is a capital, drawn smaller. A capital, a figure and "$" are
- *  full height; a space or a mark keeps the height of what it follows. */
-function carvedRuns(text: string, size: number): Run[] {
-  const runs: Run[] = [];
-  let current = size;
-  for (const ch of Array.from(text)) {
-    const upper = ch.toUpperCase();
-    if (upper !== ch) current = size * SMALL_CAP;
-    else if (ch.toLowerCase() !== ch || /[0-9$]/.test(ch)) current = size;
-    const last = runs[runs.length - 1];
-    if (last && last.size === current) last.text += upper;
-    else runs.push({ text: upper, size: current });
-  }
-  return runs;
-}
-
-/** Width of a run of Times-Bold in points. */
-function serifWidth(text: string, size: number): number {
-  let units = 0;
-  for (const ch of Array.from(text)) {
-    let b = byteOf(ch);
-    if (b > 0x7e) {
-      const plain = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").charCodeAt(0);
-      b = plain >= 0x20 && plain <= 0x7e ? plain : 0x4e;
-    }
-    units += W_SERIF[b - 32] ?? 500;
-  }
-  return (units * size) / 1000;
-}
-
-/** Width of a whole line in the carved capitals. */
-const carvedWidth = (text: string, size: number): number =>
-  carvedRuns(text, size).reduce((sum, run) => sum + serifWidth(run.text, run.size), 0);
-
-/** The size a line of carved capitals is set at: `size`, or smaller to fit. */
-const carvedFit = (text: string, size: number, max: number): number =>
-  Math.min(size, Math.floor((max / carvedWidth(text, 1)) * 10) / 10);
+const fit = (text: string, face: OfferFace, size: number, max: number, em = 0): number =>
+  Math.min(size, Math.floor((max / widthOf(text, face, 1, em)) * 10) / 10);
 
 const hex = (bytes: number[]): string => bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
 const num = (n: number): string => String(Math.round(n * 100) / 100);
@@ -284,44 +238,45 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   let y = 0;
   const up = (fromTop: number) => PAGE_H - fromTop;
 
-  /** One run of Helvetica. `track` is the space added after each letter. */
-  const put = (text: string, x: number, baseline: number, size: number, bold: boolean, color: Rgb, track = 0) => {
+  /** One run. `em` is the page's letter-spacing. Where the face closes a pair
+   *  of letters up (or opens it), the amount is written between the two. */
+  const put = (text: string, x: number, baseline: number, size: number, face: OfferFace, color: Rgb, em = 0) => {
+    const bytes = bytesOf(text);
+    const pairs = kernOf(face);
+    const parts: string[] = [];
+    let run: number[] = [];
+    bytes.forEach((b, i) => {
+      const move = i > 0 ? pairs.get(bytes[i - 1] * 256 + b) ?? 0 : 0;
+      if (move !== 0) {
+        parts.push(`<${hex(run)}>`, String(-move));
+        run = [];
+      }
+      run.push(b);
+    });
+    parts.push(`<${hex(run)}>`);
     ops.push(
-      `BT /${bold ? "F2" : "F1"} ${num(size)} Tf ${rgb(color)} rg ${track ? `${num(track)} Tc ` : ""}${num(x)} ${num(up(baseline))} Td ` +
-        `<${hex(bytesOf(text))}> Tj${track ? " 0 Tc" : ""} ET`
+      `BT /${fontOf(face)} ${num(size)} Tf ${rgb(color)} rg ${em ? `${num(em * size)} Tc ` : ""}${num(x)} ${num(up(baseline))} Td ` +
+        `[${parts.join(" ")}] TJ${em ? " 0 Tc" : ""} ET`
     );
   };
+  /** Where a face's baseline falls in a row that starts at `y`, the way a
+   *  browser places it: the face's own height, centred in the row. */
+  const baselineIn = (face: OfferFace, size: number, lineHeight: number): number =>
+    y + lineHeight / 2 + ((OFFER_FONTS[face].ascent + OFFER_FONTS[face].descent) / 2000) * size;
   /** One line, centred on `cx`, in a row `lineHeight` tall that starts at `y`. */
-  const mid = (text: string, size: number, lineHeight: number, bold: boolean, color: Rgb, cx = CX) => {
-    put(text, cx - widthOf(text, bold, size) / 2, y + lineHeight / 2 + size * 0.35, size, bold, color);
+  const mid = (text: string, size: number, lineHeight: number, face: OfferFace, color: Rgb, cx = CX, em = 0) => {
+    put(text, cx - widthOf(text, face, size, em) / 2, baselineIn(face, size, lineHeight), size, face, color, em);
     y += lineHeight;
   };
   /** A centred paragraph, wrapped to `max` in lines of even length. */
-  const lines = (text: string, size: number, lineHeight: number, bold: boolean, color: Rgb, max = CONTENT_W, cx = CX) => {
-    for (const line of balance(text, bold, size, max)) mid(line, size, lineHeight, bold, color, cx);
-  };
-  /** One line in the carved capitals, centred on `cx`. The first run is written
-   *  with Tj and the rest of the line with TJ, so a reader of the file can tell
-   *  where a line starts. */
-  const carved = (text: string, size: number, lineHeight: number, color: Rgb, cx = CX) => {
-    const runs = carvedRuns(text, size);
-    const baseline = y + lineHeight / 2 + size * 0.34;
-    ops.push(
-      `BT ${rgb(color)} rg ${num(cx - carvedWidth(text, size) / 2)} ${num(up(baseline))} Td ` +
-        runs
-          .map((run, i) => `/F3 ${num(run.size)} Tf ${i === 0 ? `<${hex(bytesOf(run.text))}> Tj` : `[<${hex(bytesOf(run.text))}>] TJ`}`)
-          .join(" ") +
-        " ET"
-    );
-    y += lineHeight;
+  const lines = (text: string, size: number, lineHeight: number, face: OfferFace, color: Rgb, max = CONTENT_W, cx = CX) => {
+    for (const line of balance(text, face, size, max)) mid(line, size, lineHeight, face, color, cx);
   };
   /** Capitals with space between the letters, centred. Returns the width. */
-  const spaced = (text: string, size: number, lineHeight: number, color: Rgb, track: number): number => {
+  const spaced = (text: string, size: number, lineHeight: number, color: Rgb, em: number): number => {
     const caps = text.toUpperCase();
-    const w = widthOf(caps, true, size) + track * (Array.from(caps).length - 1);
-    put(caps, CX - w / 2, y + lineHeight / 2 + size * 0.36, size, true, color, track);
-    y += lineHeight;
-    return w;
+    mid(caps, size, lineHeight, "semi", color, CX, em);
+    return widthOf(caps, "semi", size, em);
   };
   const stroke = (color: Rgb, width: number, path: string) => ops.push(`${rgb(color)} RG ${num(width)} w ${path} S`);
   const box = (x: number, top: number, w: number, h: number) => `${num(x)} ${num(up(top + h))} ${num(w)} ${num(h)} re`;
@@ -338,7 +293,7 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   /** A small gold label in spaced capitals, with a short gold line each side. */
   const label = (text: string) => {
     const top = y;
-    const w = spaced(text, 8.5, 14, ACCENT_TEXT, 1.5);
+    const w = spaced(text, 8.5, 14, ACCENT_TEXT, 0.18);
     for (const side of [-1, 1]) {
       const from = CX + side * (w / 2 + 10);
       stroke(GOLD, 0.75, `${num(from)} ${num(up(top + 7))} m ${num(from + side * 31)} ${num(up(top + 7))} l`);
@@ -359,10 +314,10 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
     ops.push(`q ${num(MARK_W)} 0 0 ${num(markH)} ${num(CX - MARK_W / 2)} ${num(up(BAND_H + markH / 2))} cm /Im1 Do Q`);
   }
   y = BAND_H + SEAL_R + 7;
-  spaced("ReclaimedHQ", 8.5, 12, INK, 2.7);
+  spaced("ReclaimedHQ", 8.5, 12, INK, 0.32);
   y += 4;
   const welcome = first ? `Welcome, ${first}.` : "Welcome.";
-  carved(welcome, carvedFit(welcome, 29, PAGE_W - 96), 34, INK);
+  mid(welcome, fit(welcome, "crest", 30, PAGE_W - 96, 0.01), 34, "crest", INK, CX, 0.01);
   y += 12;
   stroke(GOLD, 0.75, across(MARGIN, y, CONTENT_W));
   y += 16;
@@ -376,18 +331,18 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
       offer.totalLow !== offer.totalHigh
         ? `${money(offer.totalLow)} to ${money(offer.totalHigh)} a month`
         : `${money(offer.totalLow)} a month`;
-    carved(loss, carvedFit(loss, 27, CONTENT_W), 32, INK);
+    mid(loss, fit(loss, "crest", 28, CONTENT_W), 32, "crest", INK);
     y += 3;
-    lines("Our estimate, from the numbers you gave us.", 10, 14, false, MUTED);
+    lines("Our estimate, from the numbers you gave us.", 10, 14, "text", MUTED);
     // The page's small button, as a link to the same second document. A file
     // has no page to be relative to, so it is only there with a full address.
     if (opts.answersUrl) {
       y += 8;
       const more = "See your answers";
-      const w = widthOf(more, true, 9.5) + 22;
+      const w = widthOf(more, "semi", 9.3) + 22;
       const top = y;
       stroke(GOLD, 0.75, box(CX - w / 2, top, w, 20));
-      mid(more, 9.5, 20, true, ACCENT_TEXT);
+      mid(more, 9.3, 20, "semi", ACCENT_TEXT);
       links.push({ rect: [CX - w / 2, up(top + 20), CX + w / 2, up(top)], href: opts.answersUrl });
     }
     y += 16;
@@ -403,14 +358,14 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   label("We fix it for");
   y += 2;
   if (offer.mode === "standard") {
-    carved(money(offer.setupFeeCad), 52, 52, INK);
-    y += 5;
-    lines(`One payment, then ${money(offer.monthlyRetainerCad)} a month once it's switched on.`, 13.5, 19, true, INK, INNER_W);
+    mid(money(offer.setupFeeCad), 56, 54, "crestBold", INK);
+    y += 3;
+    lines(`One payment, then ${money(offer.monthlyRetainerCad)} a month once it's switched on.`, 13.5, 19, "semi", INK, INNER_W);
   } else {
-    carved(money(offer.foundingFeeCad), 52, 52, INK);
-    y += 5;
-    lines("One payment. No monthly fee.", 13.5, 19, true, INK, INNER_W);
-    lines("Not happy in the first 60 days of using it? You get every dollar back.", 11, 17, false, INK, INNER_W);
+    mid(money(offer.foundingFeeCad), 56, 54, "crestBold", INK);
+    y += 3;
+    lines("One payment. No monthly fee.", 13.5, 19, "semi", INK, INNER_W);
+    lines("Not happy in the first 60 days of using it? You get every dollar back.", 11, 17, "text", INK, INNER_W);
   }
 
   // The two buttons, the same two and the same rule as the page: only a link
@@ -431,12 +386,12 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
       if (second) stroke(ACCENT, 1.5, box(bx + 0.75, top + 0.75, width - 1.5, BUTTON_H - 1.5));
       else ops.push(`${rgb(ACCENT)} rg ${box(bx, top, width, BUTTON_H)} f`);
       y = top;
-      mid(text, 11.7, BUTTON_H, true, second ? ACCENT_TEXT : WHITE, bx + width / 2);
+      mid(text, 11.7, BUTTON_H, "bold", second ? ACCENT_TEXT : WHITE, bx + width / 2);
       links.push({ rect: [bx, up(top + BUTTON_H), bx + width, up(top)], href: link.href });
     });
   }
   y += 12;
-  lines("After you pay, we email you one page that lists everything we're building for you.", 10, 14, false, MUTED, INNER_W);
+  lines("After you pay, we email you one page that lists everything we're building for you.", 10, 14, "text", MUTED, INNER_W);
   y += 16 + INSET;
   stroke(INK, 1.5, box(MARGIN, frameTop, CONTENT_W, y - frameTop));
   stroke(GOLD, 0.75, box(MARGIN + INSET, frameTop + INSET, CONTENT_W - 2 * INSET, y - frameTop - 2 * INSET));
@@ -444,7 +399,7 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   // 4 · What they get: three plain columns, a gold line between them.
   y += 24;
   const head = "You run your business. We take care of the rest.";
-  carved(head, carvedFit(head, 15, CONTENT_W), 20, INK);
+  mid(head, fit(head, "crest", 15, CONTENT_W, 0.02), 20, "crest", INK, CX, 0.02);
   y += 14;
   const colW = CONTENT_W / 3;
   const colTop = y;
@@ -452,9 +407,9 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   COLUMNS.forEach((col, i) => {
     const cx = MARGIN + colW * (i + 0.5);
     y = colTop;
-    carved(col.title, carvedFit(col.title, 10.7, colW - 20), 15, INK, cx);
+    mid(col.title, fit(col.title, "crestBold", 10.7, colW - 20, 0.04), 15, "crestBold", INK, cx, 0.04);
     y += 4;
-    lines(col.body, 10.3, 14.5, false, MUTED, colW - 32, cx);
+    lines(col.body, 10.3, 14.5, "text", MUTED, colW - 32, cx);
     colBottom = Math.max(colBottom, y);
   });
   for (const i of [1, 2]) {
@@ -467,8 +422,8 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   y += 20;
   stroke(GOLD_SOFT, 0.75, across(MARGIN, y, CONTENT_W));
   y += 20;
-  lines(first ? `It will be a pleasure looking after you, ${first}.` : "It will be a pleasure looking after you.", 12, 17, false, INK);
-  lines("If you need anything, call or text me directly.", 12, 17, false, INK);
+  lines(first ? `It will be a pleasure looking after you, ${first}.` : "It will be a pleasure looking after you.", 12, 17, "text", INK);
+  lines("If you need anything, call or text me directly.", 12, 17, "text", INK);
   if (sign) {
     y += 8;
     const SIGN_W = 120;
@@ -481,15 +436,16 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   // Who signed, and the number, which dials and is underlined the way a number
   // you can tap is.
   const who = `, ${FOUNDER.title} \u00b7 `;
-  const phoneW = widthOf(FOUNDER.phone, false, 10.3);
-  const whoW = widthOf(FOUNDER.name, true, 10.3) + widthOf(who, false, 10.3) + phoneW;
-  const base = y + 7 + 10.3 * 0.35;
-  let wx = CX - whoW / 2;
-  put(FOUNDER.name, wx, base, 10.3, true, INK);
-  wx += widthOf(FOUNDER.name, true, 10.3);
-  put(who, wx, base, 10.3, false, INK);
-  wx += widthOf(who, false, 10.3);
-  put(FOUNDER.phone, wx, base, 10.3, false, INK);
+  const nameW = widthOf(FOUNDER.name, "bold", 10.3);
+  const whoW = widthOf(who, "text", 10.3);
+  const phoneW = widthOf(FOUNDER.phone, "text", 10.3);
+  const base = baselineIn("text", 10.3, 15);
+  let wx = CX - (nameW + whoW + phoneW) / 2;
+  put(FOUNDER.name, wx, base, 10.3, "bold", INK);
+  wx += nameW;
+  put(who, wx, base, 10.3, "text", INK);
+  wx += whoW;
+  put(FOUNDER.phone, wx, base, 10.3, "text", INK);
   stroke(INK, 0.5, across(wx, base + 2, phoneW));
   links.push({ rect: [wx - 2, up(y + 15), wx + phoneW + 2, up(y)], href: `tel:${FOUNDER.tel}` });
 
@@ -516,15 +472,29 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   };
 
   // 1 catalog, 2 pages, 3 the page (written last, once everything it points at
-  // has a number), 4 its content, then the three fonts, the pictures, the links,
-  // the info.
+  // has a number), 4 its content, then the fonts, the pictures, the links, the
+  // info.
   add("<< /Type /Catalog /Pages 2 0 R >>");
   add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
   add("");
   add(stream("", content));
-  const regular = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-  const bold = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  const serif = add("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>");
+  // Each face is three objects: the font file, what a reader needs to know
+  // about it, and the font the page names. The six letters and the plus in
+  // front of a name are how a PDF says the font inside is only part of the
+  // real one.
+  const fonts = FACES.map((face) => {
+    const f = OFFER_FONTS[face];
+    const name = `RHQSUB+${f.name}`;
+    const file = add(stream(`/Length1 ${f.length1} /Filter /FlateDecode`, Buffer.from(f.flate, "base64")));
+    const about = add(
+      `<< /Type /FontDescriptor /FontName /${name} /Flags 32 /FontBBox [${f.bbox.join(" ")}] /ItalicAngle 0 ` +
+        `/Ascent ${f.ascent} /Descent ${f.descent} /CapHeight ${f.capHeight} /StemV ${f.stemV} /FontFile2 ${file} 0 R >>`
+    );
+    return add(
+      `<< /Type /Font /Subtype /TrueType /BaseFont /${name} /FirstChar 32 /LastChar 255 /Widths [${f.widths.join(" ")}] ` +
+        `/FontDescriptor ${about} 0 R /Encoding /WinAnsiEncoding >>`
+    );
+  });
   const pictures: string[] = [];
   if (mark) pictures.push(`/Im1 ${picture(mark, INK)} 0 R`);
   if (sign) pictures.push(`/Im2 ${picture(sign, INK)} 0 R`);
@@ -542,7 +512,7 @@ export function offerPdf(offer: ClientOffer, opts: { answersUrl?: string } = {})
   }
   objects[2] = Buffer.from(
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Contents 4 0 R ` +
-      `/Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R /F3 ${serif} 0 R >>${pictures.length ? ` /XObject << ${pictures.join(" ")} >>` : ""} >>` +
+      `/Resources << /Font << ${fonts.map((n, i) => `/F${i + 1} ${n} 0 R`).join(" ")} >>${pictures.length ? ` /XObject << ${pictures.join(" ")} >>` : ""} >>` +
       `${annots.length ? ` /Annots [${annots.map((n) => `${n} 0 R`).join(" ")}]` : ""} >>`,
     "latin1"
   );
