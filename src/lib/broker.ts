@@ -64,12 +64,9 @@ export function clampTarget(v: unknown): number {
 // the ones spent finding companies and on those that get left out.
 export const searchCap = (target: number): number => 10 + 4 * clampTarget(target);
 
-/** One status per company: the stage it is at in the Broker pipeline. The
- *  board reads and writes that stage; the old statuses are carried over by
- *  carriedOver in pipeline.ts. */
+/** One status per company: the stage it is at in the Broker pipeline. */
 export const STATUSES: readonly { id: string; label: string }[] = CHANNELS.broker.stages.map(({ id, label }) => ({ id, label }));
-export type StatusId = string;
-export const isStatus = (s: unknown): s is StatusId => STATUSES.some((x) => x.id === s);
+export const isStatus = (s: unknown): s is string => STATUSES.some((x) => x.id === s);
 
 // ---------------------------------------------------------------------------
 // Where to look

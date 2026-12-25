@@ -32,6 +32,7 @@ export function FindEmails({ count, day }: { count: number; day: string | null }
     let again = 0;
     let misses = 0;
     let finished = false;
+    let out: string[] = [];
     while (here.current) {
       const step: EmailStep | null = await fetch("/api/broker/emails", {
         method: "POST",
@@ -48,6 +49,7 @@ export function FindEmails({ count, day }: { count: number; day: string | null }
       }
       misses = 0;
       found += step.found;
+      out = step.out ?? out;
       // Out of time part-way through these: the same ones again, a few times.
       if (step.later && ++again < 4) continue;
       again = 0;
@@ -61,8 +63,12 @@ export function FindEmails({ count, day }: { count: number; day: string | null }
     if (!here.current) return;
     const what = `${found} ${found === 1 ? "email" : "emails"} found`;
     if (!finished) toast.error(`Stopped early. ${found ? `${what} so far, and saved.` : "Try again in a minute."}`);
-    else if (found) toast.success(what);
-    else toast("No new emails this time");
+    else {
+      // Pressing again can't help while a service is out, so it says which.
+      const why = out.length ? ` ${out.join(". ")}.` : "";
+      if (found) toast.success(why ? `${what}.${why}` : what);
+      else toast(why ? `No new emails.${why}` : "No new emails this time");
+    }
     setLeft(null);
     router.refresh();
   };

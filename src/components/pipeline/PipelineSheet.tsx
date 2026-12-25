@@ -6,17 +6,19 @@
 // that read a note are in lib/pipeline.ts, so the line under the field shows
 // exactly what Save will do.
 //
-// Broker is kept with boxes instead (lib/pipeline-boxes.ts): LinkedIn and email
-// are ticked beside the stage, and a note is only a note. There a row stays
-// where it is while it is being worked, so the next one is never under the
-// pointer by surprise. It is sorted again when the page is next opened.
+// Broker is kept with boxes instead (lib/pipeline-boxes.ts): the steps on
+// LinkedIn and by email are ticked in the stage menu or with the small boxes
+// beside it, and a note is only a note. There a row stays where it is while it
+// is being worked, so the next one is never under the pointer by surprise. It
+// is sorted again when the page is next opened.
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronLeft, Linkedin, Mail as MailIcon, X } from "lucide-react";
 import { toast } from "sonner";
-import { BoxCell, MailCell, StepCell } from "@/components/pipeline/BoxCells";
+import { BoxCell, CompanyCell, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
+import { BOXES, stepsOf } from "@/lib/pipeline-boxes";
 import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayToUrl, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
 
 const ROW = 36;
@@ -36,10 +38,10 @@ const LEAD_WIDTHS: Record<Exclude<ChannelId, "broker">, [number, number, number]
   linkedin: [152, 204, 150],
   instagram: [200, 196, 110],
 };
-/** Broker has more columns. The three widest give way on a smaller screen, so
- *  the notes keep some room. */
-const BROKER_WIDTHS = [40, "clamp(148px, 10.4vw, 184px)", "clamp(154px, 11vw, 196px)", "clamp(210px, 15.8vw, 290px)", 90, 136, 36, 36, 102, undefined, 146];
-const BOX_NAME: Record<Via, string> = { linkedin: "LinkedIn", email: "Email" };
+/** Broker has two boxes and a longer last touch, and shows the day a company
+ *  was generated when it is pointed at. The three widest columns give way on a
+ *  smaller screen, so the notes keep some room. */
+const BROKER_WIDTHS = [40, "clamp(148px, 10.4vw, 184px)", "clamp(154px, 11vw, 196px)", "clamp(210px, 15.8vw, 290px)", 136, 36, 36, 192, undefined, 160];
 /** What an empty sheet says, and what its link back to the finder is called. */
 const EMPTY: Record<ChannelId, [string, string]> = {
   linkedin: ["No leads yet.", "Generate some"],
@@ -52,10 +54,15 @@ const widthsOf = (channel: ChannelId): (number | string | undefined)[] => (chann
 
 const SHEET_FACE = 'var(--font-sheet), "Helvetica Neue", Arial, sans-serif';
 
+/** The sheets this browser has already shown. Its Back button brings an old one
+ *  back as it was, before what was done since, so that one is read again. */
+const SHOWN = new WeakSet<PipelineView>();
+
 /** A row, and the group it was in when the page was opened. */
 type HeldRow = PipelineRow & { home?: Group };
 type HeldView = Omit<PipelineView, "rows"> & { rows: HeldRow[] };
-type Change = { note: string } | { stage: string } | { box: Via; on: boolean } | { date: string } | { events: string[]; aside: boolean };
+/** What can be done to a company on a pipeline kept with boxes. */
+type Change = { note: string } | { stage: string; on: boolean } | { box: Via; on: boolean; step?: number } | { date: string } | { events: string[]; aside: boolean };
 
 export function PipelineSheet({ initial, path, back, mark, tools }: { initial: PipelineView; path: string; back: string; mark: ReactNode; tools?: ReactNode }) {
   const router = useRouter();
@@ -63,19 +70,28 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  /** With boxes: the rows being saved. The others can still be worked. */
+  /** With boxes: the rows being saved, once for each change still on its way.
+   *  The others can still be worked. */
   const [saving, setSaving] = useState<readonly string[]>([]);
+  const queue = useRef(new Map<string, Promise<unknown>>());
   const sends = useRef(0);
   const [dates, setDates] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
-  // A new day or tab arrives as new props. A note being written stays open if
-  // its row is still there: "Find emails" finishing must not throw it away.
+  // A new day or tab arrives as new props. So does the same page read again,
+  // when "Find emails" finishes: then the row being written on is kept, even
+  // when it has moved off the page, so the note is never thrown away.
+  const writing = useRef<{ day: string | null; tab: string; row: HeldRow } | null>(null);
   useEffect(() => {
+    if (SHOWN.has(initial)) router.refresh();
+    SHOWN.add(initial);
     sends.current++;
-    setView(initial);
-    setEditing((id) => (id && initial.rows.some((r) => r.id === id) ? id : null));
-  }, [initial]);
+    const at = writing.current;
+    const here = at && initial.rows.some((r) => r.id === at.row.id);
+    const kept = at && !here && at.day === initial.day && at.tab === initial.tab ? at.row : null;
+    setView(kept ? { ...initial, rows: [...initial.rows, kept] } : initial);
+    if (!here && !kept) setEditing(null);
+  }, [initial, router]);
 
   useEffect(() => {
     if (!dates) return;
@@ -97,6 +113,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [editing]);
+
+  const written = editing ? view.rows.find((r) => r.id === editing) : undefined;
+  useEffect(() => {
+    writing.current = written ? { day: view.day, tab: view.tab, row: written } : null;
+  });
 
   const channel = CHANNELS[view.channel];
   const api = `/api/pipeline/${view.channel}`;
@@ -139,10 +160,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       .then(take);
   };
 
-  /** With boxes: do one thing to one company. Only its row changes, in place. */
-  const act = async (row: PipelineRow, change: Change, said?: string): Promise<boolean> => {
-    if (saving.includes(row.id)) return false;
-    setSaving((ids) => [...ids, row.id]);
+  const send = async (row: PipelineRow, change: Change, said?: string): Promise<boolean> => {
     const turn = ++sends.current;
     const res = await fetch(api, {
       method: "POST",
@@ -150,7 +168,6 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       body: JSON.stringify({ leadId: row.id, ...change, day: view.day, tab: view.tab, limit: loaded }),
     }).catch(() => null);
     const body: { view?: PipelineView; undo?: { events: string[]; aside: boolean } | null; error?: string } | null = await res?.json().catch(() => null);
-    setSaving((ids) => ids.filter((id) => id !== row.id));
     const now = body?.view?.changed;
     if (!res?.ok || !body?.view || !now) {
       toast.error(body?.error ?? "Couldn't save. Try again.");
@@ -168,6 +185,17 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     return true;
   };
 
+  /** With boxes: do one thing to one company. Only its row changes, in place.
+   *  Two quick clicks on the same company are saved one after the other. */
+  const act = async (row: PipelineRow, change: Change, said?: string): Promise<boolean> => {
+    setSaving((ids) => [...ids, row.id]);
+    const mine = (queue.current.get(row.id) ?? Promise.resolve()).then(() => send(row, change, said));
+    queue.current.set(row.id, mine);
+    const ok = await mine;
+    setSaving((ids) => ids.filter((_, i) => i !== ids.indexOf(row.id)));
+    return ok;
+  };
+
   const write = async (row: PipelineRow, text: string) => {
     const note = text.trim();
     if (channel.boxes) {
@@ -178,6 +206,9 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     if (await post({ leadId: row.id, note })) setEditing(null);
   };
   const open = (row: PipelineRow) => {
+    // As in any sheet, clicking another cell keeps what was typed in this one.
+    // Escape and the X still close it without saving.
+    if (channel.boxes && written && written.id !== row.id && draft.trim() !== written.note) void act(written, { note: draft.trim() });
     setEditing(row.id);
     setDraft(row.note);
   };
@@ -186,9 +217,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     if (text) navigator.clipboard.writeText(text).then(() => toast.success(copied ?? "Copied"), () => toast.error("Couldn't copy. Try again."));
   };
 
-  const columns = [...channel.columns, "Generated", "Stage", ...(channel.boxes ? ["LinkedIn", "Email sent"] : []), "Last touch", noteColumn(channel), "Next step"];
+  const columns = [...channel.columns, ...(channel.boxes ? ["Stage", "LinkedIn", "Email sent"] : ["Generated", "Stage"]), "Last touch", noteColumn(channel), "Next step"];
   const span = columns.length;
   const groupIn = (g: Group): Group => (g === "bottom" ? "rest" : g);
+  /** The latest day before today that has any. */
+  const last = view.days.find((d) => d.day < view.today);
   let number = 0;
 
   return (
@@ -298,6 +331,14 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                         {EMPTY[view.channel][1]}
                       </Link>
                     </>
+                  ) : channel.boxes && view.day === view.today && view.tab === "all" && last ? (
+                    <>
+                      Nothing to do here today. Your last list is from{" "}
+                      <Link className="lg-dashed-link" href={href(last.day, "all")}>
+                        {last.label}
+                      </Link>
+                      .
+                    </>
                   ) : view.day === view.today && view.tab === "all" ? (
                     "Nothing generated today. Change the date at the top to see earlier ones."
                   ) : (
@@ -322,6 +363,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                 ...rows.flatMap((r) => {
                   number++;
                   const on = editing === r.id;
+                  const kept = r.kept;
                   const wait = busy || saving.includes(r.id);
                   const dim = !r.open;
                   const quiet = dim ? "var(--text-4)" : "var(--text-3)";
@@ -332,70 +374,84 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                       <td className="tnum" style={{ ...cell, padding: 0, textAlign: "center", fontSize: 12, color: "var(--text-4)" }}>
                         {number}
                       </td>
-                      <td title={r.mail ? `${r.cells[0]}, ${r.cells[2]}` : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
-                        {r.cells[0]}
-                      </td>
-                      <td title={r.mail ? r.cells[1] : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
+                      {kept ? (
+                        <CompanyCell row={r} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }} />
+                      ) : (
+                        <td style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>{r.cells[0]}</td>
+                      )}
+                      <td title={kept ? r.cells[1] : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
                         {r.cells[1]}
                       </td>
-                      {r.mail ? <MailCell mail={r.mail} dim={dim} style={cell} /> : <td style={{ ...cell, color: quiet }}>{r.cells[2]}</td>}
-                      <td className="tnum" style={{ ...cell, color: quiet }}>
-                        {r.generated}
-                      </td>
-                      <td style={{ ...cell, padding: 0, position: "relative" }}>
-                        <select
-                          aria-label={`Stage for ${r.cells[0]}`}
-                          value={r.stage}
-                          disabled={wait}
-                          onChange={(e) => {
-                            const stage = e.target.value;
-                            if (channel.boxes) act(r, { stage }, `${r.cells[0]}: ${stageOf(channel, stage).label}`);
-                            else post({ leadId: r.id, stage });
-                          }}
-                          style={{
-                            appearance: "none",
-                            display: "block",
-                            width: "100%",
-                            height: ROW - 1,
-                            padding: "0 30px 0 12px",
-                            font: "inherit",
-                            color: dim ? "var(--text-4)" : "var(--text)",
-                            background: "transparent",
-                            border: "1px solid transparent",
-                            borderRadius: 0,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {channel.stages.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.label}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown aria-hidden size={14} strokeWidth={2.4} style={{ position: "absolute", right: 10, top: 11, pointerEvents: "none", color: dim ? "var(--text-4)" : "var(--text)" }} />
-                      </td>
-                      {r.boxes &&
-                        (["linkedin", "email"] as const).map((b) => (
-                          <BoxCell
-                            key={b}
-                            name={BOX_NAME[b]}
-                            who={r.cells[0]}
-                            box={r.boxes?.[b] ?? null}
-                            dim={dim}
-                            busy={wait}
-                            onClick={(tick) => act(r, { box: b, on: tick }, tick ? undefined : `${r.cells[0]}: ${BOX_NAME[b]} unticked`)}
+                      {kept ? (
+                        <>
+                          <MailCell mail={kept.mail} dim={dim} style={cell} />
+                          <StageCell
+                            row={r}
+                            kept={kept}
+                            saving={wait}
+                            onStep={(via, step, tick) => act(r, { box: via, step, on: tick }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[step].says} unticked`)}
+                            onStage={(stage, pick) => act(r, { stage, on: pick }, pick ? `${r.cells[0]}: ${stageOf(channel, stage).label}` : `${r.cells[0]}: no longer ${stageOf(channel, stage).label}`)}
                             style={cell}
                           />
-                        ))}
-                      <td style={{ ...cell, color: quiet }}>{r.touch}</td>
-                      {on ? (
+                          {BOXES.map((via) => (
+                            <BoxCell
+                              key={via}
+                              via={via}
+                              row={r}
+                              kept={kept}
+                              busy={wait}
+                              onClick={(tick) => act(r, { box: via, on: tick }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[(kept.boxes[via]?.ticked ?? 1) - 1]?.says} unticked`)}
+                              style={cell}
+                            />
+                          ))}
+                        </>
+                      ) : (
+                        <>
+                          <td style={{ ...cell, color: quiet }}>{r.cells[2]}</td>
+                          <td className="tnum" style={{ ...cell, color: quiet }}>
+                            {r.generated}
+                          </td>
+                          <td style={{ ...cell, padding: 0, position: "relative" }}>
+                            <select
+                              aria-label={`Stage for ${r.cells[0]}`}
+                              value={r.stage}
+                              disabled={busy}
+                              onChange={(e) => post({ leadId: r.id, stage: e.target.value })}
+                              style={{
+                                appearance: "none",
+                                display: "block",
+                                width: "100%",
+                                height: ROW - 1,
+                                padding: "0 30px 0 12px",
+                                font: "inherit",
+                                color: dim ? "var(--text-4)" : "var(--text)",
+                                background: "transparent",
+                                border: "1px solid transparent",
+                                borderRadius: 0,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {channel.stages.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.label}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown aria-hidden size={14} strokeWidth={2.4} style={{ position: "absolute", right: 10, top: 11, pointerEvents: "none", color: dim ? "var(--text-4)" : "var(--text)" }} />
+                          </td>
+                        </>
+                      )}
+                      <td title={kept ? r.touch : undefined} style={{ ...cell, color: quiet }}>
+                        {r.touch}
+                      </td>
+                      {on && !kept ? (
                         <td style={{ ...cell, padding: 0 }}>
                           <input
                             autoFocus
-                            aria-label={channel.boxes ? `Note on ${r.cells[0]}` : `What happened with ${r.cells[0]}`}
+                            aria-label={`What happened with ${r.cells[0]}`}
                             value={draft}
                             maxLength={MAX_NOTE}
-                            placeholder={channel.boxes ? "Add a note" : "Write what happened"}
+                            placeholder="Write what happened"
                             onChange={(e) => setDraft(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") write(r, draft);
@@ -420,17 +476,17 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                               whiteSpace: "nowrap",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
-                              color: !r.note ? "var(--text-4)" : channel.boxes && r.open ? "var(--text-2)" : NOTE_INK[r.group],
+                              color: !r.note ? "var(--text-4)" : kept && r.open ? "var(--text-2)" : NOTE_INK[r.group],
                               border: 0,
                               cursor: "text",
                             }}
                           >
-                            {r.note || (channel.boxes ? "Add a note" : "Write what happened")}
+                            {r.note || (kept ? "Add a note" : "Write what happened")}
                           </button>
                         </td>
                       )}
-                      {r.boxes ? (
-                        <StepCell row={r} today={view.today} busy={wait} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
+                      {kept ? (
+                        <StepCell row={r} kept={kept} today={view.today} busy={wait} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
                       ) : (
                         <td style={{ ...cell, color: quiet }}>
                           {r.action.href ? (
@@ -461,13 +517,30 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                               {p}
                             </button>
                           ))}
-                          <span style={{ flex: 1 }} />
-                          {!channel.boxes && (
-                            <span aria-live="polite" style={{ fontSize: 13, color: "var(--text-2)" }}>
-                              {readingLine(channel, reading, view.today, r.emailReady)}
-                            </span>
+                          {kept ? (
+                            // The column is narrow here, so a note is written across the sheet.
+                            <input
+                              autoFocus
+                              className="lg-field"
+                              aria-label={`Note on ${r.cells[0]}`}
+                              value={draft}
+                              maxLength={MAX_NOTE}
+                              placeholder={`Note on ${r.cells[0]}, only for you`}
+                              onChange={(e) => setDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") write(r, draft);
+                              }}
+                              style={{ flex: 1, height: 32, font: "inherit" }}
+                            />
+                          ) : (
+                            <>
+                              <span style={{ flex: 1 }} />
+                              <span aria-live="polite" style={{ fontSize: 13, color: "var(--text-2)" }}>
+                                {readingLine(channel, reading, view.today)}
+                              </span>
+                            </>
                           )}
-                          <button type="button" className="lg-btn lg-btn-primary" disabled={wait || (channel.boxes ? draft.trim() === r.note : !draft.trim())} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
+                          <button type="button" className="lg-btn lg-btn-primary" disabled={wait || (kept ? draft.trim() === r.note : !draft.trim())} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
                             Save
                           </button>
                           <button type="button" className="lg-btn lg-btn-ghost" aria-label="Close without saving" title="Close" onClick={() => setEditing(null)} style={{ flex: "none", width: 30, height: 30, padding: 0 }}>

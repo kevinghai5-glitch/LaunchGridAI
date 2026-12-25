@@ -746,7 +746,7 @@ check("I10 an address never costs a search", addr.length > 500 && !/searchOnce|s
 check("I10b cheapest first: their site, then the finders, then the mailbox check of a guess", addr.indexOf("readAddresses(") > 0 && addr.indexOf("readAddresses(") < addr.indexOf("for (const f of FINDERS)") && addr.indexOf("for (const f of FINDERS)") < addr.indexOf("guessOrder("));
 check("I10c a finder is never asked the same thing twice, and what it said is kept", /let got = await asked\(userId, f\.id, subject\);[\s\S]{0,400}got = await askFinder\(f\.id, who, domain\);/.test(addr) && /if \(fresh\) await keep\(userId, c\.id, f\.id, subject, read\.hit !== null, got\);/.test(addr));
 check("I10d a finder whose free allowance is used is skipped, not paid for", /if \(\(await used\(userId, f\.id\)\) >= f\.free\) continue;/.test(addr) && /\(await used\(userId, CHECKER\.id\)\) >= CHECKER\.free\) return null;/.test(io));
-check("I10e a found address goes to the mailbox check, and one that doesn't exist is dropped", /const verdict = await checkOnce\(userId, c\.id, read\.hit\.email, until\);\s*if \(verdict === "invalid"\) \{[\s\S]{0,200}c = await update\(c\.id, tried\);\s*continue;/.test(addr));
+check("I10e a found address goes to the mailbox check, and one that doesn't exist is dropped", /const verdict = await checkOnce\(userId, c\.id, read\.hit\.email, until, out\);\s*if \(verdict === "invalid"\) \{[\s\S]{0,200}c = await update\(c\.id, tried\);\s*continue;/.test(addr));
 check("I10f a checked guess is saved as a guess, never as their email", /emailGuess: email, emailGuessWhy:[^\n]*emailCheck: "valid"/.test(addr) && !/email: email\b/.test(addr));
 check("I10g nothing is sent to a service that might answer after the step ends", /if \(Date\.now\(\) \+ FINDER_MS\[f\.id\] > until\) return \{ row: c, later: true \};/.test(addr) && /Date\.now\(\) \+ CHECK_MS > until/.test(io));
 check("I10h the freight filing is read before a search is spent on who runs the company", inFill("await registry(userId, c)") > 0 && inFill("await registry(userId, c)") < inFill('kind: "leader"'));
@@ -762,10 +762,16 @@ check("F6 a query is looked up before it is sent", /brokerSearch\.findUnique\([\
 check("F6b and searchWeb is called nowhere else", (io.match(/searchWeb\(/g) ?? []).length === 1);
 check("F6c companies already on file are skipped, not overwritten", /brokerCompany\.createMany\(\{[^}]*skipDuplicates: true/.test(io));
 check("F6d a second row with the same domain is turned away", /isRepeat\(e\)[\s\S]{0,300}dropReason: "repeat"/.test(io));
-check("F6e clearing stamps the row", /deletedAt: change\.cleared \? new Date\(\) : null/.test(io));
+check("F6e clearing stamps the row", /deletedAt: cleared \? new Date\(\) : null/.test(io));
 check("F6f every step is stamped so it is done once", ["siteSearchedAt: new Date()", "scannedAt: new Date()", "leaderSearchedAt: new Date()", "addressScanAt: new Date()", "registryAt: new Date()"].every((s) => io.includes(s)));
 check("F6h their own site is read before a search is spent on who runs it", io.indexOf("await readSite(") > 0 && io.indexOf("await readSite(") < io.indexOf("leaderQuery(c)") && /if \(!c\.leaderName && !c\.leaderSearchedAt\)/.test(io));
 check("F6i a name from their own site outranks one from a search", /facts\.leader \?\? \(site\.owner[^\n]*\) \?\? fromSearch/.test(io));
+check("F6j a run is only carried on when it is the same list, asked for today; any other is ended and what it found is kept", /going\.find\(\(r\) => r\.lane === lane && r\.target === target && isToday\(r\)\)/.test(io) && /data: \{ status: "done" \} \}\);\s+return view\(await prisma\.brokerRun\.create/.test(io) && /return isToday\(run\) \? last : \{ \.\.\.last, running: false \};/.test(io));
+check("F6k one slow mail server can't hold up a whole list", /if \(found\.later && !row\.scannedAt\) return \{ id: c\.id, ready: false \};/.test(io));
+{
+  const card = read("src/app/(dashboard)/broker/broker-generator.tsx");
+  check("F6l opening the page never starts a search, and one that is going can be stopped", /useState<"stopped" \| "stuck" \| null>\("stopped"\)/.test(card) && /const runningId = run\?\.running && !paused \? run\.id : null;/.test(card) && /\{paused \? "Keep looking" : "Stop"\}/.test(card));
+}
 check("F6g a run's searches are capped", /searchCap\(run\.target\)/.test(io) && /run\.searches \+ spent < cap/.test(io));
 for (const url of ["https://www.linkedin.com/company/example", "https://linkedin.com/in/jo", "http://ca.linkedin.com/company/x", "not a url"]) check(`F7 ${url} may not be fetched`, !mayFetch(url));
 check("F7b any other site may", mayFetch("https://exampleitgroup.com/") && mayFetch("https://notlinkedin.com/"));

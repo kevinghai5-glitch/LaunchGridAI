@@ -49,11 +49,12 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
   const [count, setCount] = useState(String(DEFAULT_TARGET));
   const [run, setRun] = useState(latest);
   const [starting, setStarting] = useState(false);
-  const [stuck, setStuck] = useState(false);
+  // A search spends credits, so one only goes on when it is asked to: a run
+  // that is unfinished when the page opens is paused.
+  const [paused, setPaused] = useState<"stopped" | "stuck" | null>("stopped");
 
-  // Walk the run forward one step at a time until it is done. Leaving the page
-  // pauses it; coming back carries on.
-  const runningId = run?.running && !stuck ? run.id : null;
+  // Walk the run forward one step at a time until it is done.
+  const runningId = run?.running && !paused ? run.id : null;
   useEffect(() => {
     if (!runningId) return;
     let live = true;
@@ -74,7 +75,7 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
         misses = !step || step.failed ? misses + 1 : 0;
         if (misses === 3) {
           router.refresh();
-          return setStuck(true);
+          return setPaused("stuck");
         }
         await new Promise((r) => setTimeout(r, misses ? 2000 : (step?.waitMs ?? 0)));
       }
@@ -99,7 +100,7 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
     const body = await res?.json().catch(() => null);
     setStarting(false);
     if (!res?.ok || !body?.run) return void toast.error(body?.error ?? "Couldn't start. Try again.");
-    setStuck(false);
+    setPaused(null);
     setRun(body.run);
   };
 
@@ -162,21 +163,19 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
 
       {run && (run.running || run.note || run.found > 0 || run.drops.length > 0) && (
         <div role="status" className="flex items-center" style={{ gap: 14, marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line-strong)" }}>
-          {run.running && !stuck && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
+          {runningId && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Progress while it runs. Once it's done, the companies are in
+            {/* How far it got, while it runs and after. The companies are in
                 the pipeline under this card. */}
-            {run.running && (
-              <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
-                {laneOf(run.lane)?.label ?? run.lane}: found {run.found} of {run.target}
+            <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
+              {laneOf(run.lane)?.label ?? run.lane}: found {run.found} of {run.target}
+            </div>
+            {run.running ? (
+              <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>
+                {paused === "stuck" ? "The search stopped answering. What it found is saved." : paused ? "Stopped. What it found is saved." : "Keep this page open."}
               </div>
-            )}
-            {stuck ? (
-              <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>The search stopped answering. What it found is saved.</div>
-            ) : run.running ? (
-              <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>Keep this page open.</div>
             ) : (
-              run.note && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{run.note}</div>
+              run.note && <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>{run.note}</div>
             )}
             {run.drops.length > 0 && (
               <div style={{ fontSize: 13, color: "var(--text-4)", marginTop: 2 }}>Left out: {run.drops.map((d) => `${d.count} ${d.why}`).join(" · ")}</div>
@@ -185,9 +184,18 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
               Searches used: {run.searches} of {run.cap}
             </div>
           </div>
-          {stuck && (
-            <button type="button" className="lg-btn lg-btn-secondary" onClick={() => setStuck(false)}>
-              Keep looking
+          {run.running && (
+            <button
+              type="button"
+              className="lg-btn lg-btn-secondary"
+              disabled={starting}
+              onClick={() => {
+                setPaused(paused ? null : "stopped");
+                // What it found so far is in the pipeline under this card.
+                if (!paused) router.refresh();
+              }}
+            >
+              {paused ? "Keep looking" : "Stop"}
             </button>
           )}
         </div>

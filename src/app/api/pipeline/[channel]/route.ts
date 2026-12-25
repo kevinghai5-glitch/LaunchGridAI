@@ -3,9 +3,10 @@
  *  POST { leadId, note } writes what happened; POST { leadId, stage } picks the
  *  stage by hand. Both answer with the sheet as it now stands.
  *
- *  Broker is kept with boxes, so it also takes { box, on } for a tick or an
- *  untick, { date } for the day to follow up, and { events, aside } to take a
- *  change back. It answers with `undo` beside the sheet. */
+ *  Broker is kept with boxes instead. It takes { note }, { stage, on },
+ *  { box, on } for the small box or { box, step, on } for one step of it,
+ *  { date } for the day to follow up, and { events, aside } to take a change
+ *  back. It answers with `undo` beside the sheet. */
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
@@ -32,8 +33,8 @@ const bodySchema = viewSchema
 const leadId = z.string().min(1).max(64);
 const actionSchema = z.union([
   z.object({ leadId, note: z.string().trim().max(MAX_NOTE) }),
-  z.object({ leadId, stage: z.string().min(1).max(40) }),
-  z.object({ leadId, box: z.enum(["linkedin", "email"]), on: z.boolean() }),
+  z.object({ leadId, stage: z.string().min(1).max(40), on: z.boolean() }),
+  z.object({ leadId, box: z.enum(["linkedin", "email"]), on: z.boolean(), step: z.number().int().min(0).max(9).optional() }),
   z.object({ leadId, date: z.string().refine(isDay) }),
   z.object({ leadId, events: z.array(z.string().max(64)).min(1).max(100), aside: z.boolean() }),
 ]);

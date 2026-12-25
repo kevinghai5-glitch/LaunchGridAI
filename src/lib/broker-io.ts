@@ -17,7 +17,7 @@
 
 import { Prisma, type BrokerCompany, type BrokerRun } from "@prisma/client";
 import { dayOf } from "@/lib/pipeline";
-import { brokerStages, setStage } from "@/lib/pipeline-io";
+import { brokerEmailed, brokerStages } from "@/lib/pipeline-io";
 import { prisma } from "@/lib/prisma";
 import { csvCell } from "@/lib/call-queue-csv";
 import { domainOf, withDeadline } from "@/lib/lead-gen";
@@ -26,7 +26,7 @@ import { searchReady, searchWeb, type SerperSearch } from "@/lib/serper";
 import type { SearchResult } from "@/lib/linkedin-leads";
 import { fetchSitemap, fetchWebsitePage } from "@/lib/website-analyzer";
 import { CHECK_MS, FINDER_MS, askFinder, askRegistry, checkMailbox, serviceOn, servicesOn, type Answer } from "@/lib/broker-email-io";
-import { FINDER_READS, REGISTRY, finderSubject, mcIn, nameParts, officerLeader, qevRead, registryAsk, registryPick, usdotIn } from "@/lib/broker-email";
+import { FINDER_READS, REGISTRY, finderSubject, mcIn, nameParts, officerLeader, qevRead, registryAsk, registryPick, usdotIn, type Refusal } from "@/lib/broker-email";
 import {
   CHECKER,
   CSV_HEADERS,
@@ -72,7 +72,6 @@ import {
   type PublishedEmail,
   type SitePage,
   type StackSignal,
-  type StatusId,
 } from "@/lib/broker";
 
 /** Longer than the step route's 60s, so a live step always outlasts its lease. */
@@ -137,15 +136,26 @@ async function view(run: BrokerRun): Promise<BrokerRunView> {
   };
 }
 
+const isToday = (run: BrokerRun): boolean => dayOf(run.createdAt) === dayOf(new Date());
+
+/** The last run. One left unfinished on an earlier day is over: carrying it on
+ *  would file the new companies under that day. */
 export async function latestBrokerRun(userId: string): Promise<BrokerRunView | null> {
   const run = await prisma.brokerRun.findFirst({ where: { userId, deletedAt: null }, orderBy: { createdAt: "desc" } });
-  return run && view(run);
+  if (!run) return null;
+  const last = await view(run);
+  return isToday(run) ? last : { ...last, running: false };
 }
 
-/** Start a run, or hand back the one still going. */
+/** Start a run. The one still going is handed back when it is the same list,
+ *  asked for today. Any other is ended first. What it found is kept, and a
+ *  company it found but hadn't filled in goes to the next list in its lane. */
 export async function startBrokerRun(userId: string, lane: string, target: number): Promise<BrokerRunView> {
-  const going = await prisma.brokerRun.findFirst({ where: { userId, status: "running", deletedAt: null } });
-  return view(going ?? (await prisma.brokerRun.create({ data: { userId, lane, target } })));
+  const going = await prisma.brokerRun.findMany({ where: { userId, status: "running", deletedAt: null }, orderBy: { createdAt: "desc" } });
+  const same = going.find((r) => r.lane === lane && r.target === target && isToday(r));
+  if (same) return view(same);
+  if (going.length) await prisma.brokerRun.updateMany({ where: { id: { in: going.map((r) => r.id) } }, data: { status: "done" } });
+  return view(await prisma.brokerRun.create({ data: { userId, lane, target } }));
 }
 
 // ---------------------------------------------------------------------------
@@ -458,8 +468,11 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
   // 4. Their address, from the free sources. No search is spent on it.
   const found = await address(userId, c, until);
   c = found.row;
-  // Out of time part-way: what was done is kept, the next step carries on.
-  if (found.later) return { id: c.id, ready: false };
+  // Out of time part-way: what was done is kept, the next step carries on. Only
+  // once, though. A mail server too slow to answer would hold up the whole list
+  // for good, so after a full step on its address the company goes in as it is,
+  // and "Find emails" can try it again.
+  if (found.later && !row.scannedAt) return { id: c.id, ready: false };
 
   await save({ hook: hookFor({ ...c, stack: stackOf(c.stack) }) });
   return { id: c.id, ready: true };
@@ -492,10 +505,17 @@ async function used(userId: string, service: string): Promise<number> {
   return prisma.brokerLookup.count({ where: { userId, service, charged: true, createdAt: { gte: since } } });
 }
 
+/** Why a service can't answer today, in words, when it is one he can do
+ *  something about. Being slow or busy isn't. */
+function sayOut(out: Set<string>, name: string, reason: Refusal): void {
+  if (reason === "quota") out.add(`${name}'s free allowance is used up`);
+  if (reason === "key") out.add(`${name} refused its key`);
+}
+
 /** One mailbox check, unless this address was checked before. Null when the
  *  checker is off, has no checks left today, has no time left in this step,
  *  or didn't answer: the address is then simply not checked yet. */
-async function checkOnce(userId: string, companyId: string, email: string, until: number): Promise<Check | null> {
+async function checkOnce(userId: string, companyId: string, email: string, until: number, out: Set<string>): Promise<Check | null> {
   if (!serviceOn(CHECKER.env)) return null;
   const before = await asked(userId, CHECKER.id, email);
   if (before) {
@@ -505,6 +525,7 @@ async function checkOnce(userId: string, companyId: string, email: string, until
   if (Date.now() + CHECK_MS > until || (await used(userId, CHECKER.id)) >= CHECKER.free) return null;
   const got = await checkMailbox(email);
   const read = got ? qevRead(got.status, got.body) : null;
+  if (read && !read.ok) sayOut(out, CHECKER.name, read.reason);
   if (!got || !read || !read.ok) return null;
   // "unknown" is free and often a slow mail server: not kept, so it can be asked again.
   if (read.check !== "unknown") await keep(userId, companyId, CHECKER.id, email, read.charged, got);
@@ -540,8 +561,9 @@ async function registry(userId: string, c: BrokerCompany): Promise<BrokerCompany
 
 /** Their address, cheapest source first: more of their own site, then each
  *  free finder in turn, then a mailbox check of the likeliest formats.
- *  `later` is true when this step ran out of time part-way. */
-export async function address(userId: string, row: BrokerCompany, until: number): Promise<{ row: BrokerCompany; later: boolean }> {
+ *  `later` is true when this step ran out of time part-way. `out` collects the
+ *  services that turned it away. */
+export async function address(userId: string, row: BrokerCompany, until: number, out: Set<string> = new Set()): Promise<{ row: BrokerCompany; later: boolean }> {
   let c = row;
   if (!c.website || !c.domain) return { row: c, later: false };
   const domain = c.domain;
@@ -585,6 +607,7 @@ export async function address(userId: string, row: BrokerCompany, until: number)
     const read = got ? FINDER_READS[f.id](got.status, got.body) : null;
     // No answer, or a refusal (allowance spent, too fast, key refused):
     // nothing was charged, and it can be asked another time.
+    if (read && !read.ok) sayOut(out, f.name, read.reason);
     if (!got || !read || !read.ok) continue;
     if (fresh) await keep(userId, c.id, f.id, subject, read.hit !== null, got);
     const tried = { emailAsked: [...c.emailAsked, f.id] };
@@ -593,7 +616,7 @@ export async function address(userId: string, row: BrokerCompany, until: number)
       continue;
     }
     // Whatever the finder says of it, the mailbox is checked when it can be.
-    const verdict = await checkOnce(userId, c.id, read.hit.email, until);
+    const verdict = await checkOnce(userId, c.id, read.hit.email, until, out);
     if (verdict === "invalid") {
       // The mailbox doesn't exist: the finder was wrong. On to the next.
       c = await update(c.id, tried);
@@ -614,7 +637,7 @@ export async function address(userId: string, row: BrokerCompany, until: number)
   // A finder's address the checker hasn't seen (it was off, or out of checks
   // that day).
   if (c.email && finderOf(c.emailKind) && c.emailCheckBy !== CHECKER.name && serviceOn(CHECKER.env)) {
-    const verdict = await checkOnce(userId, c.id, c.email, until);
+    const verdict = await checkOnce(userId, c.id, c.email, until, out);
     if (verdict === "invalid") c = await update(c.id, { email: null, emailSource: null, emailKind: null, emailCheck: null, emailCheckBy: null });
     else if (verdict) c = await update(c.id, { emailCheck: verdict, emailCheckBy: CHECKER.name });
   }
@@ -627,7 +650,7 @@ export async function address(userId: string, row: BrokerCompany, until: number)
     let settled: Prisma.BrokerCompanyUncheckedUpdateInput | null = null;
     let rejected = 0;
     for (const email of order) {
-      const verdict = await checkOnce(userId, c.id, email, until);
+      const verdict = await checkOnce(userId, c.id, email, until, out);
       if (verdict === "invalid") {
         rejected++;
         continue;
@@ -865,16 +888,12 @@ export async function brokerRows(userId: string, runId: string): Promise<BrokerR
   }));
 }
 
-/** Move a row to a stage, or clear it. The stage is the Broker pipeline's:
- *  a company has one status, and the pipeline keeps it. Clearing only stamps
- *  the row: it stays in the table for good, so the company can never be found
- *  again. */
-export async function updateBrokerCompany(userId: string, id: string, change: { status?: StatusId; cleared?: boolean }): Promise<boolean> {
-  if (change.status && !(await setStage(userId, "broker", id, change.status))) return false;
-  if (change.cleared === undefined) return Boolean(change.status);
+/** Clear a company, or bring it back. Clearing only stamps the row: it stays
+ *  in the table for good, so the company can never be found again. */
+export async function clearBrokerCompany(userId: string, id: string, cleared: boolean): Promise<boolean> {
   const { count } = await prisma.brokerCompany.updateMany({
     where: { id, userId, runId: { not: null } },
-    data: { deletedAt: change.cleared ? new Date() : null },
+    data: { deletedAt: cleared ? new Date() : null },
   });
   return count > 0;
 }
@@ -891,7 +910,8 @@ const placeOf = (c: BrokerCompany): string => `${c.runId}:${c.id}`;
 
 /** The companies on the pipeline whose address another free lookup could still
  *  find or confirm, made on this day (null: any day). Not the ones that are
- *  over: closed, or not interested. */
+ *  over: closed, or not interested. Not the ones already emailed either: the
+ *  address on the row has to stay the one that was written to. */
 async function openForEmail(userId: string, day: string | null): Promise<BrokerCompany[]> {
   const [rows, on] = await Promise.all([
     prisma.brokerCompany.findMany({
@@ -900,9 +920,9 @@ async function openForEmail(userId: string, day: string | null): Promise<BrokerC
     }),
     servicesLeft(userId),
   ]);
-  const stages = await brokerStages(userId, rows);
+  const [stages, emailed] = await Promise.all([brokerStages(userId, rows), brokerEmailed(userId)]);
   return rows
-    .filter((c) => (!day || (c.run && dayOf(c.run.createdAt) === day)) && !["closed", "dead"].includes(stages.get(c.id) ?? "") && ((!c.email && !c.addressScanAt) || emailOpen(c, on)))
+    .filter((c) => !emailed.has(c.id) && (!day || (c.run && dayOf(c.run.createdAt) === day)) && !["closed", "dead"].includes(stages.get(c.id) ?? "") && ((!c.email && !c.addressScanAt) || emailOpen(c, on)))
     .sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
 }
 
@@ -918,6 +938,8 @@ export interface EmailStep {
   next: string | null;
   /** This step ran out of time: ask again from the same place first. */
   later?: boolean;
+  /** Services that turned it away, in words. */
+  out?: string[];
   /** Something else is working on this list right now. Try again shortly. */
   busy?: boolean;
 }
@@ -938,10 +960,11 @@ export async function stepBrokerEmails(userId: string, day: string | null, from:
   if (lease.count === 0) return { left: ahead.length, found: 0, next: from, busy: true };
   try {
     const until = now.getTime() + STEP_MS;
+    const out = new Set<string>();
     const after = await Promise.all(
       batch.map(async (c) => {
         const filed = c.lane === "freight" && !c.registryAt ? await registry(userId, c) : c;
-        return address(userId, filed, until);
+        return address(userId, filed, until, out);
       })
     );
     const left = ahead.length - batch.length;
@@ -950,6 +973,7 @@ export async function stepBrokerEmails(userId: string, day: string | null, from:
       found: after.filter((a, i) => a.row.email && !batch[i].email).length,
       next: left ? placeOf(batch[batch.length - 1]) : null,
       ...(after.some((a) => a.later) ? { later: true } : {}),
+      ...(out.size ? { out: Array.from(out) } : {}),
     };
   } finally {
     await prisma.brokerRun.updateMany({ where: { id: runId }, data: { lockedUntil: null } });

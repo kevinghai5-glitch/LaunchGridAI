@@ -7,7 +7,7 @@
 // G  Toronto days and the date filter
 // H  the three pipelines never share a row
 // I  the business in a role         J  the source
-// K  Broker's two boxes, plain notes, follow-up days and undo
+// K  Broker's steps, boxes, plain notes, follow-up days and undo
 
 import { existsSync, readFileSync } from "node:fs";
 import {
@@ -15,7 +15,6 @@ import {
   CHANNEL_IDS,
   FOLLOW_UP,
   NONE,
-  carriedOver,
   REPLY,
   actionFor,
   addDays,
@@ -43,15 +42,15 @@ import {
   sentInARow,
   stageCounts,
   stepLabel,
-  stepShown,
   summaryLine,
   touchLabel,
   weekdayOf,
   type LeadState,
   type PastEvent,
   type Reading,
+  type Via,
 } from "@/lib/pipeline";
-import { boxesOf, clickMeans, firstsOn, replay, unticked, type PastAction, type Worked } from "@/lib/pipeline-boxes";
+import { BOXES, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction, type Worked } from "@/lib/pipeline-boxes";
 import { emailWords, type EmailFacts } from "@/lib/broker";
 
 let passed = 0;
@@ -74,12 +73,12 @@ const brief = (r: Reading): [string, string, string | null] => [r.stage, r.next,
 /** Write notes one after another, the way the page does, and keep the history. */
 function write(channel: typeof linkedin, notes: readonly [string, string][], start = newState(channel)): { state: LeadState; last: Reading; events: PastEvent[] } {
   let state = start;
-  let last: Reading = { kind: "note", stage: state.stage, next: state.next, dueOn: state.dueOn, via: state.via };
+  let last: Reading = { kind: "note", stage: state.stage, next: state.next, dueOn: state.dueOn };
   const events: PastEvent[] = [];
   for (const [text, today] of notes) {
     last = readNote(channel, text, { ...state, sent: sentInARow(events) }, today);
     events.push({ kind: last.kind, oldStage: state.stage, newStage: last.stage });
-    state = { stage: last.stage, next: last.next, dueOn: last.dueOn, sent: sentInARow(events), via: last.via };
+    state = { stage: last.stage, next: last.next, dueOn: last.dueOn, sent: sentInARow(events) };
   }
   return { state, last, events };
 }
@@ -129,7 +128,7 @@ for (const text of ["Sent a request", "Sent a connection request", "Invited"]) {
 }
 for (const text of ["Looked at his profile", "Roof company, two crews", ""]) {
   const before = at("connected");
-  eq(`A10 "${text}" changes nothing`, readNote(linkedin, text, before, WED), { kind: "note", stage: "connected", next: "message", dueOn: null, via: null });
+  eq(`A10 "${text}" changes nothing`, readNote(linkedin, text, before, WED), { kind: "note", stage: "connected", next: "message", dueOn: null });
 }
 eq("A11 every quick pick lands on its own row of the table", linkedin.quickPicks.map((p) => kindOf(linkedin, p, WED)), ["request", "accepted", "message", "reply", "booked", "dead"]);
 eq("A12 the line under the field", readingLine(linkedin, readNote(linkedin, "Replied, wants to know the price", at("connected"), WED), WED), "Stage: Replied. Next step: Reply.");
@@ -157,9 +156,9 @@ eq("B6b a day already gone is not a plan", dateIn("Messaged him Dec 20", WED), n
   }
   eq("B7 no note moves any stage backwards", backwards, 0);
   eq("B7b a request logged late changes nothing on a lead already talking", brief(readNote(linkedin, "Sent a request", at("replied"), WED)), ["replied", REPLY, null]);
-  eq("B7c only the dropdown goes back", brief(pickStage(linkedin, "connected", at("booked"), WED)), ["connected", "message", null]);
-  eq("B7d …and each hand-picked stage sets its own step", linkedin.stages.map((s) => linkedin.steps[pickStage(linkedin, s.id, at("new"), WED).next]), ["Connect", "Check if accepted", "Message", "Follow up", "Reply", "Prep the demo"]);
-  eq("B7e a hand-picked Messaged is followed up in 3 days", pickStage(linkedin, "messaged", at("new"), MON).dueOn, "2026-12-10");
+  eq("B7c only the dropdown goes back", brief(pickStage(linkedin, "connected", WED)), ["connected", "message", null]);
+  eq("B7d …and each hand-picked stage sets its own step", linkedin.stages.map((s) => linkedin.steps[pickStage(linkedin, s.id, WED).next]), ["Connect", "Check if accepted", "Message", "Follow up", "Reply", "Prep the demo"]);
+  eq("B7e a hand-picked Messaged is followed up in 3 days", pickStage(linkedin, "messaged", MON).dueOn, "2026-12-10");
 }
 eq("B8 a new note brings back a lead that had nothing left to do", brief(readNote(linkedin, "They replied", at("messaged", { next: NONE }), WED)), ["replied", REPLY, null]);
 
@@ -218,23 +217,7 @@ eq("D9 a follow logged late changes nothing", brief(readNote(instagram, "Followe
 // ── E: Broker ───────────────────────────────────────────────────────────────
 eq("E0 the Broker stages", broker.stages.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Call booked", "Applied", "Closed", "Not interested"]);
 eq("E0b each stage's own next step", broker.stages.map((s) => broker.steps[s.next]), ["Connect", "Check if accepted", "Message", "Follow up", "Reply", "Prep the call", "Check on the deal", "None", "None"]);
-eq("E0c there are no quick picks: the boxes do that, and a note is only a note", broker.quickPicks, []);
-const br = (stage: string, more: Partial<LeadState> = {}): LeadState => at(stage, more, broker);
-for (const text of ["Emailed", "Sent an email", "Sent the email"]) {
-  const r = readNote(broker, text, br("request"), "2026-12-19");
-  eq(`E2 "${text}" is Messaged, by email`, [r.stage, r.next, r.via], ["messaged", FOLLOW_UP, "email"]);
-}
-eq("E2b a LinkedIn message is Messaged, by LinkedIn", readNote(broker, "Sent a message", br("connected"), WED).via, "linkedin");
-eq('E3 "booked" is Call booked', brief(readNote(broker, "Booked a call", br("replied"), WED)), ["booked", "prep", null]);
-eq('E4 "applied" is Applied', brief(readNote(broker, "They applied", br("booked"), WED)), ["applied", "deal", null]);
-eq('E5 "closed" is Closed, with nothing left to do', brief(readNote(broker, "Closed", br("applied"), WED)), ["closed", NONE, null]);
-eq("E5b …but not when the note says they aren't interested", kindOf(broker, "Not interested, closed the file", WED), "dead");
-eq("E6 accepting after an email stays Messaged, and the next step is Message", brief(readNote(broker, "They accepted", br("messaged", { via: "email", dueOn: "2026-12-22" }), "2026-12-20")), ["messaged", "message", null]);
-eq("E7 Broker is weekend work: a Saturday stays a Saturday", readNote(broker, "Sent an email", br("request"), WED).dueOn, "2026-12-26");
-eq("E7b …the 4-day one too", followUp(broker, 2, WED).dueOn, "2026-12-27");
-eq("E8 a request with a found address not yet used becomes Email", [stepShown(broker, "check", true), stepShown(broker, "check", false)], ["email", "check"]);
-eq("E8b …and only that step, and only on Broker", [stepShown(broker, "message", true), stepShown(linkedin, "check", true)], ["message", "check"]);
-eq("E8c what it is called", [stepLabel(broker, stepShown(broker, "check", true), null, WED), stepLabel(broker, "check", null, WED)], ["Email", "Check if accepted"]);
+eq("E0c a note there is never read: no quick picks and no rules", [broker.quickPicks, broker.rules], [[], []]);
 {
   const reach = { href: "https://www.linkedin.com/in/example", email: "jo@example.com", dm: null, followUpDm: null };
   const guessOnly = { ...reach, email: null };
@@ -244,27 +227,6 @@ eq("E8c what it is called", [stepLabel(broker, stepShown(broker, "check", true),
   eq("E9d with no found address nothing is copied, whatever was used last", actionFor(broker, FOLLOW_UP, guessOnly, "email"), { href: reach.href, copy: null, copied: null });
   eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 15", "Emails today, 20"]);
 }
-eq("E11 the LinkedIn rows of the table hold here too", ["Sent a request", "They accepted", "No reply", "I replied", "Said next week", "Not a fit"].map((t) => kindOf(broker, t, WED)), ["request", "accepted", "silent", "answered", "later", "dead"]);
-{
-  // The status the Broker board used to keep, carried over.
-  const was = (old: string) => {
-    const s = carriedOver(broker, old);
-    return s && [s.stage, broker.steps[s.next], s.via];
-  };
-  eq("E12 new starts like any other lead", [carriedOver(broker, "new"), carriedOver(broker, "something else")], [null, null]);
-  eq("E12b emailed is Messaged, by email", was("emailed"), ["messaged", "Follow up", "email"]);
-  eq("E12c …with its follow-up due now, as the first one sent", [groupOf(carriedOver(broker, "emailed")!.next, carriedOver(broker, "emailed")!.dueOn, WED), carriedOver(broker, "emailed")!.sent], ["today", 1]);
-  eq("E12d connected, replied, call booked, applied via link and closed keep their stage", ["connected", "replied", "call_booked", "applied", "closed"].map(was), [
-    ["connected", "Message", null],
-    ["replied", "Reply", null],
-    ["booked", "Prep the call", null],
-    ["applied", "Check on the deal", null],
-    ["closed", "None", null],
-  ]);
-  eq("E12e dead is Not interested, with nothing left to do", was("dead"), ["dead", "None", null]);
-  eq("E12f a carried-over lead moves on like any other", brief(readNote(broker, "They replied", carriedOver(broker, "emailed")!, WED)), brief(readNote(broker, "They replied", br("messaged", { via: "email", sent: 1 }), WED)));
-}
-
 // ── F: groups, order and counts ─────────────────────────────────────────────
 {
   const t = (iso: string): Date => new Date(iso);
@@ -465,131 +427,193 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 {
   const brokerIo = read("src/lib/broker-io.ts");
   check("J19 Broker companies: handed over by a list and not cleared, or already worked", /prisma\.brokerCompany\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));
-  check("J20 a guessed address never becomes an Email step", /const found = mail\.as === "theirs" \? mail\.email : null;/.test(IO) && /email: found,/.test(IO) && /emailReady: Boolean\(found\)/.test(IO) && !/emailGuess(?!: true|Why: true)/.test(IO));
-  check("J21 an address already used is not offered again", /emailReady: s\.emailReady && !worked\.done\.email/.test(IO));
-  check("J22 one status per company: the board writes the pipeline's stage", /if \(change\.status && !\(await setStage\(userId, "broker", id, change\.status\)\)\) return false;/.test(brokerIo) && !/data: \{[^}]*status:/.test(brokerIo));
-  check("J22b …and the board and the CSV read it back", (brokerIo.match(/await brokerStages\(userId, rows\)/g) ?? []).length === 3 && /status: stages\.get\(c\.id\) \?\? c\.status/.test(brokerIo));
-  check("J22c the old status is carried over when nothing is written yet", /start: carriedOver\(CHANNELS\.broker, c\.status\)/.test(IO) && /s\.start \?\? newState\(channel\)/.test(IO) && /lead\.start \?\? newState\(channel\)/.test(IO));
+  check("J20 a guessed address never becomes an Email step", /const found = mail\.as === "theirs" \? mail\.email : null;/.test(IO) && /email: found,/.test(IO) && /nextOf\(worked, today, Boolean\(s\.reach\.email\)\)/.test(IO) && !/emailGuess(?!: true|Why: true)/.test(IO));
+  const runs = read("src/app/api/broker/companies/[id]/route.ts");
+  check("J22 one status per company: only the pipeline writes it", !/setStage|change\.status/.test(brokerIo) && !/brokerCompany\.update[^;]*status:/.test(brokerIo) && /z\.object\(\{ cleared: z\.boolean\(\) \}\)/.test(runs));
+  check("J22b …and Find emails and the CSV read it back", (brokerIo.match(/brokerStages\(userId, rows\)/g) ?? []).length === 3 && /status: stages\.get\(c\.id\) \?\? c\.status/.test(brokerIo));
+  check("J22c an address that was written to is never swapped for another", /brokerEmailed\(userId\)/.test(brokerIo) && /\.filter\(\(c\) => !emailed\.has\(c\.id\) &&/.test(brokerIo) && /kind: \{ in: \[\.\.\.STEPS\.email\.map\(\(s\) => s\.id\), "again"\] \}, deletedAt: null/.test(IO));
   check("J23 Broker's link is the decision maker's profile, or the LinkedIn search for them", /href: isProfile\(c\.leaderSource\) \? c\.leaderSource : linkedinSearchUrl\(c\.leaderName \?\? "CEO", c\.name\)/.test(IO));
 }
 
-// ── K: Broker's boxes ───────────────────────────────────────────────────────
+// ── K: Broker's steps and boxes ─────────────────────────────────────────────
 {
   const SAT = "2026-12-26";
   let n = 0;
-  /** What was clicked, on which day. The way pipeline-io.ts writes it. */
-  type Click = ["linkedin" | "email", string] | ["stage", string, string] | ["date", string, string] | ["note", string, string];
-  const work = (clicks: readonly Click[], from: PastAction[] = []): { events: PastAction[]; s: Worked } => {
+  /** One thing done, on which day. The way pipeline-io.ts writes it:
+   *  a click on the small box, a step ticked or unticked in the menu, a stage
+   *  picked, a day set, a note. */
+  type Did =
+    | ["box", Via, string]
+    | [Via, string, string]
+    | ["stage", string, string]
+    | ["date", string, string]
+    | ["note", string, string];
+  const work = (all: readonly Did[], from: readonly PastAction[] = [], found = true): { events: PastAction[]; s: Worked } => {
     let events = [...from];
-    for (const c of clicks) {
-      const day = c[c.length - 1];
-      const createdAt = new Date(Date.parse(`${day}T15:00:00Z`) + ++n * 1000);
-      const s = replay(broker, null, events);
-      const add = (kind: string, text: string, newStage: string, via: string | null) => void (events = [...events, { id: `e${n}`, kind, text, newStage, via, createdAt }]);
-      if (c[0] === "stage") add("stage", "", c[1], null);
-      else if (c[0] === "date") add("date", c[1], s.stage, null);
-      else if (c[0] === "note") add("memo", c[1], s.stage, null);
-      else {
-        const box = c[0];
-        const means = clickMeans(s, box, day);
-        if (means === "untick") {
-          const aside = unticked(broker, null, events, box, day);
-          events = events.filter((e) => !aside.includes(e.id));
-        } else add(means, "", s.stage, box);
+    for (const did of all) {
+      const day = did[2];
+      const s = replay(events);
+      const add = (kind: string, text = "", via: string | null = null, newStage = "") => void (events = [...events, { id: `e${++n}`, kind, text, newStage, via, createdAt: new Date(Date.parse(`${day}T15:00:00Z`) + n * 1000) }]);
+      const tick = (via: Via, step: number) => stepsOf(via, s.wrote).slice(s.ticks[via].length, step + 1).forEach((x) => add(x.id, "", via));
+      const off = (via: Via, step: number) => {
+        const aside = unticked(events, via, step);
+        events = events.filter((e) => !aside.includes(e.id));
+      };
+      if (did[0] === "stage") add("stage", "", null, did[1]);
+      else if (did[0] === "note") add("note", did[1]);
+      else if (did[0] === "date") {
+        const { next, via } = nextOf(s, day, found);
+        add("date", did[1], [FOLLOW_UP, REPLY, NONE].includes(next) ? (via ?? "linkedin") : null);
+      } else if (did[0] === "box") {
+        const via = did[1];
+        const means = clickMeans(s, via, day);
+        if (means === "untick") off(via, s.ticks[via].length - 1);
+        else if (means === "again") add("again", "", via);
+        else tick(via, means);
+      } else {
+        const via = did[0];
+        const step = STEPS[via].findIndex((x) => x.id === did[1]);
+        if (step < s.ticks[via].length) off(via, step);
+        else tick(via, step);
       }
     }
-    return { events, s: replay(broker, null, events) };
+    return { events, s: replay(events) };
   };
-  const at = (clicks: readonly Click[]) => {
-    const { s } = work(clicks);
-    return [s.stage, s.next, s.dueOn];
+  /** The stage, the next step and its day. */
+  const at = (all: readonly Did[], today: string, found = true) => {
+    const { s } = work(all, [], found);
+    const next = nextOf(s, today, found);
+    return [stageNow(s), (next.next === FOLLOW_UP && followUpName(s, next.via)) || broker.steps[next.next], next.dueOn];
   };
   /** "✓" done, "!" something is waiting there, "·" empty. LinkedIn, then email. */
-  const boxes = (clicks: readonly Click[], today: string): string => {
-    const b = boxesOf(work(clicks).s, today, true);
+  const boxes = (all: readonly Did[], today: string): string => {
+    const b = boxesOf(work(all).s, today, true);
     return [b.linkedin, b.email].map((x) => (x?.due ? "!" : x?.done ? "✓" : "·")).join("");
   };
+  /** How many steps are ticked in the menu, LinkedIn then email. */
+  const ticks = (all: readonly Did[]) => BOXES.map((b) => work(all).s.ticks[b].length);
 
-  eq("K1 nothing done yet: two empty boxes", [at([]), boxes([], SAT)], [["new", "connect", null], "··"]);
-  eq("K1b the first LinkedIn tick is the request", [at([["linkedin", SAT]]), boxes([["linkedin", SAT]], SAT)], [["request", "check", null], "✓·"]);
-  const both: Click[] = [["linkedin", SAT], ["email", "2026-12-27"]];
-  eq("K1c an email moves them to Messaged, with a follow-up in 3 days", [at(both), boxes(both, "2026-12-27")], [["messaged", FOLLOW_UP, "2026-12-30"], "✓✓"]);
-  eq("K1d either can come first, and both stay ticked", [at([["email", SAT], ["linkedin", SAT]]), boxes([["email", SAT], ["linkedin", SAT]], SAT)], [["messaged", FOLLOW_UP, "2026-12-29"], "✓✓"]);
+  eq("K0 the steps in the menu", BOXES.map((b) => STEPS[b].map((x) => x.label)), [["Request sent", "Connected", "Message sent", "Follow-up 1", "Follow-up 2"], ["Email sent", "Follow-up 1", "Follow-up 2"]]);
+  eq("K0b the stages picked by hand, all of them real", OUTCOMES.map((id) => broker.stages.find((x) => x.id === id)?.label), ["Replied", "Call booked", "Applied", "Closed", "Not interested"]);
 
-  eq("K2 when the day comes, the box used last turns yellow", [boxes(both, "2026-12-29"), boxes(both, "2026-12-30"), boxes(both, "2027-01-02")], ["✓✓", "✓!", "✓!"]);
-  const once: Click[] = [...both, ["email", "2027-01-02"]];
-  eq("K2b clicking it logs the follow-up, and the next is 4 days on", [at(once), boxes(once, "2027-01-02")], [["messaged", FOLLOW_UP, "2027-01-06"], "✓✓"]);
-  const twice: Click[] = [...once, ["email", "2027-01-09"]];
-  eq("K2c after the second follow-up there is nothing left to do", [at(twice), groupOf(NONE, null, "2027-01-09")], [["messaged", NONE, null], "bottom"]);
+  eq("K1 nothing done yet: two empty boxes", [at([], SAT), boxes([], SAT)], [["new", "Connect", null], "··"]);
+  const request: Did[] = [["box", "linkedin", SAT]];
+  eq("K1b the first LinkedIn click is the request, and the next step is the email", [at(request, SAT), boxes(request, SAT)], [["request", "Email", null], "✓·"]);
+  eq("K1c …or to check, when there is no found address", at(request, SAT, false), ["request", "Check if accepted", null]);
+  const both: Did[] = [...request, ["box", "email", SAT]];
+  eq("K1d an email moves them to Messaged, with a follow-up in 3 days", [at(both, SAT), boxes(both, SAT)], [["messaged", "Follow-up 1", "2026-12-29"], "✓✓"]);
+  eq("K1e a Saturday stays a Saturday: Broker is weekend work", at([["box", "email", "2026-12-23"]], "2026-12-23")[2], SAT);
 
-  const accepted: Click[] = [["linkedin", SAT], ["stage", "connected", "2026-12-28"]];
-  eq("K3 they accepted: the LinkedIn box waits for the first message", [at(accepted), boxes(accepted, "2026-12-28")], [["connected", "message", null], "!·"]);
-  eq("K3b clicking it is that message, not an untick", [at([...accepted, ["linkedin", "2026-12-28"]]), boxes([...accepted, ["linkedin", "2026-12-28"]], "2026-12-28")], [["messaged", FOLLOW_UP, "2026-12-31"], "✓·"]);
-  const afterEmail: Click[] = [...both, ["stage", "connected", "2026-12-28"], ["linkedin", "2026-12-28"]];
-  eq("K3c LinkedIn and email share one count: this was the second message", [work(afterEmail).s.sent, at(afterEmail)], [2, ["messaged", FOLLOW_UP, "2027-01-01"]]);
+  eq("K2 when the day comes, that box turns yellow", ["2026-12-28", "2026-12-29", "2027-01-02"].map((d) => boxes(both, d)), ["✓✓", "✓!", "✓!"]);
+  const once: Did[] = [...both, ["box", "email", "2026-12-29"]];
+  eq("K2b clicking it is follow-up 1, and the second is 4 days on, a week after the first", [at(once, "2026-12-29"), ticks(once), boxes(once, "2026-12-29")], [["messaged", "Follow-up 2", "2027-01-02"], [1, 2], "✓✓"]);
+  const twice: Did[] = [...once, ["box", "email", "2027-01-02"]];
+  eq("K2c after the second there is nothing left to do", [at(twice, "2027-01-02"), groupOf(NONE, null, "2027-01-02")], [["messaged", "None", null], "bottom"]);
 
-  const replied: Click[] = [...both, ["stage", "replied", "2026-12-28"]];
-  eq("K4 they replied: answer now, on either one that was used", [at(replied), groupOf(REPLY, null, "2026-12-28"), boxes(replied, "2026-12-28")], [["replied", REPLY, null], "answer", "!!"]);
-  eq("K4b with only LinkedIn used, only that one waits", boxes([["linkedin", SAT], ["stage", "replied", SAT]], SAT), "!·");
-  const answered: Click[] = [...replied, ["email", "2026-12-28"]];
-  eq("K4c clicking one is the answer: still Replied, and the count starts over", [at(answered), work(answered).s.sent, boxes(answered, "2026-12-28")], [["replied", FOLLOW_UP, "2026-12-31"], 1, "✓✓"]);
+  const accepted: Did[] = [...request, ["linkedin", "connected", "2026-12-28"]];
+  eq("K3 they accepted: LinkedIn waits for the first message", [at(accepted, "2026-12-28"), boxes(accepted, "2026-12-28")], [["connected", "Message", null], "!·"]);
+  eq("K3b …after an email too, and the stage stays Messaged", at([...both, ["linkedin", "connected", "2026-12-27"]], "2026-12-27"), ["messaged", "Message", null]);
+  eq("K3c clicking it is that message, not an untick", [ticks([...accepted, ["box", "linkedin", "2026-12-28"]]), at([...accepted, ["box", "linkedin", "2026-12-28"]], "2026-12-28")], [[3, 0], ["messaged", "Follow-up 1", "2026-12-31"]]);
 
-  eq("K5 unticking takes the click back", [at([["linkedin", SAT], ["linkedin", SAT]]), boxes([["linkedin", SAT], ["linkedin", SAT]], SAT)], [["new", "connect", null], "··"]);
-  eq("K5b …the last one only, so a follow-up is waiting again", [at([...once, ["email", "2027-01-02"]]), boxes([...once, ["email", "2027-01-02"]], "2027-01-02")], [["messaged", FOLLOW_UP, "2026-12-30"], "✓!"]);
-  eq("K5c unticking the email leaves the request alone", [at([...both, ["email", "2026-12-27"]]), boxes([...both, ["email", "2026-12-27"]], "2026-12-27")], [["request", "check", null], "✓·"]);
-  const booked: Click[] = [...accepted, ["linkedin", "2026-12-28"], ["stage", "booked", "2026-12-29"]];
-  eq("K5d an untick always shows: past a booked call it clears the box, and the stage stays", [at([...booked, ["linkedin", "2026-12-29"]]), boxes([...booked, ["linkedin", "2026-12-29"]], "2026-12-29")], [["booked", "prep", null], "··"]);
+  // His example: a LinkedIn follow-up and an email follow-up on one company.
+  const two: Did[] = [["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["linkedin", "follow1", "2026-12-23"], ["email", "follow1", "2026-12-24"]];
+  eq("K4 LinkedIn and email each have their own two follow-ups", [ticks(two), work(two).s.due], [[4, 2], { linkedin: "2026-12-27", email: "2026-12-28" }]);
+  eq("K4b the next step is the sooner of the two, and both turn yellow on their day", [at(two, "2026-12-24"), ["2026-12-26", "2026-12-27", "2026-12-28"].map((d) => boxes(two, d))], [["messaged", "Follow-up 2", "2026-12-27"], ["✓✓", "!✓", "!!"]]);
+  eq("K4c finishing one leaves the other", at([...two, ["linkedin", "follow2", "2026-12-27"]], "2026-12-27"), ["messaged", "Follow-up 2", "2026-12-28"]);
+  eq("K4d a step ticks the ones before it, and unticking takes off the ones after it", [ticks([["linkedin", "follow2", SAT]]), ticks([["linkedin", "follow2", SAT], ["linkedin", "message", SAT]])], [[5, 0], [2, 0]]);
+  eq("K4e when LinkedIn has run out and email was never tried, the next step is Email", at([["linkedin", "follow2", SAT]], SAT), ["messaged", "Email", null]);
+  eq("K4f …and the other way round, Connect", at([["email", "follow2", SAT]], SAT), ["messaged", "Connect", null]);
+
+  const replied: Did[] = [...two, ["stage", "replied", SAT]];
+  eq("K5 a reply stops both and waits for an answer, on either one used", [at(replied, SAT), work(replied).s.due, groupOf(REPLY, null, SAT), boxes(replied, SAT)], [["replied", "Reply", null], { linkedin: null, email: null }, "answer", "!!"]);
+  eq("K5b with only LinkedIn used, only that one waits", boxes([...request, ["stage", "replied", SAT]], SAT), "!·");
+  eq("K5c my messages are unticked, and the first is now an answer", [ticks(replied), stepsOf("linkedin", true)[2].label, stepsOf("email", true)[0].label], [[2, 0], "Answer sent", "Answer sent"]);
+  const answered: Did[] = [...replied, ["box", "email", SAT]];
+  eq("K5d answering by email starts that count over, and only that one", [at(answered, SAT), boxes(answered, SAT), work(answered).s.due], [["replied", "Follow-up 1", "2026-12-29"], "✓✓", { linkedin: null, email: "2026-12-29" }]);
+  eq("K5e clicking the other box then is an answer there too, never an untick", ticks([...answered, ["box", "linkedin", SAT]]), [3, 1]);
+  eq("K5f unticking the answer means it is owed again", at([...answered, ["email", "message", SAT]], SAT), ["replied", "Reply", null]);
+  eq("K5g they can reply again", at([...answered, ["stage", "replied", "2026-12-27"]], "2026-12-27"), ["replied", "Reply", null]);
+
+  eq("K6 clicking a done box takes that click back", [at([...request, ["box", "linkedin", SAT]], SAT), boxes([...request, ["box", "linkedin", SAT]], SAT)], [["new", "Connect", null], "··"]);
+  eq("K6b …the last step only, so the follow-up is waiting again", [ticks([...once, ["box", "email", "2026-12-29"]]), boxes([...once, ["box", "email", "2026-12-29"]], "2026-12-29")], [[1, 1], "✓!"]);
+  eq("K6c unticking the email leaves the request alone", at([...both, ["box", "email", SAT]], SAT), ["request", "Email", null]);
+  eq("K6d a day set after a step goes with it", at([...both, ["date", "2027-02-01", SAT], ["email", "message", SAT]], SAT), ["request", "Email", null]);
+  eq("K6e unticking the request after they wrote takes LinkedIn off, and stays off", ticks([...replied, ["linkedin", "request", SAT]]), [0, 0]);
   {
     // The way "Undo" puts an untick back: the same events again, in order.
-    const { events } = work(once);
-    const aside = unticked(broker, null, events, "email", "2027-01-02");
-    eq("K5e one untick sets one click aside, and only the last", aside, [events[events.length - 1].id]);
+    const { events } = work(two);
+    const aside = unticked(events, "linkedin", 2);
+    eq("K6f an untick sets aside exactly the steps it takes off", events.filter((e) => aside.includes(e.id)).map((e) => `${e.via} ${e.kind}`), ["linkedin message", "linkedin follow1"]);
   }
 
-  eq("K6 a note changes nothing at all", at([...both, ["note", "They replied, booked a call, not interested", "2026-12-28"]]), at(both));
-  eq("K6b …not even the last touch", work([["note", "Wed 2pm", SAT]]).s.touchedAt, null);
-  eq("K7 a day set by hand: a reply that is owed becomes a follow-up then", [at([...replied, ["date", "2027-02-01", "2026-12-28"]]), boxes([...replied, ["date", "2027-02-01", "2026-12-28"]], "2026-12-28")], [["replied", FOLLOW_UP, "2027-02-01"], "✓✓"]);
-  eq("K7b …and it waits, then comes up on the day", [groupOf(FOLLOW_UP, "2027-02-01", "2027-01-31"), groupOf(FOLLOW_UP, "2027-02-01", "2027-02-01"), boxes([...replied, ["date", "2027-02-01", "2026-12-28"]], "2027-02-01")], ["rest", "today", "✓!"]);
-  eq("K7c any other step only gets the day", at([["linkedin", SAT], ["date", "2027-01-02", SAT]]), ["request", "check", "2027-01-02"]);
-  eq("K7d a finished company can be brought back with a day", at([...twice, ["date", "2027-03-01", "2027-01-09"]]), ["messaged", FOLLOW_UP, "2027-03-01"]);
+  eq("K7 a note changes nothing at all", [at([...both, ["note", "They replied, booked a call, not interested", SAT]], SAT), work([["note", "Wed 2pm", SAT]]).s.touch], [at(both, SAT), null]);
+
+  const later: Did[] = [...replied, ["date", "2027-02-01", SAT]];
+  eq("K8 'try me after Feb 1': a reply that is owed becomes a follow-up then", [at(later, SAT), boxes(later, "2027-01-31"), boxes(later, "2027-02-01")], [["replied", "Follow up", "2027-02-01"], "✓✓", "✓!"]);
+  eq("K8b moving the day moves the other one too, if it was sooner", work([...two, ["date", "2027-01-10", "2026-12-24"]]).s.due, { linkedin: "2027-01-10", email: "2027-01-10" });
+  eq("K8c …and leaves it if it was later", work([...two, ["date", "2026-12-25", "2026-12-24"]]).s.due, { linkedin: "2026-12-25", email: "2026-12-28" });
+  eq("K8d any other step only gets the day, and isn't yellow before it", [at([...accepted, ["date", "2027-01-05", "2026-12-28"]], "2026-12-28"), boxes([...accepted, ["date", "2027-01-05", "2026-12-28"]], "2026-12-28")], [["connected", "Message", "2027-01-05"], "✓·"]);
+  const revived: Did[] = [...twice, ["date", "2027-03-01", "2027-01-02"]];
+  eq("K8e a finished company can be brought back with a day", [at(revived, "2027-01-02"), boxes(revived, "2027-03-01")], [["messaged", "Follow up", "2027-03-01"], "✓!"]);
+  eq("K8f …and is finished again once that is sent", at([...revived, ["box", "email", "2027-03-01"]], "2027-03-01"), ["messaged", "None", null]);
+  const parked: Did[] = [...both, ["stage", "dead", "2026-12-27"], ["date", "2027-03-01", "2026-12-27"]];
+  eq("K8g so can one who said no, for one message", [at(parked, "2027-03-01"), at([...parked, ["box", "email", "2027-03-01"]], "2027-03-01")], [["dead", "Follow-up 1", "2027-03-01"], ["dead", "None", null]]);
+
+  const booked: Did[] = [...two, ["stage", "booked", SAT]];
+  eq("K9 a booked call stops the follow-ups", [at(booked, "2027-01-20"), boxes(booked, "2027-01-20")], [["booked", "Prep the call", null], "✓✓"]);
+  eq("K9b a step ticked after that is only kept, and starts nothing", [at([...booked, ["linkedin", "follow2", SAT]], SAT), ticks([...booked, ["linkedin", "follow2", SAT]])], [["booked", "Prep the call", null], [5, 2]]);
+  eq("K9c not interested drops to the bottom", at([...both, ["stage", "dead", "2026-12-27"]], "2027-01-20"), ["dead", "None", null]);
   {
-    const later: Click[] = [...both, ["stage", "dead", "2026-12-28"], ["date", "2027-03-01", "2026-12-28"], ["email", "2027-03-01"]];
-    eq("K7e a follow-up set past Replied is over once it is sent", [at(later), boxes(later, "2027-03-02")], [["dead", NONE, null], "✓✓"]);
+    const { events } = work(booked);
+    eq("K9d taking a stage off again brings back everything from before it", replay(events.filter((e) => e.kind !== "stage")).due, work(two).s.due);
   }
-
-  eq("K8 not interested has its own stage, and drops to the bottom", [at([...both, ["stage", "dead", "2026-12-28"]]), broker.stages[broker.stages.length - 1].label], [["dead", NONE, null], "Not interested"]);
-  eq("K8b picking New starts again from nothing", [at([...both, ["stage", "new", "2026-12-28"]]), boxes([...both, ["stage", "new", "2026-12-28"]], "2026-12-28")], [["new", "connect", null], "··"]);
-  eq("K8c picking Request sent ticks LinkedIn, and unticking it goes back", [boxes([["stage", "request", SAT]], SAT), at([["stage", "request", SAT], ["linkedin", SAT]])], ["✓·", ["new", "connect", null]]);
-  eq("K8d a stage moves on from a booked call without a message changing it", at([...booked, ["email", "2026-12-29"]]), ["booked", "prep", null]);
 
   const none = boxesOf(work([]).s, SAT, false);
-  eq("K9 no address, no email box", none.email, null);
-  eq("K9b …unless it was already used", boxesOf(work([["email", SAT]]).s, SAT, false).email, { done: true, due: false });
+  eq("K10 no address, no email box", none.email, null);
+  eq("K10b …unless it was already used", boxesOf(work(both).s, SAT, false).email?.done, true);
 
-  const day = [work([["linkedin", SAT]]).s, work([["linkedin", "2026-12-25"], ["email", SAT]]).s, work([["linkedin", "2026-12-20"], ["email", "2026-12-20"], ["email", SAT]]).s, work([["linkedin", SAT], ["linkedin", SAT]]).s, work([["stage", "request", SAT]]).s];
-  eq("K10 today's goals count companies first reached today, not follow-ups and not a tick taken back", [firstsOn("linkedin", day, SAT), firstsOn("email", day, SAT)], [2, 1]);
-  eq("K10b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 15, "linkedin"], ["Emails today", 20, "email"]]);
+  const day = [work(request).s, work([["box", "linkedin", "2026-12-25"], ["box", "email", SAT]]).s, work([["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["email", "follow1", SAT]]).s, work([...request, ["box", "linkedin", SAT]]).s];
+  eq("K11 today's goals count companies first reached today, not follow-ups and not a tick taken back", [firstsOn("linkedin", day, SAT), firstsOn("email", day, SAT)], [1, 1]);
+  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 15, "linkedin"], ["Emails today", 20, "email"]]);
 
-  // Every stage, with either box clicked, always leaves something that makes sense.
-  const odd: string[] = [];
-  for (const stage of broker.stages.map((x) => x.id)) {
-    for (const lead of [[], [["linkedin", SAT]], both] as Click[][]) {
-      for (const box of ["linkedin", "email"] as const) {
-        const start = work([...lead, ["stage", stage, "2026-12-28"]]);
-        const was = boxesOf(start.s, "2026-12-28", true)[box];
-        const then = boxesOf(work([[box, "2026-12-28"]], start.events).s, "2026-12-28", true)[box];
-        if (JSON.stringify(was) === JSON.stringify(then)) odd.push(`${stage}/${lead.length}/${box}`);
-      }
-    }
+  {
+    const now = (d: string, h = 20) => new Date(`${d}T${h}:00:00Z`);
+    eq("K12 the last touch says what it was, and when", [touchLine(work([]).s, now(SAT)), touchLine(work(both).s, now(SAT)), touchLine(work(two).s, now(SAT)), touchLine(work(replied).s, now(SAT)), touchLine(work(answered).s, now("2026-12-27")), touchLine(work(booked).s, now("2026-12-28"))], ["Not yet", "Email sent, today", "Email follow-up 1, 2d ago", "They replied, 4h ago", "Email answer, 1d ago", "Call booked, 2d ago"]);
   }
-  eq("K11 a click on a box always changes that box, at every stage", odd, []);
+
+  // Wherever a company stands, a click on a box and a click on any step does
+  // what it says, and leaves a next step the sheet has a name for.
+  {
+    const odd: string[] = [];
+    const starts: Did[][] = [[], request, both, accepted, two, twice, replied, answered, later, revived, parked, booked];
+    starts.forEach((start, i) => {
+      for (const stage of [null, ...OUTCOMES]) {
+        const from = work(stage ? [...start, ["stage", stage, "2027-03-01"]] : start).events;
+        const s = replay(from);
+        for (const via of BOXES) {
+          const was = boxesOf(s, "2027-03-01", true)[via];
+          const then = work([["box", via, "2027-03-01"]], from).s;
+          const count = then.ticks[via].length - s.ticks[via].length;
+          if (was?.next === null ? count >= 0 : was?.next === "again" ? then.due[via] !== null : count <= 0) odd.push(`${i} ${stage} box ${via}`);
+          STEPS[via].forEach((step, k) => {
+            const after = work([[via, step.id, "2027-03-01"]], from).s;
+            const want = k < s.ticks[via].length ? k : k + 1;
+            if (after.ticks[via].length !== want && !(s.wrote && k < s.ticks[via].length)) odd.push(`${i} ${stage} ${via} ${step.id}: ${after.ticks[via].length}, not ${want}`);
+            const next = nextOf(after, "2027-03-01", true);
+            if (!broker.steps[next.next]) odd.push(`${i} ${stage} ${via} ${step.id}: ${next.next}`);
+          });
+        }
+      }
+    });
+    eq("K13 every click does what it says, from everywhere", odd, []);
+  }
 
   const reach = { href: "https://www.linkedin.com/in/example", email: null, guess: "jo@example.com", dm: null, followUpDm: null };
-  eq("K12 a guess is never the Email step, but a follow-up to one he emailed copies it, and says so", [actionFor(broker, "email", reach, null).copy, actionFor(broker, FOLLOW_UP, reach, "email"), actionFor(broker, FOLLOW_UP, reach, "linkedin").copy], [null, { href: null, copy: "jo@example.com", copied: "Guessed address copied" }, null]);
+  eq("K14 a guess is never the Email step, but a follow-up to one he emailed copies it, and says so", [actionFor(broker, "email", reach, null).copy, actionFor(broker, FOLLOW_UP, reach, "email"), actionFor(broker, FOLLOW_UP, reach, "linkedin").copy], [null, { href: null, copy: "jo@example.com", copied: "Guessed address copied" }, null]);
 
   const facts: EmailFacts = { email: null, emailSource: null, emailKind: null, emailCheck: null, emailCheckBy: null, emailGuess: null, emailGuessWhy: null };
   const catchAll = "Can't be confirmed: their server accepts every address";
-  eq("K13 what the i says", [
+  eq("K15 what the i says", [
     emailWords({ ...facts, email: "jo@example.com", emailKind: "hunter", emailCheck: "valid" }),
     emailWords({ ...facts, email: "jo@example.com", emailKind: "datagma", emailCheck: "catchAll" }),
     emailWords({ ...facts, email: "jo@example.com", emailKind: "prospeo" }),
@@ -612,12 +636,17 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   const BOXCELLS = read("src/components/pipeline/BoxCells.tsx");
   const RULES = read("src/lib/pipeline-boxes.ts");
   const FIND = read("src/app/(dashboard)/broker/pipeline/find-emails.tsx");
-  check("K14 the box rules are pure, and nothing in them calls out or deletes", !/prisma|\bfetch\(|process\.env/.test(RULES) && [RULES, BOXCELLS, FIND].every((x) => !/openai|anthropic|\.delete\(|\.deleteMany\(/i.test(x)));
-  check("K14b colours come from the app's tokens", [BOXCELLS, FIND].every((x) => !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(x)));
-  check("K15 a click says what it was for, and does nothing if the row has moved on", /if \(\(means !== "untick"\) !== action\.on\) return \{ undo: null \};/.test(IO));
-  check("K15b a tab gone back to shows what was ticked, not what it looked like before", /staleTimes: \{ dynamic: 0 \}/.test(read("next.config.mjs")));
-  check("K15c a row stays in its place while it is being worked", /home: r\.home \?\? r\.group/.test(SHEET));
-  eq("K16 only Broker is kept with boxes", CHANNEL_IDS.filter((id) => CHANNELS[id].boxes), ["broker"]);
+  check("K16 the box rules are pure, and nothing in them calls out or deletes", !/prisma|\bfetch\(|process\.env/.test(RULES) && [RULES, BOXCELLS, FIND].every((x) => !/openai|anthropic|\.delete\(|\.deleteMany\(/i.test(x)));
+  check("K16b colours come from the app's tokens", [BOXCELLS, FIND].every((x) => !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(x)));
+  check("K17 a click says what it was for, and does nothing if the row has moved on", /if \(\(means !== "untick"\) !== on\) return \{ undo: null \};/.test(IO));
+  check("K17b a tab gone back to shows what was ticked, not what it looked like before", /staleTimes: \{ dynamic: 0 \}/.test(read("next.config.mjs")));
+  check("K17c a row stays in its place while it is being worked", /home: r\.home \?\? r\.group/.test(SHEET));
+  check("K17d the company says its place and its date when pointed at", /`Generated \$\{row\.generated\}`/.test(BOXCELLS) && /<CompanyCell row=\{r\}/.test(SHEET));
+  check("K17e two quick clicks on one company are saved one after the other", /queue\.current\.get\(row\.id\) \?\? Promise\.resolve\(\)\)\.then\(\(\) => send\(row, change, said\)\)/.test(SHEET));
+  check("K17f a note is kept when another one is opened, and when the page is read again", /if \(channel\.boxes && written && written\.id !== row\.id && draft\.trim\(\) !== written\.note\) void act\(written, \{ note: draft\.trim\(\) \}\);/.test(SHEET) && /at\.day === initial\.day && at\.tab === initial\.tab \? at\.row : null/.test(SHEET));
+  check("K17g the browser's Back button never shows old boxes", /if \(SHOWN\.has\(initial\)\) router\.refresh\(\);/.test(SHEET));
+  check("K17h today's sheet has everyone waiting today, whatever day they were generated", /dayOf\(r\.generatedAt\) === day \|\| \(day === today && forToday\(r\)\)/.test(IO) && /r\.worked !== null && \(\["answer", "today"\]\.includes\(groupOf/.test(IO));
+  eq("K18 only Broker is kept with boxes", CHANNEL_IDS.filter((id) => CHANNELS[id].boxes), ["broker"]);
 }
 
 console.log(`${passed} passed, ${failed.length} failed`);

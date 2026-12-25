@@ -8,6 +8,8 @@
 // scripts/verify-pipeline.ts proves all of it offline. pipeline-io.ts is the
 // part that touches the database.
 
+import type { Box } from "@/lib/pipeline-boxes";
+
 export const CHANNEL_IDS = ["linkedin", "instagram", "broker"] as const;
 export type ChannelId = (typeof CHANNEL_IDS)[number];
 export const isChannel = (c: unknown): c is ChannelId => CHANNEL_IDS.some((x) => x === c);
@@ -56,7 +58,7 @@ export function offWeekend(day: string): string {
   return w === 6 ? addDays(day, 2) : w === 0 ? addDays(day, 1) : day;
 }
 
-const daysBetween = (from: string, to: string): number => Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000);
+export const daysBetween = (from: string, to: string): number => Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000);
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -123,7 +125,7 @@ export interface Channel {
   weekendToMonday: boolean;
   /** The rules that read a note, in order. The first that fits wins. */
   rules: readonly Kind[];
-  /** Kept with two boxes to tick, LinkedIn and email, and notes that are only
+  /** Kept with steps to tick, on LinkedIn and by email, and notes that are only
    *  notes (pipeline-boxes.ts). Without it, what is written moves the lead. */
   boxes?: true;
 }
@@ -207,7 +209,7 @@ const BROKER: Channel = {
   ],
   weekendToMonday: false,
   boxes: true,
-  rules: ["closed", "applied", "booked", "dead", "silent", "later", "answered", "reply", "message", "accepted", "request"],
+  rules: [],
 };
 
 export const CHANNELS: Readonly<Record<ChannelId, Channel>> = { linkedin: LINKEDIN, instagram: INSTAGRAM, broker: BROKER };
@@ -222,21 +224,17 @@ const has = (c: Channel, id: string): boolean => c.stages.some((s) => s.id === i
 // ---------------------------------------------------------------------------
 
 export type Kind =
-  | "signed" | "closed" | "applied" | "booked"
+  | "signed" | "booked"
   | "dead" | "silent" | "later" | "answered" | "reply"
   | "message" | "accepted" | "request" | "followed"
   /** Nothing fitted: the note is kept and nothing else changes. */
   | "note"
   /** The stage was picked by hand. */
-  | "stage"
-  /** With boxes: a plain note, and a follow-up day set by hand. */
-  | "memo" | "date";
+  | "stage";
 
 const DEAD = /\b(not|isn't|aren't|wasn't) (really |that )?interested\b|\bno thanks\b|\bno thank you\b|\bnot a fit\b|\bwrong person\b/;
-const WORDS: Record<Exclude<Kind, "later" | "note" | "stage" | "memo" | "date">, RegExp> = {
+const WORDS: Record<Exclude<Kind, "later" | "note" | "stage">, RegExp> = {
   signed: /\bsigned\b/,
-  closed: /\bclosed\b/,
-  applied: /\bapplied\b/,
   booked: /\bbooked\b|\bscheduled\b|\b(demo|call|meeting) (is )?set\b/,
   dead: DEAD,
   silent: /\bno (reply|answer|response)\b|\bnothing back\b|\b(didn't|did not|hasn't|has not|haven't|never) (reply|replied|answer|answered|respond|responded)\b|\bstill nothing\b/,
@@ -247,7 +245,6 @@ const WORDS: Record<Exclude<Kind, "later" | "note" | "stage" | "memo" | "date">,
   request: /\bsent\b.{0,16}\brequest\b|\binvited\b/,
   followed: /\bfollowed\b/,
 };
-const EMAIL = /\b(emailed|e-mailed)\b|\bsent\b.{0,24}\b(email|e-mail)\b/;
 
 /** Lowercase, straight quotes, single spaces: what the rules are run on. */
 const tidy = (text: string): string => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
@@ -257,7 +254,7 @@ const WEEKDAY_WORD = /\b(sunday|monday|tuesday|tues|wednesday|thursday|thurs|fri
 
 /** The day a note points at, or null. "After New Year" is the first weekday
  *  after Jan 1; "later" with no date is 14 days on. The weekend rule is the
- *  caller's, because Broker is worked on weekends. */
+ *  caller's. */
 export function dateIn(text: string, today: string): string | null {
   const t = tidy(text);
   const year = Number(today.slice(0, 4));
@@ -306,10 +303,7 @@ export function kindOf(channel: Channel, text: string, today: string): Kind {
   for (const kind of channel.rules) {
     if (kind === "later") {
       if (dateIn(t, today)) return kind;
-    } else if (kind === "closed") {
-      // "Not interested, closed the file" is not a closed deal.
-      if (WORDS.closed.test(t) && !DEAD.test(t)) return kind;
-    } else if (kind !== "note" && kind !== "stage" && kind !== "memo" && kind !== "date" && WORDS[kind].test(t)) return kind;
+    } else if (kind !== "note" && kind !== "stage" && WORDS[kind].test(t)) return kind;
   }
   return "note";
 }
@@ -321,27 +315,15 @@ export interface LeadState {
   dueOn: string | null;
   /** My messages in a row since they last wrote, before this note. */
   sent: number;
-  /** How I last reached them. Only Broker uses it. */
-  via: Via | null;
 }
 
-export const newState = (c: Channel): LeadState => ({ stage: c.stages[0].id, next: c.stages[0].next, dueOn: null, sent: 0, via: null });
-
-/** Broker kept a status on its own board before the pipeline existed. Where
- *  each old value stands now: emailed is Messaged (by email, follow-up due),
- *  dead is Not interested. Null for "new", which starts like any other lead. */
-export function carriedOver(c: Channel, old: string): LeadState | null {
-  const stage = ({ dead: "dead", emailed: "messaged", connected: "connected", replied: "replied", call_booked: "booked", applied: "applied", closed: "closed" } as Record<string, string>)[old];
-  if (!stage || !has(c, stage)) return null;
-  return { stage, next: stageOf(c, stage).next, dueOn: null, sent: stage === "messaged" ? 1 : 0, via: old === "emailed" ? "email" : null };
-}
+export const newState = (c: Channel): LeadState => ({ stage: c.stages[0].id, next: c.stages[0].next, dueOn: null, sent: 0 });
 
 export interface Reading {
   kind: Kind;
   stage: string;
   next: string;
   dueOn: string | null;
-  via: Via | null;
 }
 
 /** 3 days after the first message, 4 days after the first follow-up, and
@@ -358,7 +340,7 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
   const kind = kindOf(channel, text, today);
   const at = stageRank(channel, state.stage);
   const rank = (id: string): number => stageRank(channel, id);
-  const keep: Reading = { kind, stage: state.stage, next: state.next, dueOn: state.dueOn, via: state.via };
+  const keep: Reading = { kind, stage: state.stage, next: state.next, dueOn: state.dueOn };
   /** Move forward to a stage and take its next step. Already past it: the note
    *  is kept and nothing else changes. */
   const reach = (id: string, next = stageOf(channel, id).next): Reading =>
@@ -367,15 +349,13 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
 
   switch (kind) {
     case "signed":
-    case "closed":
-    case "applied":
     case "booked":
     case "followed":
     case "request":
       return has(channel, kind) ? reach(kind) : keep;
     case "accepted":
-      // Accepting after an email leaves the stage at Messaged, and the next
-      // thing to do is the LinkedIn message.
+      // Accepting after a message leaves the stage at Messaged, and the next
+      // thing to do is to write to them.
       return at <= rank("messaged") ? { ...keep, stage: at < rank("connected") ? "connected" : state.stage, next: "message", dueOn: null } : keep;
     case "dead":
       return { ...keep, next: NONE, dueOn: null };
@@ -392,10 +372,9 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
       return { ...keep, stage: "replied", ...followUp(channel, sent, today) };
     }
     case "message": {
-      const via: Via | null = channel.id === "broker" ? (EMAIL.test(tidy(text)) ? "email" : "linkedin") : state.via;
-      if (at > rank("replied")) return { ...keep, via };
+      if (at > rank("replied")) return keep;
       const first = at < rank("messaged");
-      return { ...keep, via, stage: first ? "messaged" : state.stage, ...followUp(channel, first ? 1 : Math.max(state.sent, at === rank("messaged") ? 1 : 0) + 1, today) };
+      return { ...keep, stage: first ? "messaged" : state.stage, ...followUp(channel, first ? 1 : Math.max(state.sent, at === rank("messaged") ? 1 : 0) + 1, today) };
     }
     default:
       return keep;
@@ -403,10 +382,10 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
 }
 
 /** The stage dropdown: the one way to move a lead backwards. */
-export function pickStage(channel: Channel, stageId: string, state: LeadState, today: string): Reading {
+export function pickStage(channel: Channel, stageId: string, today: string): Reading {
   const stage = stageOf(channel, stageId);
   const next = stage.next === FOLLOW_UP ? followUp(channel, 1, today) : { next: stage.next, dueOn: null };
-  return { kind: "stage", stage: stage.id, via: state.via, ...next };
+  return { kind: "stage", stage: stage.id, ...next };
 }
 
 /** What a lead's history says about its messages. Events are oldest first. */
@@ -449,11 +428,6 @@ export function groupOf(next: string, dueOn: string | null, today: string): Grou
   return "rest";
 }
 
-/** Broker only: a request that hasn't been accepted, on a row with a found
- *  address not yet used, becomes "Email". A guess never does. */
-export const stepShown = (channel: Channel, next: string, emailReady: boolean): string =>
-  channel.id === "broker" && next === "check" && emailReady ? "email" : next;
-
 /** "Follow up Dec 28" while the day is still ahead, "Follow up" once it's due. */
 export function stepLabel(channel: Channel, next: string, dueOn: string | null, today: string): string {
   const label = channel.steps[next] ?? next;
@@ -461,8 +435,8 @@ export function stepLabel(channel: Channel, next: string, dueOn: string | null, 
 }
 
 /** What the line under a note being written says. */
-export function readingLine(channel: Channel, r: Reading, today: string, emailReady = false): string {
-  return `Stage: ${stageOf(channel, r.stage).label}. Next step: ${stepLabel(channel, stepShown(channel, r.next, emailReady), r.dueOn, today)}.`;
+export function readingLine(channel: Channel, r: Reading, today: string): string {
+  return `Stage: ${stageOf(channel, r.stage).label}. Next step: ${stepLabel(channel, r.next, r.dueOn, today)}.`;
 }
 
 /** One lead as the sheet sorts it. */
@@ -642,13 +616,24 @@ export interface PipelineRow {
   action: Action;
   /** For the line that shows what a note will do, while it is being written. */
   state: LeadState;
-  emailReady: boolean;
-  /** With boxes: the two of them, the address, and the next step with its day
-   *  apart, so the day can be clicked. `due` is null once it has come. */
-  boxes?: { linkedin: { done: boolean; due: boolean }; email: { done: boolean; due: boolean } | null };
-  mail?: Mail;
-  step?: string;
-  due?: string | null;
+  /** Only on a pipeline kept with boxes. */
+  kept?: Kept;
+}
+
+/** What a row has besides, on a pipeline kept with boxes. */
+export interface Kept {
+  boxes: { linkedin: Box; email: Box | null };
+  mail: Mail;
+  /** They have written, so my first message to them is an answer. */
+  wrote: boolean;
+  /** …and are waiting for one. */
+  owes: boolean;
+  /** The next step, with its day apart so the day can be clicked. The day is
+   *  null once it has come. */
+  step: string;
+  due: string | null;
+  /** Where the next step happens. */
+  via: Via | null;
 }
 
 export interface PipelineView {
