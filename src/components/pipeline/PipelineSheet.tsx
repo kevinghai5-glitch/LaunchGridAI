@@ -379,8 +379,15 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                       ) : (
                         <td style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>{r.cells[0]}</td>
                       )}
-                      <td title={kept ? r.cells[1] : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
-                        {r.cells[1]}
+                      <td title={kept && !kept.find ? r.cells[1] : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
+                        {/* No owner found is never a dead end: he can look for them himself. */}
+                        {kept?.find ? (
+                          <a href={kept.find} target="_blank" rel="noopener noreferrer" title="No owner was found. Opens LinkedIn so you can look for them" className="lg-dashed-link" style={{ textDecorationColor: "currentColor" }}>
+                            Find on LinkedIn
+                          </a>
+                        ) : (
+                          r.cells[1]
+                        )}
                       </td>
                       {kept ? (
                         <>

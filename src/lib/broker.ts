@@ -10,6 +10,7 @@
 // Nothing is filled in from a guess. The one guess a row can carry, the likely
 // email format, is kept in its own field and never leaves as an email.
 
+import { linkedinSearchUrl } from "@/lib/lead-csv";
 import { STATE_CODE_BY_NAME, domainOf, emailsInHtml, isLikelyPersonName, plausibleEmail } from "@/lib/lead-gen";
 import { profileHandle, type SearchResult } from "@/lib/linkedin-leads";
 import { CHANNELS } from "@/lib/pipeline";
@@ -1318,6 +1319,14 @@ export function hookFor(c: { band: string; city: string | null; state: string | 
 /** The LinkedIn people search for the row. A link to click, never a page to
  *  fetch. Built the way lead-csv's linkedinSearchUrl is. */
 export { linkedinSearchUrl } from "@/lib/lead-csv";
+
+/** Where to look for the owner when none was found: everyone who works there,
+ *  on the company's own LinkedIn page, or a people search for the usual titles
+ *  when its page isn't known. A link to click, never a page to fetch. */
+export function findOwnerUrl(c: { name: string; linkedinUrl: string | null }): string {
+  const page = linkedinCompanyUrl(c.linkedinUrl ?? "");
+  return page ? `${page}/people/` : linkedinSearchUrl(c.name, "(Owner OR CEO OR Founder OR President)");
+}
 
 // ---------------------------------------------------------------------------
 // CSV, for the email tool

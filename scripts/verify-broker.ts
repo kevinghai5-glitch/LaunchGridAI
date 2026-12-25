@@ -58,6 +58,7 @@ import {
   learnedFormat,
   linesOf,
   linkedinCompanyUrl,
+  findOwnerUrl,
   linkedinSearchUrl,
   mayFetch,
   nameKey,
@@ -353,6 +354,8 @@ eq("E9 the hook is built from the row and nothing else", [
   hookFor({ band: "51-200", city: "Tulsa", state: "OK", founded: null, stack: [{ name: "Slack", url: "u" }] }),
 ], ["Founded 2009 in Tulsa, OK. 51-200 people. Their site shows ConnectWise and HubSpot.", "51-200 people.", "Based in Tulsa, OK. 51-200 people. Their site shows Slack."]);
 eq("E10 the LinkedIn link is a people search, built the way the lead lists build it", linkedinSearchUrl("Jo Example", "Example IT Group"), "https://www.linkedin.com/search/results/people/?keywords=Jo%20Example%20Example%20IT%20Group");
+eq("E10b with no owner it is everyone at the company, on its own page", ["https://www.linkedin.com/company/example-it", "https://www.linkedin.com/company/example-it/", "https://ca.linkedin.com/company/Example-IT/about/"].map((linkedinUrl) => findOwnerUrl({ name: "Example IT", linkedinUrl })), Array(3).fill("https://www.linkedin.com/company/example-it/people/"));
+eq("E10c …or a search for the usual titles when its page isn't known, or isn't one", [null, "", "https://example.com/company/x", "not a url"].map((linkedinUrl) => decodeURIComponent(findOwnerUrl({ name: "R & D IT", linkedinUrl }))), Array(4).fill("https://www.linkedin.com/search/results/people/?keywords=R & D IT (Owner OR CEO OR Founder OR President)"));
 
 // ── G ───────────────────────────────────────────────────────────────────────
 const IT = { name: "Example IT Group, Inc.", city: "Tulsa", state: "OK" };

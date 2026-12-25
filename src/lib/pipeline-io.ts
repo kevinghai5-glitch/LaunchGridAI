@@ -10,7 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { emailStanding, emailWords, linkedinSearchUrl } from "@/lib/broker";
+import { emailStanding, emailWords, findOwnerUrl, linkedinSearchUrl } from "@/lib/broker";
 import { partnerTemplates } from "@/lib/partner-io";
 import { fillTemplate, typeName } from "@/lib/partner-leads";
 import { BOX_NAME, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction } from "@/lib/pipeline-boxes";
@@ -64,6 +64,8 @@ interface Source {
   reach: Reach;
   /** Broker: the address, and where it came from. */
   mail?: Mail;
+  /** Broker: where to look for the owner, when none was found. */
+  find?: string | null;
 }
 
 /** A channel's leads: everyone a run has handed over and that hasn't been
@@ -124,7 +126,8 @@ const isProfile = (url: string | null): url is string => {
 
 /** Broker: the same person gets both. The link is the decision maker's
  *  LinkedIn profile when a search showed it, otherwise the LinkedIn search for
- *  them. Only a found address becomes a step. A guess is shown, and is always
+ *  them, or for whoever runs the company when nobody was found: a row always
+ *  has a way to the person. Only a found address becomes a step. A guess is shown, and is always
  *  called one. */
 const broker: Finder = async (userId, worked, only) => {
   const rows = await prisma.brokerCompany.findMany({
@@ -142,6 +145,7 @@ const broker: Finder = async (userId, worked, only) => {
       leaderName: true,
       leaderTitle: true,
       leaderSource: true,
+      linkedinUrl: true,
       email: true,
       emailSource: true,
       emailKind: true,
@@ -156,12 +160,14 @@ const broker: Finder = async (userId, worked, only) => {
   return rows.map((c) => {
     const mail = emailStanding(c);
     const found = mail.as === "theirs" ? mail.email : null;
+    const find = c.leaderName ? null : findOwnerUrl(c);
     return {
       id: c.id,
-      cells: [c.name, [c.leaderName, c.leaderTitle].filter(Boolean).join(", ") || null, [c.city, c.state].filter(Boolean).join(", ") || null],
+      cells: [c.name, [c.leaderName, c.leaderTitle].filter(Boolean).join(", ") || "Owner not found", [c.city, c.state].filter(Boolean).join(", ") || null],
       mail: { email: mail.email, as: mail.as === "theirs" ? "found" : mail.as, says: emailWords(c) },
+      find,
       generatedAt: c.run?.createdAt ?? c.createdAt,
-      reach: { href: isProfile(c.leaderSource) ? c.leaderSource : linkedinSearchUrl(c.leaderName ?? "CEO", c.name), email: found, guess: mail.as === "guess" ? mail.email : null, dm: null, followUpDm: null },
+      reach: { href: find ?? (isProfile(c.leaderSource) ? c.leaderSource : linkedinSearchUrl(c.leaderName ?? "", c.name)), email: found, guess: mail.as === "guess" ? mail.email : null, dm: null, followUpDm: null },
     };
   });
 };
@@ -246,7 +252,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
       group: r.group,
       action: actionFor(channel, r.next, r.reach, r.via),
       state: r.state,
-      ...(w && r.mail ? { kept: { boxes: boxesOf(w, today, Boolean(r.mail.email)), mail: r.mail, wrote: w.wrote, owes: w.owes, step, due, via: r.via } } : {}),
+      ...(w && r.mail ? { kept: { boxes: boxesOf(w, today, Boolean(r.mail.email)), mail: r.mail, find: r.find ?? null, wrote: w.wrote, owes: w.owes, step, due, via: r.via } } : {}),
     };
   };
   const rows = shown.slice(0, limit).map(rowOf);

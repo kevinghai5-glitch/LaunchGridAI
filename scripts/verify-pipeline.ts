@@ -432,7 +432,8 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   check("J22 one status per company: only the pipeline writes it", !/setStage|change\.status/.test(brokerIo) && !/brokerCompany\.update[^;]*status:/.test(brokerIo) && /z\.object\(\{ cleared: z\.boolean\(\) \}\)/.test(runs));
   check("J22b …and Find emails and the CSV read it back", (brokerIo.match(/brokerStages\(userId, rows\)/g) ?? []).length === 3 && /status: stages\.get\(c\.id\) \?\? c\.status/.test(brokerIo));
   check("J22c an address that was written to is never swapped for another", /brokerEmailed\(userId\)/.test(brokerIo) && /\.filter\(\(c\) => !emailed\.has\(c\.id\) &&/.test(brokerIo) && /kind: \{ in: \[\.\.\.STEPS\.email\.map\(\(s\) => s\.id\), "again"\] \}, deletedAt: null/.test(IO));
-  check("J23 Broker's link is the decision maker's profile, or the LinkedIn search for them", /href: isProfile\(c\.leaderSource\) \? c\.leaderSource : linkedinSearchUrl\(c\.leaderName \?\? "CEO", c\.name\)/.test(IO));
+  check("J23 Broker's link is the decision maker's profile, or the LinkedIn search for them", /href: find \?\? \(isProfile\(c\.leaderSource\) \? c\.leaderSource : linkedinSearchUrl\(c\.leaderName \?\? "", c\.name\)\)/.test(IO));
+  check("J23b a company with no owner always has a link to look for them, at every stage", /const find = c\.leaderName \? null : findOwnerUrl\(c\);/.test(IO) && /mail: r\.mail, find: r\.find \?\? null,/.test(IO) && /\{kept\?\.find \? \(\s+<a href=\{kept\.find\} target="_blank" rel="noopener noreferrer"/.test(SHEET));
 }
 
 // ── K: Broker's steps and boxes ─────────────────────────────────────────────

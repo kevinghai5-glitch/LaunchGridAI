@@ -624,6 +624,8 @@ export interface PipelineRow {
 export interface Kept {
   boxes: { linkedin: Box; email: Box | null };
   mail: Mail;
+  /** Where to look for the owner on LinkedIn, when none was found. */
+  find: string | null;
   /** They have written, so my first message to them is an answer. */
   wrote: boolean;
   /** …and are waiting for one. */
