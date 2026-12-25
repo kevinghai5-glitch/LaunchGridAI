@@ -5,13 +5,19 @@
 // stage, the last touch and the next step from what was written. The rules
 // that read a note are in lib/pipeline.ts, so the line under the field shows
 // exactly what Save will do.
+//
+// Broker is kept with boxes instead (lib/pipeline-boxes.ts): LinkedIn and email
+// are ticked beside the stage, and a note is only a note. There a row stays
+// where it is while it is being worked, so the next one is never under the
+// pointer by surprise. It is sorted again when the page is next opened.
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, ChevronLeft, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, Linkedin, Mail as MailIcon, X } from "lucide-react";
 import { toast } from "sonner";
-import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayToUrl, filterLabel, isDay, readNote, readingLine, type ChannelId, type PipelineRow, type PipelineView } from "@/lib/pipeline";
+import { BoxCell, MailCell, StepCell } from "@/components/pipeline/BoxCells";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayToUrl, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
 
 const ROW = 36;
 const cell: CSSProperties = {
@@ -26,11 +32,14 @@ const cell: CSSProperties = {
 const GROUP_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text)" } as const;
 const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", bottom: "var(--text-4)" } as const;
 /** The three lead columns, sized for what each channel puts in them. */
-const LEAD_WIDTHS: Record<ChannelId, [number, number, number]> = {
+const LEAD_WIDTHS: Record<Exclude<ChannelId, "broker">, [number, number, number]> = {
   linkedin: [152, 204, 150],
   instagram: [200, 196, 110],
-  broker: [184, 222, 100],
 };
+/** Broker has more columns. The three widest give way on a smaller screen, so
+ *  the notes keep some room. */
+const BROKER_WIDTHS = [40, "clamp(148px, 10.4vw, 184px)", "clamp(154px, 11vw, 196px)", "clamp(210px, 15.8vw, 290px)", 90, 136, 36, 36, 102, undefined, 146];
+const BOX_NAME: Record<Via, string> = { linkedin: "LinkedIn", email: "Email" };
 /** What an empty sheet says, and what its link back to the finder is called. */
 const EMPTY: Record<ChannelId, [string, string]> = {
   linkedin: ["No leads yet.", "Generate some"],
@@ -39,23 +48,33 @@ const EMPTY: Record<ChannelId, [string, string]> = {
 };
 /** Row number, the three lead columns, Generated, Stage, Last touch, What
  *  happened (takes what is left), Next step. */
-const widthsOf = (channel: ChannelId): (number | undefined)[] => [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168];
+const widthsOf = (channel: ChannelId): (number | string | undefined)[] => (channel === "broker" ? BROKER_WIDTHS : [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168]);
 
 const SHEET_FACE = 'var(--font-sheet), "Helvetica Neue", Arial, sans-serif';
 
-export function PipelineSheet({ initial, path, back, mark }: { initial: PipelineView; path: string; back: string; mark: ReactNode }) {
+/** A row, and the group it was in when the page was opened. */
+type HeldRow = PipelineRow & { home?: Group };
+type HeldView = Omit<PipelineView, "rows"> & { rows: HeldRow[] };
+type Change = { note: string } | { stage: string } | { box: Via; on: boolean } | { date: string } | { events: string[]; aside: boolean };
+
+export function PipelineSheet({ initial, path, back, mark, tools }: { initial: PipelineView; path: string; back: string; mark: ReactNode; tools?: ReactNode }) {
   const router = useRouter();
-  const [view, setView] = useState(initial);
+  const [view, setView] = useState<HeldView>(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** With boxes: the rows being saved. The others can still be worked. */
+  const [saving, setSaving] = useState<readonly string[]>([]);
+  const sends = useRef(0);
   const [dates, setDates] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
-  // A new day or tab arrives as new props.
+  // A new day or tab arrives as new props. A note being written stays open if
+  // its row is still there: "Find emails" finishing must not throw it away.
   useEffect(() => {
+    sends.current++;
     setView(initial);
-    setEditing(null);
+    setEditing((id) => (id && initial.rows.some((r) => r.id === id) ? id : null));
   }, [initial]);
 
   useEffect(() => {
@@ -120,8 +139,41 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
       .then(take);
   };
 
+  /** With boxes: do one thing to one company. Only its row changes, in place. */
+  const act = async (row: PipelineRow, change: Change, said?: string): Promise<boolean> => {
+    if (saving.includes(row.id)) return false;
+    setSaving((ids) => [...ids, row.id]);
+    const turn = ++sends.current;
+    const res = await fetch(api, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId: row.id, ...change, day: view.day, tab: view.tab, limit: loaded }),
+    }).catch(() => null);
+    const body: { view?: PipelineView; undo?: { events: string[]; aside: boolean } | null; error?: string } | null = await res?.json().catch(() => null);
+    setSaving((ids) => ids.filter((id) => id !== row.id));
+    const now = body?.view?.changed;
+    if (!res?.ok || !body?.view || !now) {
+      toast.error(body?.error ?? "Couldn't save. Try again.");
+      return false;
+    }
+    const { counts, bars, today } = body.view;
+    setView((v) => ({
+      ...v,
+      // Two rows saved at once: the last one sent has the totals.
+      ...(turn === sends.current ? { counts, bars, today } : {}),
+      rows: v.rows.map((r) => (r.id === now.id ? { ...now, home: r.home ?? r.group } : r)),
+    }));
+    const undo = body.undo;
+    if (said && undo) toast(said, { action: { label: "Undo", onClick: () => void act(now, undo) } });
+    return true;
+  };
+
   const write = async (row: PipelineRow, text: string) => {
     const note = text.trim();
+    if (channel.boxes) {
+      if (note === row.note || (await act(row, { note }))) setEditing(null);
+      return;
+    }
     if (!note || busy) return;
     if (await post({ leadId: row.id, note })) setEditing(null);
   };
@@ -134,7 +186,9 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
     if (text) navigator.clipboard.writeText(text).then(() => toast.success(copied ?? "Copied"), () => toast.error("Couldn't copy. Try again."));
   };
 
-  const columns = [...channel.columns, "Generated", "Stage", "Last touch", "What happened", "Next step"];
+  const columns = [...channel.columns, "Generated", "Stage", ...(channel.boxes ? ["LinkedIn", "Email sent"] : []), "Last touch", noteColumn(channel), "Next step"];
+  const span = columns.length;
+  const groupIn = (g: Group): Group => (g === "bottom" ? "rest" : g);
   let number = 0;
 
   return (
@@ -152,6 +206,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
         </h1>
         <span style={{ flex: 1 }} />
 
+        {tools}
         <div ref={menu} style={{ position: "relative" }}>
           <button type="button" className="lg-btn lg-btn-secondary" aria-haspopup="menu" aria-expanded={dates} onClick={() => setDates((v) => !v)} style={{ height: 34, padding: "0 12px", gap: 8 }}>
             <CalendarDays size={15} strokeWidth={1.8} />
@@ -209,7 +264,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
       </div>
 
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", minWidth: 1100, borderCollapse: "collapse", tableLayout: "fixed", background: "var(--surface)", fontSize: 14, lineHeight: "20px" }}>
+        <table style={{ width: "100%", minWidth: channel.boxes ? 1200 : 1100, borderCollapse: "collapse", tableLayout: "fixed", background: "var(--surface)", fontSize: 14, lineHeight: "20px" }}>
           <colgroup>
             {widthsOf(view.channel).map((w, i) => (
               <col key={i} style={w ? { width: w } : undefined} />
@@ -219,8 +274,14 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
             <tr>
               <th style={cell} aria-label="Row" />
               {columns.map((c) => (
-                <th key={c} scope="col" style={{ ...cell, fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>
-                  {c}
+                <th key={c} scope="col" title={c === "LinkedIn" || c === "Email sent" ? c : undefined} style={{ ...cell, fontSize: 13, fontWeight: 500, color: "var(--text-2)", ...(c === "LinkedIn" || c === "Email sent" ? { padding: 0 } : {}) }}>
+                  {c === "LinkedIn" ? (
+                    <Linkedin aria-label={c} size={15} strokeWidth={1.7} style={{ margin: "0 auto" }} />
+                  ) : c === "Email sent" ? (
+                    <MailIcon aria-label={c} size={15} strokeWidth={1.7} style={{ margin: "0 auto" }} />
+                  ) : (
+                    c
+                  )}
                 </th>
               ))}
             </tr>
@@ -229,7 +290,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
             {view.rows.length === 0 && (
               <tr>
                 <td style={cell} />
-                <td colSpan={8} style={{ ...cell, height: ROW * 3, color: "var(--text-3)" }}>
+                <td colSpan={span} style={{ ...cell, height: ROW * 3, color: "var(--text-3)" }}>
                   {!view.any ? (
                     <>
                       {EMPTY[view.channel][0]}{" "}
@@ -246,21 +307,22 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
               </tr>
             )}
             {GROUPS.map((g) => {
-              const rows = view.rows.filter((r) => r.group === g.id || (g.id === "rest" && r.group === "bottom"));
+              const rows = view.rows.filter((r) => groupIn(r.home ?? r.group) === g.id);
               if (!rows.length) return null;
               return [
                 <tr key={g.id}>
                   <td style={cell} />
-                  <th colSpan={8} scope="colgroup" style={{ ...cell, fontWeight: 500, color: GROUP_INK[g.id], background: "var(--tint-1)" }}>
+                  <th colSpan={span} scope="colgroup" style={{ ...cell, fontWeight: 500, color: GROUP_INK[g.id], background: "var(--tint-1)" }}>
                     {g.label}
                     <span className="tnum" style={{ marginLeft: 10, fontWeight: 500, color: "var(--text-3)" }}>
-                      {rows.length}
+                      {rows.filter((r) => groupIn(r.group) === g.id).length}
                     </span>
                   </th>
                 </tr>,
                 ...rows.flatMap((r) => {
                   number++;
                   const on = editing === r.id;
+                  const wait = busy || saving.includes(r.id);
                   const dim = !r.open;
                   const quiet = dim ? "var(--text-4)" : "var(--text-3)";
                   // The row under the pointer lights up, so it is clear which
@@ -270,9 +332,13 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                       <td className="tnum" style={{ ...cell, padding: 0, textAlign: "center", fontSize: 12, color: "var(--text-4)" }}>
                         {number}
                       </td>
-                      <td style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>{r.cells[0]}</td>
-                      <td style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>{r.cells[1]}</td>
-                      <td style={{ ...cell, color: quiet }}>{r.cells[2]}</td>
+                      <td title={r.mail ? `${r.cells[0]}, ${r.cells[2]}` : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
+                        {r.cells[0]}
+                      </td>
+                      <td title={r.mail ? r.cells[1] : undefined} style={{ ...cell, color: dim ? "var(--text-4)" : "var(--text)" }}>
+                        {r.cells[1]}
+                      </td>
+                      {r.mail ? <MailCell mail={r.mail} dim={dim} style={cell} /> : <td style={{ ...cell, color: quiet }}>{r.cells[2]}</td>}
                       <td className="tnum" style={{ ...cell, color: quiet }}>
                         {r.generated}
                       </td>
@@ -280,8 +346,12 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                         <select
                           aria-label={`Stage for ${r.cells[0]}`}
                           value={r.stage}
-                          disabled={busy}
-                          onChange={(e) => post({ leadId: r.id, stage: e.target.value })}
+                          disabled={wait}
+                          onChange={(e) => {
+                            const stage = e.target.value;
+                            if (channel.boxes) act(r, { stage }, `${r.cells[0]}: ${stageOf(channel, stage).label}`);
+                            else post({ leadId: r.id, stage });
+                          }}
                           style={{
                             appearance: "none",
                             display: "block",
@@ -304,15 +374,28 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                         </select>
                         <ChevronDown aria-hidden size={14} strokeWidth={2.4} style={{ position: "absolute", right: 10, top: 11, pointerEvents: "none", color: dim ? "var(--text-4)" : "var(--text)" }} />
                       </td>
+                      {r.boxes &&
+                        (["linkedin", "email"] as const).map((b) => (
+                          <BoxCell
+                            key={b}
+                            name={BOX_NAME[b]}
+                            who={r.cells[0]}
+                            box={r.boxes?.[b] ?? null}
+                            dim={dim}
+                            busy={wait}
+                            onClick={(tick) => act(r, { box: b, on: tick }, tick ? undefined : `${r.cells[0]}: ${BOX_NAME[b]} unticked`)}
+                            style={cell}
+                          />
+                        ))}
                       <td style={{ ...cell, color: quiet }}>{r.touch}</td>
                       {on ? (
                         <td style={{ ...cell, padding: 0 }}>
                           <input
                             autoFocus
-                            aria-label={`What happened with ${r.cells[0]}`}
+                            aria-label={channel.boxes ? `Note on ${r.cells[0]}` : `What happened with ${r.cells[0]}`}
                             value={draft}
                             maxLength={MAX_NOTE}
-                            placeholder="Write what happened"
+                            placeholder={channel.boxes ? "Add a note" : "Write what happened"}
                             onChange={(e) => setDraft(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") write(r, draft);
@@ -337,28 +420,32 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                               whiteSpace: "nowrap",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
-                              color: r.note ? NOTE_INK[r.group] : "var(--text-4)",
+                              color: !r.note ? "var(--text-4)" : channel.boxes && r.open ? "var(--text-2)" : NOTE_INK[r.group],
                               border: 0,
                               cursor: "text",
                             }}
                           >
-                            {r.note || "Write what happened"}
+                            {r.note || (channel.boxes ? "Add a note" : "Write what happened")}
                           </button>
                         </td>
                       )}
-                      <td style={{ ...cell, color: quiet }}>
-                        {r.action.href ? (
-                          <a href={r.action.href} target="_blank" rel="noopener noreferrer" onClick={() => copy(r)} className="lg-dashed-link" style={{ textDecorationColor: "currentColor" }}>
-                            {r.stepLabel}
-                          </a>
-                        ) : r.action.copy ? (
-                          <button type="button" onClick={() => copy(r)} className="lg-dashed-link" style={{ padding: 0, font: "inherit", fontWeight: 500, background: "transparent", border: 0, cursor: "pointer", textDecorationColor: "currentColor" }}>
-                            {r.stepLabel}
-                          </button>
-                        ) : (
-                          r.stepLabel
-                        )}
-                      </td>
+                      {r.boxes ? (
+                        <StepCell row={r} today={view.today} busy={wait} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
+                      ) : (
+                        <td style={{ ...cell, color: quiet }}>
+                          {r.action.href ? (
+                            <a href={r.action.href} target="_blank" rel="noopener noreferrer" onClick={() => copy(r)} className="lg-dashed-link" style={{ textDecorationColor: "currentColor" }}>
+                              {r.stepLabel}
+                            </a>
+                          ) : r.action.copy ? (
+                            <button type="button" onClick={() => copy(r)} className="lg-dashed-link" style={{ padding: 0, font: "inherit", fontWeight: 500, background: "transparent", border: 0, cursor: "pointer", textDecorationColor: "currentColor" }}>
+                              {r.stepLabel}
+                            </button>
+                          ) : (
+                            r.stepLabel
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                   if (!on) return [line];
@@ -367,7 +454,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                     line,
                     <tr key={`${r.id}-write`} ref={(el) => el?.scrollIntoView({ block: "nearest" })} style={{ scrollMarginBottom: 48 }}>
                       <td style={cell} />
-                      <td colSpan={8} style={{ ...cell, height: 52, overflow: "visible" }}>
+                      <td colSpan={span} style={{ ...cell, height: 52, overflow: "visible" }}>
                         <div className="flex items-center" style={{ gap: 8 }}>
                           {channel.quickPicks.map((p) => (
                             <button key={p} type="button" className="lg-btn lg-btn-chip" disabled={busy} onClick={() => write(r, p)} style={{ height: 30 }}>
@@ -375,10 +462,12 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
                             </button>
                           ))}
                           <span style={{ flex: 1 }} />
-                          <span aria-live="polite" style={{ fontSize: 13, color: "var(--text-2)" }}>
-                            {readingLine(channel, reading, view.today, r.emailReady)}
-                          </span>
-                          <button type="button" className="lg-btn lg-btn-primary" disabled={busy || !draft.trim()} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
+                          {!channel.boxes && (
+                            <span aria-live="polite" style={{ fontSize: 13, color: "var(--text-2)" }}>
+                              {readingLine(channel, reading, view.today, r.emailReady)}
+                            </span>
+                          )}
+                          <button type="button" className="lg-btn lg-btn-primary" disabled={wait || (channel.boxes ? draft.trim() === r.note : !draft.trim())} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
                             Save
                           </button>
                           <button type="button" className="lg-btn lg-btn-ghost" aria-label="Close without saving" title="Close" onClick={() => setEditing(null)} style={{ flex: "none", width: 30, height: 30, padding: 0 }}>
@@ -403,7 +492,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
         </div>
       )}
 
-      <nav aria-label="Stages" className="flex items-center" style={{ position: "sticky", bottom: 0, zIndex: 10, height: 40, paddingLeft: 44, background: "var(--bg)", borderTop: "1px solid var(--line)", borderBottom: "1px solid var(--line)" }}>
+      <nav aria-label="Stages" className="flex items-center" style={{ position: "sticky", bottom: 0, zIndex: 10, height: 40, paddingLeft: 44, overflowX: "auto", scrollbarWidth: "none", background: "var(--bg)", borderTop: "1px solid var(--line)", borderBottom: "1px solid var(--line)" }}>
         {view.counts.map((c) => {
           const current = c.id === view.tab;
           return (
@@ -413,6 +502,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
               aria-current={current ? "page" : undefined}
               className="flex items-center"
               style={{
+                flex: "none",
                 height: "100%",
                 gap: 8,
                 padding: "0 16px",
@@ -434,7 +524,7 @@ export function PipelineSheet({ initial, path, back, mark }: { initial: Pipeline
         })}
         <span style={{ alignSelf: "stretch", borderLeft: "1px solid var(--line)" }} />
         <span style={{ flex: 1 }} />
-        <span className="tnum" style={{ padding: "0 20px", fontSize: 13, color: "var(--text-3)" }}>
+        <span className="tnum" style={{ flex: "none", padding: "0 20px", fontSize: 13, color: "var(--text-3)" }}>
           Showing {view.rows.length} of {view.total}
         </span>
       </nav>

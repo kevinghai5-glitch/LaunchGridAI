@@ -1,13 +1,17 @@
 /** One channel's pipeline: "linkedin", "instagram" or "broker".
  *  GET ?day&tab&limit → the sheet.
  *  POST { leadId, note } writes what happened; POST { leadId, stage } picks the
- *  stage by hand. Both answer with the sheet as it now stands. */
+ *  stage by hand. Both answer with the sheet as it now stands.
+ *
+ *  Broker is kept with boxes, so it also takes { box, on } for a tick or an
+ *  untick, { date } for the day to follow up, and { events, aside } to take a
+ *  change back. It answers with `undo` beside the sheet. */
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
-import { MAX_NOTE, isChannel } from "@/lib/pipeline";
-import { pipelineReady, pipelineView, setStage, writeNote } from "@/lib/pipeline-io";
+import { CHANNELS, MAX_NOTE, isChannel, isDay } from "@/lib/pipeline";
+import { actOn, pipelineReady, pipelineView, setStage, writeNote } from "@/lib/pipeline-io";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +29,15 @@ const bodySchema = viewSchema
   })
   .refine((b) => (b.note === undefined) !== (b.stage === undefined));
 
+const leadId = z.string().min(1).max(64);
+const actionSchema = z.union([
+  z.object({ leadId, note: z.string().trim().max(MAX_NOTE) }),
+  z.object({ leadId, stage: z.string().min(1).max(40) }),
+  z.object({ leadId, box: z.enum(["linkedin", "email"]), on: z.boolean() }),
+  z.object({ leadId, date: z.string().refine(isDay) }),
+  z.object({ leadId, events: z.array(z.string().max(64)).min(1).max(100), aside: z.boolean() }),
+]);
+
 type Params = { params: { channel: string } };
 
 export async function GET(req: Request, { params }: Params) {
@@ -39,7 +52,17 @@ export async function POST(req: Request, { params }: Params) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!isChannel(params.channel) || !pipelineReady(params.channel)) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const parsed = bodySchema.safeParse(await req.json().catch(() => null));
+  const body: unknown = await req.json().catch(() => null);
+  if (CHANNELS[params.channel].boxes) {
+    const showing = viewSchema.safeParse(body);
+    const action = actionSchema.safeParse(body);
+    if (!showing.success || !action.success) return NextResponse.json({ error: "Couldn't save that. A note can be up to 500 characters." }, { status: 400 });
+    const { leadId: id, ...change } = action.data;
+    const done = await actOn(session.user.id, params.channel, id, change);
+    if (!done) return NextResponse.json({ error: "date" in change ? "Pick today or a later day." : "That company isn't in this pipeline." }, { status: 404 });
+    return NextResponse.json({ view: await pipelineView(session.user.id, params.channel, { ...showing.data, changed: id }), undo: done.undo });
+  }
+  const parsed = bodySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Write what happened, up to 500 characters." }, { status: 400 });
   const { leadId, note, stage, ...view } = parsed.data;
   const saved = note !== undefined ? await writeNote(session.user.id, params.channel, leadId, note) : await setStage(session.user.id, params.channel, leadId, stage ?? "");

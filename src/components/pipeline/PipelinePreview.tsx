@@ -5,7 +5,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { CHANNELS, stageOf, type PipelineView } from "@/lib/pipeline";
+import { CHANNELS, noteColumn, stageOf, type PipelineView } from "@/lib/pipeline";
 
 const ROW = 34;
 const cell: CSSProperties = {
@@ -21,7 +21,7 @@ const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--te
 
 export function PipelinePreview({ view, href, empty }: { view: PipelineView; href: string; empty: string }) {
   const channel = CHANNELS[view.channel];
-  const columns = [channel.columns[0], channel.columns[1], "Stage", "What happened", "Next step"];
+  const columns = [channel.columns[0], channel.columns[1], "Stage", noteColumn(channel), "Next step"];
   return (
     <Link href={href} className="surface" aria-label="Open the pipeline" style={{ display: "block", marginTop: 24, overflow: "hidden", textDecoration: "none" }}>
       <div className="flex items-center" style={{ gap: 16, padding: "24px 32px" }}>
@@ -65,7 +65,7 @@ export function PipelinePreview({ view, href, empty }: { view: PipelineView; hre
                   <td style={{ ...cell, color: r.open ? "var(--text)" : "var(--text-4)" }}>{r.cells[0]}</td>
                   <td style={{ ...cell, color: r.open ? "var(--text)" : "var(--text-4)" }}>{r.cells[1]}</td>
                   <td style={{ ...cell, color: r.open ? "var(--text)" : "var(--text-4)" }}>{stageOf(channel, r.stage).label}</td>
-                  <td style={{ ...cell, color: r.note ? NOTE_INK[r.group] : "var(--text-4)" }}>{r.note || "Nothing written yet"}</td>
+                  <td style={{ ...cell, color: r.note ? (channel.boxes && r.open ? "var(--text-2)" : NOTE_INK[r.group]) : "var(--text-4)" }}>{r.note || (channel.boxes ? "No note" : "Nothing written yet")}</td>
                   <td style={{ ...cell, borderRight: 0, color: r.open ? "var(--text)" : "var(--text-4)" }}>{r.stepLabel}</td>
                 </tr>
               ))}

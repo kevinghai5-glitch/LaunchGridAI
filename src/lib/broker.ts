@@ -1232,6 +1232,25 @@ export function emailStanding(r: EmailFacts): Standing {
   return { email: null, as: "none", says: r.emailCheck === "invalid" ? "none found: the usual formats don't exist at their domain" : "", href: null, exported: false };
 }
 
+/** The same thing in two short lines, for the "i" beside the address: where it
+ *  came from, and how sure it is. Null when there is no address. */
+export function emailWords(r: EmailFacts): [string, string] | null {
+  const at = emailStanding(r);
+  if (at.as === "none" || !at.email) return null;
+  const finder = at.as === "theirs" ? finderOf(r.emailKind) : undefined;
+  const catchAll = "Can't be confirmed: their server accepts every address";
+  if (at.as === "guess") {
+    return ["Built from their name", r.emailCheck === "valid" ? "Not found anywhere, but the mailbox exists" : r.emailCheck === "catchAll" ? catchAll : "Not found anywhere"];
+  }
+  if (finder) {
+    return [
+      `Found by ${finder.name}`,
+      r.emailCheck === "valid" ? "Mailbox confirmed" : r.emailCheck === "catchAll" ? catchAll : r.emailCheck === "unknown" ? "The mailbox check gave no answer" : "Mailbox not checked yet",
+    ];
+  }
+  return [r.emailKind === "site" ? "On their own site" : r.emailKind === "fmcsa" ? "On their FMCSA filing" : `Shown on ${hostOf(r.emailSource ?? "")}`, r.emailKind === "site" || r.emailKind === "fmcsa" ? "Published by them" : "Published there"];
+}
+
 /** The addresses worth a mailbox check, likeliest first, three at most: the
  *  format a colleague's address shows, then the three that cover most owners
  *  at this size (first@, flast@, first.last@). */

@@ -123,7 +123,7 @@ eq("A4 a search already done is never picked again", nextFind(msp, [{ locality: 
 check("A5 only US and Canadian cities, none twice", new Set(CITIES).size === CITIES.length && CITIES.every((c) => /^[A-Z][A-Za-z. ]+, [A-Z]{2}$/.test(c)));
 eq("A6 the default is 40, the most is 100", [DEFAULT_TARGET, MAX_TARGET, clampTarget("0"), clampTarget("250"), clampTarget("abc"), clampTarget(12.9)], [40, 100, 1, 100, 40, 12]);
 eq("A7 a run's searches are capped: four per company asked for, plus ten", [searchCap(5), searchCap(40), searchCap(1000)], [30, 170, 410]);
-eq("A8 the statuses are the Broker pipeline's stages, in order", STATUSES.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Call booked", "Applied", "Closed"]);
+eq("A8 the statuses are the Broker pipeline's stages, in order", STATUSES.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Call booked", "Applied", "Closed", "Not interested"]);
 check("A9 only those are statuses", isStatus("booked") && isStatus("request") && !isStatus("call_booked") && !isStatus("won") && !isStatus(null));
 
 // ── B ───────────────────────────────────────────────────────────────────────
@@ -466,13 +466,14 @@ const SOURCES = [
   EMAIL_IO,
   "src/app/api/broker/runs/route.ts",
   "src/app/api/broker/runs/[id]/step/route.ts",
-  "src/app/api/broker/runs/[id]/emails/route.ts",
+  "src/app/api/broker/emails/route.ts",
   "src/app/api/broker/companies/[id]/route.ts",
   "src/app/api/broker/csv/route.ts",
   "src/app/(dashboard)/broker/page.tsx",
   "src/app/(dashboard)/broker/broker-generator.tsx",
+  "src/app/(dashboard)/broker/pipeline/find-emails.tsx",
 ];
-const CLIENT = SOURCES.filter((f) => /broker-(generator|list)\.tsx$/.test(f));
+const CLIENT = SOURCES.filter((f) => /(broker-generator|find-emails)\.tsx$/.test(f));
 for (const f of SOURCES) {
   const src = read(f).replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   check(`F2 ${f} never deletes a row`, !/\.delete(Many)?\(|\bDELETE\s+FROM\b|\$executeRaw|\$queryRaw/i.test(src));
@@ -755,7 +756,7 @@ eq("I11 the only services an address is ever asked of", hosts, ["api.getprospect
 check("I11b keys are read in that one file, on the server, and never reach a page", /process\.env\[env\]/.test(emailIo) && !/process\.env/.test(read("src/lib/broker-email.ts")) && CLIENT.every((f) => !/API_KEY|process\.env/.test(read(f))) && !/"use client"/.test(emailIo));
 check("I11c every service's free plan is the only one used: no key, nothing sent", /if \(!key\) return null;/.test(emailIo) && (emailIo.match(/if \(!key\) return null;/g) ?? []).length === 2);
 check("I12 every answer has somewhere to be kept, once", /@@unique\(\[userId, service, subject\]\)/.test(model("BrokerLookup")) && /charged\s+Boolean/.test(model("BrokerLookup")));
-check("I12b the board can finish a list's addresses without a search", /export async function stepBrokerEmails\(/.test(io) && !/searchOnce|budget/.test(io.slice(io.indexOf("export async function stepBrokerEmails("), io.indexOf("export async function brokerCsv("))));
+check("I12b the Find emails button can finish addresses without a search", /export async function stepBrokerEmails\(/.test(io) && !/searchOnce|budget/.test(io.slice(io.indexOf("export async function stepBrokerEmails("), io.indexOf("export async function brokerCsv("))));
 
 check("F6 a query is looked up before it is sent", /brokerSearch\.findUnique\([\s\S]{0,200}userId_query[\s\S]{0,400}searchWeb\(/.test(io));
 check("F6b and searchWeb is called nowhere else", (io.match(/searchWeb\(/g) ?? []).length === 1);
@@ -783,7 +784,7 @@ const pipelineIo = read("src/lib/pipeline-io.ts");
 const finder = read("src/app/(dashboard)/broker/broker-generator.tsx");
 check("F9 a guess never reaches the page: only a found address becomes the Email step", /const found = mail\.as === "theirs" \? mail\.email : null;/.test(pipelineIo) && /email: found,/.test(pipelineIo));
 check("F9b what a row says about its address comes from one rule, never straight off the row", /const mail = emailStanding\(c\);/.test(pipelineIo) && !/email: c\.email\b|email: c\.emailGuess/.test(pipelineIo));
-check("F9c the pipeline lists each company with its contact and city", /columns: \["Company", "Contact", "City"\]/.test(read("src/lib/pipeline.ts")));
+check("F9c the pipeline lists each company with its contact and email", /columns: \["Company", "Contact", "Email"\]/.test(read("src/lib/pipeline.ts")));
 check("F10 there is no separate leads page", !existsSync("src/app/(dashboard)/broker/leads"));
 check("F10b a list only shows its own companies, and never a cleared one", /where: \{ userId, runId, deletedAt: null \}/.test(io));
 check("F10c the find page hands its companies to the pipeline under it, and opens no other page", !/\/broker\/leads|Open leads|All leads|target="_blank"/.test(finder) && /return router\.refresh\(\);/.test(finder) && /<PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(read("src/app/(dashboard)/broker/page.tsx")));

@@ -16,6 +16,7 @@
 //     included, enforced by the database.
 
 import { Prisma, type BrokerCompany, type BrokerRun } from "@prisma/client";
+import { dayOf } from "@/lib/pipeline";
 import { brokerStages, setStage } from "@/lib/pipeline-io";
 import { prisma } from "@/lib/prisma";
 import { csvCell } from "@/lib/call-queue-csv";
@@ -878,33 +879,78 @@ export async function updateBrokerCompany(userId: string, id: string, change: { 
   return count > 0;
 }
 
-/** One step of finishing a list's addresses: up to three rows that a free
- *  source could still add to. The board calls it until nothing is left or
- *  nothing moves (the day's free checks are used, or a service is quiet).
- *  It spends no search. */
-export async function stepBrokerEmails(userId: string, runId: string): Promise<{ left: number; moved: number; busy?: boolean } | null> {
-  const now = new Date();
-  const run = await prisma.brokerRun.findFirst({ where: { id: runId, userId, deletedAt: null } });
-  if (!run) return null;
+/** The free services that are switched on and have some allowance left. */
+async function servicesLeft(userId: string): Promise<string[]> {
   const on = servicesOn();
-  const open = async (): Promise<BrokerCompany[]> =>
-    (await prisma.brokerCompany.findMany({ where: { userId, runId, deletedAt: null }, orderBy: [{ name: "asc" }, { id: "asc" }] })).filter((c) => needsAddress(c, on));
+  const spent = await Promise.all(on.map((id) => used(userId, id)));
+  return on.filter((id, i) => spent[i] < (finderOf(id)?.free ?? CHECKER.free));
+}
+
+/** A company's place in the order "Find emails" goes through them. */
+const placeOf = (c: BrokerCompany): string => `${c.runId}:${c.id}`;
+
+/** The companies on the pipeline whose address another free lookup could still
+ *  find or confirm, made on this day (null: any day). Not the ones that are
+ *  over: closed, or not interested. */
+async function openForEmail(userId: string, day: string | null): Promise<BrokerCompany[]> {
+  const [rows, on] = await Promise.all([
+    prisma.brokerCompany.findMany({
+      where: { userId, runId: { not: null }, deletedAt: null, run: { deletedAt: null }, website: { not: null }, domain: { not: null } },
+      include: { run: { select: { createdAt: true } } },
+    }),
+    servicesLeft(userId),
+  ]);
+  const stages = await brokerStages(userId, rows);
+  return rows
+    .filter((c) => (!day || (c.run && dayOf(c.run.createdAt) === day)) && !["closed", "dead"].includes(stages.get(c.id) ?? "") && ((!c.email && !c.addressScanAt) || emailOpen(c, on)))
+    .sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
+}
+
+/** The number on the "Find emails" button. */
+export const openEmailCount = async (userId: string, day: string | null): Promise<number> => (await openForEmail(userId, day)).length;
+
+export interface EmailStep {
+  /** Companies this press hasn't got to yet. */
+  left: number;
+  /** Addresses found in this step. */
+  found: number;
+  /** Where the next step starts. Null when every company has had its turn. */
+  next: string | null;
+  /** This step ran out of time: ask again from the same place first. */
+  later?: boolean;
+  /** Something else is working on this list right now. Try again shortly. */
+  busy?: boolean;
+}
+
+/** One step of "Find emails": up to three companies, after the place the last
+ *  step ended. Every company gets one turn per press, so one that a quiet
+ *  service can't answer for never holds up the rest. It spends no search. */
+export async function stepBrokerEmails(userId: string, day: string | null, from: string | null): Promise<EmailStep> {
+  const now = new Date();
+  const ahead = (await openForEmail(userId, day)).filter((c) => !from || placeOf(c) > from);
+  const runId = ahead[0]?.runId;
+  if (!runId) return { left: 0, found: 0, next: null };
+  const batch = ahead.filter((c) => c.runId === runId).slice(0, BATCH);
   const lease = await prisma.brokerRun.updateMany({
     where: { id: runId, userId, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
     data: { lockedUntil: new Date(now.getTime() + LEASE_MS) },
   });
-  if (lease.count === 0) return { left: (await open()).length, moved: 0, busy: true };
+  if (lease.count === 0) return { left: ahead.length, found: 0, next: from, busy: true };
   try {
     const until = now.getTime() + STEP_MS;
-    const batch = (await open()).slice(0, BATCH);
-    const mark = (c: BrokerCompany): string => JSON.stringify([c.email, c.emailCheck, c.emailCheckBy, c.emailGuess, c.emailAsked, c.addressScanAt, c.registryAt, c.leaderName]);
     const after = await Promise.all(
       batch.map(async (c) => {
         const filed = c.lane === "freight" && !c.registryAt ? await registry(userId, c) : c;
-        return (await address(userId, filed, until)).row;
+        return address(userId, filed, until);
       })
     );
-    return { left: (await open()).length, moved: after.filter((c, i) => mark(c) !== mark(batch[i])).length };
+    const left = ahead.length - batch.length;
+    return {
+      left,
+      found: after.filter((a, i) => a.row.email && !batch[i].email).length,
+      next: left ? placeOf(batch[batch.length - 1]) : null,
+      ...(after.some((a) => a.later) ? { later: true } : {}),
+    };
   } finally {
     await prisma.brokerRun.updateMany({ where: { id: runId }, data: { lockedUntil: null } });
   }

@@ -102,8 +102,8 @@ export interface Bar {
   goal: number;
   /** Count leads that first reached this stage today… */
   stage?: string;
-  /** …or that were first reached this way today. */
-  via?: Via;
+  /** …or whose box was first ticked today (pipeline-boxes.ts). */
+  box?: Via;
 }
 
 export type Via = "linkedin" | "email";
@@ -123,7 +123,13 @@ export interface Channel {
   weekendToMonday: boolean;
   /** The rules that read a note, in order. The first that fits wins. */
   rules: readonly Kind[];
+  /** Kept with two boxes to tick, LinkedIn and email, and notes that are only
+   *  notes (pipeline-boxes.ts). Without it, what is written moves the lead. */
+  boxes?: true;
 }
+
+/** What the column of notes is called. */
+export const noteColumn = (c: Channel): string => (c.boxes ? "Notes" : "What happened");
 
 export const NONE = "none";
 export const FOLLOW_UP = "follow_up";
@@ -180,6 +186,7 @@ const BROKER: Channel = {
     { id: "booked", label: "Call booked", next: "prep" },
     { id: "applied", label: "Applied", next: "deal" },
     { id: "closed", label: "Closed", next: NONE },
+    { id: "dead", label: "Not interested", next: NONE },
   ],
   steps: {
     connect: "Connect",
@@ -192,13 +199,14 @@ const BROKER: Channel = {
     deal: "Check on the deal",
     none: "None",
   },
-  columns: ["Company", "Contact", "City"],
-  quickPicks: ["Sent a request", "They accepted", "Sent a message", "Sent an email", "They replied", "Booked a call", "They applied", "Closed", "Not interested"],
+  columns: ["Company", "Contact", "Email"],
+  quickPicks: [],
   bars: [
-    { label: "Connects today", goal: 15, stage: "request" },
-    { label: "Emails today", goal: 20, via: "email" },
+    { label: "Connects today", goal: 15, box: "linkedin" },
+    { label: "Emails today", goal: 20, box: "email" },
   ],
   weekendToMonday: false,
+  boxes: true,
   rules: ["closed", "applied", "booked", "dead", "silent", "later", "answered", "reply", "message", "accepted", "request"],
 };
 
@@ -220,10 +228,12 @@ export type Kind =
   /** Nothing fitted: the note is kept and nothing else changes. */
   | "note"
   /** The stage was picked by hand. */
-  | "stage";
+  | "stage"
+  /** With boxes: a plain note, and a follow-up day set by hand. */
+  | "memo" | "date";
 
 const DEAD = /\b(not|isn't|aren't|wasn't) (really |that )?interested\b|\bno thanks\b|\bno thank you\b|\bnot a fit\b|\bwrong person\b/;
-const WORDS: Record<Exclude<Kind, "later" | "note" | "stage">, RegExp> = {
+const WORDS: Record<Exclude<Kind, "later" | "note" | "stage" | "memo" | "date">, RegExp> = {
   signed: /\bsigned\b/,
   closed: /\bclosed\b/,
   applied: /\bapplied\b/,
@@ -299,7 +309,7 @@ export function kindOf(channel: Channel, text: string, today: string): Kind {
     } else if (kind === "closed") {
       // "Not interested, closed the file" is not a closed deal.
       if (WORDS.closed.test(t) && !DEAD.test(t)) return kind;
-    } else if (kind !== "note" && kind !== "stage" && WORDS[kind].test(t)) return kind;
+    } else if (kind !== "note" && kind !== "stage" && kind !== "memo" && kind !== "date" && WORDS[kind].test(t)) return kind;
   }
   return "note";
 }
@@ -319,11 +329,9 @@ export const newState = (c: Channel): LeadState => ({ stage: c.stages[0].id, nex
 
 /** Broker kept a status on its own board before the pipeline existed. Where
  *  each old value stands now: emailed is Messaged (by email, follow-up due),
- *  dead keeps the first stage with no next step. Null for "new", which starts
- *  like any other lead. */
+ *  dead is Not interested. Null for "new", which starts like any other lead. */
 export function carriedOver(c: Channel, old: string): LeadState | null {
-  if (old === "dead") return { ...newState(c), next: NONE };
-  const stage = ({ emailed: "messaged", connected: "connected", replied: "replied", call_booked: "booked", applied: "applied", closed: "closed" } as Record<string, string>)[old];
+  const stage = ({ dead: "dead", emailed: "messaged", connected: "connected", replied: "replied", call_booked: "booked", applied: "applied", closed: "closed" } as Record<string, string>)[old];
   if (!stage || !has(c, stage)) return null;
   return { stage, next: stageOf(c, stage).next, dueOn: null, sent: stage === "messaged" ? 1 : 0, via: old === "emailed" ? "email" : null };
 }
@@ -533,19 +541,18 @@ export function entriesOf<T extends { channel: string; leadId: string }>(channel
   return new Map(entries.filter((e) => e.channel === channel.id).map((e) => [e.leadId, e] as const));
 }
 
-/** How many leads did something for the first time today: first reached a
- *  stage, or were first reached a certain way. Events are oldest first. A lead
+/** How many leads first reached a stage today. Events are oldest first. A lead
  *  put back behind the stage by hand (a click undone) is not counted. */
-export function firstsToday(c: Channel, bar: Bar, events: readonly { leadId: string; oldStage: string; newStage: string; via: string | null; createdAt: Date }[], today: string): number {
+export function firstsToday(c: Channel, bar: Bar, events: readonly { leadId: string; oldStage: string; newStage: string; createdAt: Date }[], today: string): number {
+  const stage = bar.stage;
+  if (!stage) return 0;
   const first = new Map<string, Date>();
   const now = new Map<string, string>();
   for (const e of events) {
-    const hit = bar.stage ? e.newStage === bar.stage && e.oldStage !== bar.stage : Boolean(bar.via) && e.via === bar.via;
-    if (hit && !first.has(e.leadId)) first.set(e.leadId, e.createdAt);
+    if (e.newStage === stage && e.oldStage !== stage && !first.has(e.leadId)) first.set(e.leadId, e.createdAt);
     now.set(e.leadId, e.newStage);
   }
-  const stage = bar.stage;
-  return Array.from(first.entries()).filter(([leadId, at]) => dayOf(at) === today && (!stage || stageRank(c, now.get(leadId) ?? "") >= stageRank(c, stage))).length;
+  return Array.from(first.entries()).filter(([leadId, at]) => dayOf(at) === today && stageRank(c, now.get(leadId) ?? "") >= stageRank(c, stage)).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -579,6 +586,9 @@ export interface Reach {
   href: string | null;
   /** Broker: a found address. Never a guess. */
   email: string | null;
+  /** Broker: the likely address, when none was found. It is never offered as
+   *  a step. It is only copied again once he has emailed it himself. */
+  guess?: string | null;
   /** Instagram: the two DM templates, already filled in for this account. */
   dm: string | null;
   followUpDm: string | null;
@@ -597,8 +607,10 @@ export function actionFor(channel: Channel, step: string, reach: Reach, via: Via
     const text = step === "dm" ? reach.dm : step === FOLLOW_UP ? reach.followUpDm : null;
     return { href: reach.href, copy: text, copied: text ? "DM copied" : null };
   }
-  if (channel.id === "broker" && reach.email && (step === "email" || ((step === FOLLOW_UP || step === REPLY) && via === "email"))) {
-    return { href: null, copy: reach.email, copied: "Address copied" };
+  if (channel.id === "broker") {
+    const again = (step === FOLLOW_UP || step === REPLY) && via === "email";
+    if (reach.email && (step === "email" || again)) return { href: null, copy: reach.email, copied: "Address copied" };
+    if (reach.guess && again) return { href: null, copy: reach.guess, copied: "Guessed address copied" };
   }
   return { href: reach.href, copy: null, copied: null };
 }
@@ -606,6 +618,13 @@ export function actionFor(channel: Channel, step: string, reach: Reach, via: Via
 // ---------------------------------------------------------------------------
 // What the page is sent
 // ---------------------------------------------------------------------------
+
+/** Broker: the address, and the two lines the "i" beside it says. */
+export interface Mail {
+  email: string | null;
+  as: "found" | "guess" | "none";
+  says: [string, string] | null;
+}
 
 export interface PipelineRow {
   id: string;
@@ -624,6 +643,12 @@ export interface PipelineRow {
   /** For the line that shows what a note will do, while it is being written. */
   state: LeadState;
   emailReady: boolean;
+  /** With boxes: the two of them, the address, and the next step with its day
+   *  apart, so the day can be clicked. `due` is null once it has come. */
+  boxes?: { linkedin: { done: boolean; due: boolean }; email: { done: boolean; due: boolean } | null };
+  mail?: Mail;
+  step?: string;
+  due?: string | null;
 }
 
 export interface PipelineView {
@@ -641,6 +666,8 @@ export interface PipelineView {
   summary: string;
   /** False when the channel has no leads at all. */
   any: boolean;
+  /** The lead that was just changed, whatever day or tab is showing. */
+  changed?: PipelineRow;
 }
 
 export const PAGE_SIZE = 100;
