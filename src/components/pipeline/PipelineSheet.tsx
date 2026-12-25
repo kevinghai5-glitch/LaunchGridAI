@@ -13,13 +13,13 @@
 // is sorted again when the page is next opened.
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronLeft, Linkedin, Mail as MailIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { BoxCell, CompanyCell, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
 import { BOXES, stepsOf } from "@/lib/pipeline-boxes";
-import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayToUrl, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayOf, dayToUrl, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
 
 const ROW = 36;
 const cell: CSSProperties = {
@@ -58,14 +58,33 @@ const SHEET_FACE = 'var(--font-sheet), "Helvetica Neue", Arial, sans-serif';
  *  back as it was, before what was done since, so that one is read again. */
 const SHOWN = new WeakSet<PipelineView>();
 
-/** A row, and the group it was in when the page was opened. */
-type HeldRow = PipelineRow & { home?: Group };
+/** A row, the group it was in when the page was opened, and when it was read, if
+ *  that was after a change made here. */
+type HeldRow = PipelineRow & { home?: Group; at?: number };
 type HeldView = Omit<PipelineView, "rows"> & { rows: HeldRow[] };
+/** The same page read again: every row stays where it is, with what is now
+ *  known about it, and any new ones go after them. */
+function inPlace(v: HeldView, next: PipelineView): HeldView {
+  const fresh = new Map(next.rows.map((r) => [r.id, r] as const));
+  const here = new Set(v.rows.map((r) => r.id));
+  const rows = v.rows.map((r): HeldRow => {
+    const now = fresh.get(r.id);
+    // A row saved here after the page was read is newer than the page.
+    return now && (r.at ?? 0) <= next.at ? { ...now, home: r.home ?? r.group } : r;
+  });
+  const all = [...rows, ...next.rows.filter((r) => !here.has(r.id))];
+  return { ...next, rows: all, total: Math.max(next.total, all.length) };
+}
+
+/** The first day a list could have been made. */
+const FIRST_DAY = "2025-01-01";
+
 /** What can be done to a company on a pipeline kept with boxes. */
-type Change = { note: string } | { stage: string; on: boolean } | { box: Via; on: boolean; step?: number } | { date: string } | { events: string[]; aside: boolean };
+type Change = { note: string } | { stage: string; on: boolean } | { box: Via; on: boolean; step?: number; to?: string } | { date: string } | { events: string[]; aside: boolean };
 
 export function PipelineSheet({ initial, path, back, mark, tools }: { initial: PipelineView; path: string; back: string; mark: ReactNode; tools?: ReactNode }) {
   const router = useRouter();
+  const channel = CHANNELS[initial.channel];
   const [view, setView] = useState<HeldView>(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -77,49 +96,103 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const sends = useRef(0);
   const [dates, setDates] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const picking = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(picking.current), []);
 
-  // A new day or tab arrives as new props. So does the same page read again,
-  // when "Find emails" finishes: then the row being written on is kept, even
-  // when it has moved off the page, so the note is never thrown away.
-  const writing = useRef<{ day: string | null; tab: string; row: HeldRow } | null>(null);
+  /** The note being written, as it is right now. */
+  const writing = useRef<{ row: HeldRow; text: string } | null>(null);
+  /** With boxes: notes on their way to being saved, and any that couldn't be,
+   *  so what was typed is still there when its row is opened again. */
+  const unsaved = useRef(new Map<string, { text: string; going: boolean }>());
+  /** Saves what was typed when the note is left any other way than Escape or
+   *  the X. */
+  const leave = useRef<() => void>(() => undefined);
+  useEffect(() => () => leave.current(), []);
+
+  // A new day or tab arrives as new props, and is shown as it comes. So does
+  // the same page read again while "Find emails" runs: then every row keeps its
+  // place, so the next click is never on another company.
+  const shown = useRef<PipelineView | null>(null);
   useEffect(() => {
-    if (SHOWN.has(initial)) router.refresh();
+    const was = shown.current;
+    const same = channel.boxes && was !== null && was !== initial && was.day === initial.day && was.tab === initial.tab && was.today === initial.today;
+    const old = SHOWN.has(initial);
+    if (old) router.refresh();
     SHOWN.add(initial);
+    // One the Back button brought back gives way to the page read after it.
+    shown.current = old ? null : initial;
     sends.current++;
-    const at = writing.current;
-    const here = at && initial.rows.some((r) => r.id === at.row.id);
-    const kept = at && !here && at.day === initial.day && at.tab === initial.tab ? at.row : null;
-    setView(kept ? { ...initial, rows: [...initial.rows, kept] } : initial);
-    if (!here && !kept) setEditing(null);
-  }, [initial, router]);
+    if (same) {
+      setView((v) => inPlace(v, initial));
+      return;
+    }
+    const note = writing.current;
+    if (note && !initial.rows.some((r) => r.id === note.row.id)) {
+      leave.current();
+      setEditing(null);
+    }
+    setView(initial);
+  }, [initial, router, channel.boxes]);
+
+  // A sheet left open overnight still shows the day it was opened on, without
+  // the follow-ups that have come due since. Coming back to it reads it again.
+  useEffect(() => {
+    if (!channel.boxes) return;
+    const back = () => {
+      if (document.visibilityState === "visible" && dayOf(new Date()) !== initial.today) router.refresh();
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [initial.today, router, channel.boxes]);
 
   useEffect(() => {
     if (!dates) return;
     const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setDates(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setDates(false);
+    // Only the menu closes, not the note being written as well.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setDates(false);
+    };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("keydown", esc, true);
     };
   }, [dates]);
 
   // A row being written closes on Escape from anywhere on the page, not only
   // while the cursor is in the box. The X at the end of the row does the same.
+  const drop = useCallback(() => {
+    if (editing) unsaved.current.delete(editing);
+    setEditing(null);
+  }, [editing]);
   useEffect(() => {
     if (!editing) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setEditing(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && drop();
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
+  }, [editing, drop]);
+  // The row it opens under may be at the edge of the screen. Only when it
+  // opens: the page must not move while other rows are being ticked.
+  const box = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    // In braces: Chrome's scrollIntoView gives something back, and an effect
+    // must not.
+    box.current?.scrollIntoView({ block: "nearest" });
   }, [editing]);
 
   const written = editing ? view.rows.find((r) => r.id === editing) : undefined;
   useEffect(() => {
-    writing.current = written ? { day: view.day, tab: view.tab, row: written } : null;
+    writing.current = written ? { row: written, text: draft.trim() } : null;
+    leave.current = keep;
   });
 
-  const channel = CHANNELS[view.channel];
   const api = `/api/pipeline/${view.channel}`;
   const loaded = Math.max(PAGE_SIZE, Math.ceil(view.rows.length / PAGE_SIZE) * PAGE_SIZE);
   // The sheet opens on today, so today is the address with no day in it.
@@ -139,7 +212,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       toast.error(body?.error ?? "Couldn't save. Try again.");
       return false;
     }
-    setView(body.view);
+    setView((v) => (channel.boxes ? inPlace(v, body.view) : body.view));
     return true;
   };
   const post = (change: { leadId: string; note?: string; stage?: string }): Promise<boolean> => {
@@ -170,15 +243,16 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     const body: { view?: PipelineView; undo?: { events: string[]; aside: boolean } | null; error?: string } | null = await res?.json().catch(() => null);
     const now = body?.view?.changed;
     if (!res?.ok || !body?.view || !now) {
-      toast.error(body?.error ?? "Couldn't save. Try again.");
+      toast.error(`${row.cells[0]}: ${body?.error ?? "Couldn't save. Try again."}`);
       return false;
     }
-    const { counts, bars, today } = body.view;
+    const { counts, bars, today, day, tab, at } = body.view;
     setView((v) => ({
       ...v,
-      // Two rows saved at once: the last one sent has the totals.
-      ...(turn === sends.current ? { counts, bars, today } : {}),
-      rows: v.rows.map((r) => (r.id === now.id ? { ...now, home: r.home ?? r.group } : r)),
+      // Two rows saved at once: the last one sent has the totals. They are for
+      // the day and stage it was sent from.
+      ...(turn === sends.current && day === v.day && tab === v.tab ? { counts, bars, today } : {}),
+      rows: v.rows.map((r) => (r.id === now.id ? { ...now, home: r.home ?? r.group, at } : r)),
     }));
     const undo = body.undo;
     if (said && undo) toast(said, { action: { label: "Undo", onClick: () => void act(now, undo) } });
@@ -199,23 +273,51 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const write = async (row: PipelineRow, text: string) => {
     const note = text.trim();
     if (channel.boxes) {
-      if (note === row.note || (await act(row, { note }))) setEditing(null);
+      // Closed once it is saved, unless another note, or more of this one, is
+      // being written by then.
+      const saved = await saveNote(row, note);
+      const now = writing.current;
+      if (saved && now?.row.id === row.id && now.text === note) setEditing(null);
       return;
     }
     if (!note || busy) return;
     if (await post({ leadId: row.id, note })) setEditing(null);
   };
-  const open = (row: PipelineRow) => {
-    // As in any sheet, clicking another cell keeps what was typed in this one.
-    // Escape and the X still close it without saving.
-    if (channel.boxes && written && written.id !== row.id && draft.trim() !== written.note) void act(written, { note: draft.trim() });
-    setEditing(row.id);
-    setDraft(row.note);
+  /** With boxes. Nothing is sent when it is saved already, or on its way. */
+  const saveNote = async (row: PipelineRow, text: string): Promise<boolean> => {
+    const sent = unsaved.current.get(row.id);
+    if (sent?.going ? sent.text === text : text === row.note) {
+      if (!sent?.going) unsaved.current.delete(row.id);
+      return !sent?.going;
+    }
+    const mine = { text, going: true };
+    unsaved.current.set(row.id, mine);
+    const ok = await act(row, { note: text });
+    mine.going = false;
+    if (ok && unsaved.current.get(row.id) === mine) unsaved.current.delete(row.id);
+    return ok;
   };
-  const copy = (row: PipelineRow) => {
-    const { copy: text, copied } = row.action;
+  const keep = () => {
+    const note = writing.current;
+    if (channel.boxes && note) void saveNote(note.row, note.text);
+  };
+  const open = (row: PipelineRow) => {
+    if (channel.boxes) {
+      // Its own cell again: the cursor goes back to what is being written.
+      if (editing === row.id) return void box.current?.querySelector("input")?.focus();
+      // As in any sheet, clicking another cell keeps what was typed in this
+      // one. Escape and the X still close it without saving.
+      keep();
+    }
+    setEditing(row.id);
+    setDraft(unsaved.current.get(row.id)?.text ?? row.note);
+  };
+  const copyText = (text: string | null, copied: string | null) => {
     if (text) navigator.clipboard.writeText(text).then(() => toast.success(copied ?? "Copied"), () => toast.error("Couldn't copy. Try again."));
   };
+  const copy = (row: PipelineRow) => copyText(row.action.copy, row.action.copied);
+  /** The address on screen is the one the email went to. */
+  const sentTo = (via: Via, tick: boolean, row: PipelineRow): { to?: string } => (via === "email" && tick && row.kept?.mail.email ? { to: row.kept.mail.email } : {});
 
   const columns = [...channel.columns, ...(channel.boxes ? ["Stage", "LinkedIn", "Email sent"] : ["Generated", "Stage"]), "Last touch", noteColumn(channel), "Next step"];
   const span = columns.length;
@@ -270,9 +372,15 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                   defaultValue={view.day ?? ""}
                   max={view.today}
                   onChange={(e) => {
-                    if (!isDay(e.target.value)) return;
-                    setDates(false);
-                    router.push(href(e.target.value, view.tab));
+                    // While it is typed it passes through years like 0002, and
+                    // through other days, so it waits until that is done.
+                    const picked = e.target.value;
+                    clearTimeout(picking.current);
+                    if (!isDay(picked) || picked < FIRST_DAY || picked > view.today) return;
+                    picking.current = setTimeout(() => {
+                      setDates(false);
+                      router.push(href(picked, view.tab));
+                    }, 700);
                   }}
                   style={{ width: "100%" }}
                 />
@@ -391,12 +499,12 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                       </td>
                       {kept ? (
                         <>
-                          <MailCell mail={kept.mail} dim={dim} style={cell} />
+                          <MailCell mail={kept.mail} dim={dim} onCopy={() => copyText(kept.mail.email, kept.mail.as === "guess" ? "Guessed address copied" : "Address copied")} style={cell} />
                           <StageCell
                             row={r}
                             kept={kept}
                             saving={wait}
-                            onStep={(via, step, tick) => act(r, { box: via, step, on: tick }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[step].says} unticked`)}
+                            onStep={(via, step, tick) => act(r, { box: via, step, on: tick, ...sentTo(via, tick, r) }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[step].says} unticked`)}
                             onStage={(stage, pick) => act(r, { stage, on: pick }, pick ? `${r.cells[0]}: ${stageOf(channel, stage).label}` : `${r.cells[0]}: no longer ${stageOf(channel, stage).label}`)}
                             style={cell}
                           />
@@ -407,7 +515,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                               row={r}
                               kept={kept}
                               busy={wait}
-                              onClick={(tick) => act(r, { box: via, on: tick }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[(kept.boxes[via]?.ticked ?? 1) - 1]?.says} unticked`)}
+                              onClick={(tick) => act(r, { box: via, on: tick, ...sentTo(via, tick, r) }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[(kept.boxes[via]?.ticked ?? 1) - 1]?.says} unticked`)}
                               style={cell}
                             />
                           ))}
@@ -515,7 +623,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                   const reading = draft.trim() ? readNote(channel, draft, r.state, view.today) : { kind: "note" as const, ...r.state };
                   return [
                     line,
-                    <tr key={`${r.id}-write`} ref={(el) => el?.scrollIntoView({ block: "nearest" })} style={{ scrollMarginBottom: 48 }}>
+                    <tr key={`${r.id}-write`} ref={box} style={{ scrollMarginBottom: 48 }}>
                       <td style={cell} />
                       <td colSpan={span} style={{ ...cell, height: 52, overflow: "visible" }}>
                         <div className="flex items-center" style={{ gap: 8 }}>
@@ -550,7 +658,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                           <button type="button" className="lg-btn lg-btn-primary" disabled={wait || (kept ? draft.trim() === r.note : !draft.trim())} onClick={() => write(r, draft)} style={{ height: 30, marginLeft: 8, padding: "0 14px" }}>
                             Save
                           </button>
-                          <button type="button" className="lg-btn lg-btn-ghost" aria-label="Close without saving" title="Close" onClick={() => setEditing(null)} style={{ flex: "none", width: 30, height: 30, padding: 0 }}>
+                          <button type="button" className="lg-btn lg-btn-ghost" aria-label="Close without saving" title="Close" onClick={drop} style={{ flex: "none", width: 30, height: 30, padding: 0 }}>
                             <X size={16} strokeWidth={1.8} />
                           </button>
                         </div>

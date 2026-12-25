@@ -5,7 +5,7 @@
 // page any more (owner ruling, 2026-12-23: the pipeline does that job). Same
 // three steps as the LinkedIn leads.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Handshake, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -43,7 +43,11 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
+/** The pages this browser has already shown, by when they were made. Its Back
+ *  button brings an old one back, from before the search, so it is read again. */
+const SHOWN = new Set<number>();
+
+export function BrokerGenerator({ latest, stamp }: { latest: BrokerRunView | null; stamp: number }) {
   const router = useRouter();
   const [lane, setLane] = useState<LaneId>(laneOf(latest?.lane ?? "")?.id ?? LANES[0].id);
   const [count, setCount] = useState(String(DEFAULT_TARGET));
@@ -52,6 +56,15 @@ export function BrokerGenerator({ latest }: { latest: BrokerRunView | null }) {
   // A search spends credits, so one only goes on when it is asked to: a run
   // that is unfinished when the page opens is paused.
   const [paused, setPaused] = useState<"stopped" | "stuck" | null>("stopped");
+
+  // The page read again: take what it says, unless a search is going here.
+  const going = useRef(false);
+  going.current = starting || Boolean(run?.running && !paused);
+  useEffect(() => {
+    if (SHOWN.has(stamp)) router.refresh();
+    SHOWN.add(stamp);
+    if (!going.current) setRun(latest);
+  }, [latest, stamp, router]);
 
   // Walk the run forward one step at a time until it is done.
   const runningId = run?.running && !paused ? run.id : null;

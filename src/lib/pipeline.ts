@@ -640,6 +640,8 @@ export interface Kept {
 
 export interface PipelineView {
   channel: ChannelId;
+  /** When the reading of it began, in milliseconds. Of two, the later is right. */
+  at: number;
   today: string;
   rows: PipelineRow[];
   /** Rows on this day and tab, loaded or not. */

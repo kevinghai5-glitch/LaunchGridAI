@@ -354,7 +354,7 @@ const PREVIEW = read("src/components/pipeline/PipelinePreview.tsx");
 const ALL = [PURE, IO, ROUTE, SHEET, PREVIEW];
 check("J1 the rules are pure: no database, no network", !/from "@\/lib\/prisma"|@prisma\/client|\bfetch\(|next\/server|process\.env/.test(PURE));
 check("J2 no AI call anywhere in the pipeline", ALL.every((s) => !/openai|anthropic|chat\.completions/i.test(s)));
-check("J3 nothing is ever deleted", ALL.every((s) => !/\.delete\(|\.deleteMany\(|DELETE FROM/i.test(s)));
+check("J3 nothing is ever deleted", ALL.every((s) => !/(?<!unsaved\.current)\.delete\(|\.deleteMany\(|DELETE FROM/i.test(s)));
 check("J4 the server never fetches a profile", !/\bfetch\(/.test(IO) && !/\bfetch\(/.test(ROUTE));
 check("J5 every read and write is for the signed-in user", (ROUTE.match(/getServerSession\(authOptions\)/g) ?? []).length === 2 && (ROUTE.match(/status: 401/g) ?? []).length === 2);
 {
@@ -367,8 +367,8 @@ check("J7 a lead is checked against its own channel before anything is saved", /
 check("J8 every save is kept as an event, in the same transaction", /prisma\.\$transaction\(\[\s+prisma\.pipelineEntry\.upsert\([^]*?prisma\.pipelineEvent\.create\(/.test(IO));
 check("J9 LinkedIn leads: handed over by a run and not cleared, or already worked", /runId: \{ not: null \}/.test(IO) && /OR: \[\{ deletedAt: null, run: \{ deletedAt: null \} \}, \{ id: \{ in: \[\.\.\.worked\] \} \}\]/.test(IO));
 check("J10 the profile opens in the browser, in a new tab", /href=\{r\.action\.href\} target="_blank" rel="noopener noreferrer"/.test(SHEET));
-check("J11 Enter saves and Escape cancels, from anywhere on the page", /e\.key === "Enter"\) write\(r, draft\)/.test(SHEET) && /if \(!editing\) return;\s+const esc = \(e: KeyboardEvent\) => e\.key === "Escape" && setEditing\(null\);\s+document\.addEventListener\("keydown", esc\);/.test(SHEET));
-check("J11b the row being written has an X that closes it without saving, on every pipeline", /aria-label="Close without saving" title="Close" onClick=\{\(\) => setEditing\(null\)\}/.test(SHEET) && (SHEET.match(/<PipelineSheet\b/g) ?? []).length === 0 && ["outbound/pipeline", "outbound/instagram/pipeline", "broker/pipeline"].every((p) => /<PipelineSheet /.test(read(`src/app/(dashboard)/${p}/page.tsx`))));
+check("J11 Enter saves and Escape cancels, from anywhere on the page", /e\.key === "Enter"\) write\(r, draft\)/.test(SHEET) && /if \(!editing\) return;\s+const esc = \(e: KeyboardEvent\) => e\.key === "Escape" && drop\(\);\s+document\.addEventListener\("keydown", esc\);/.test(SHEET) && /const drop = useCallback\(\(\) => \{[^}]*setEditing\(null\);\s+\}/.test(SHEET));
+check("J11b the row being written has an X that closes it without saving, on every pipeline", /aria-label="Close without saving" title="Close" onClick=\{drop\}/.test(SHEET) && (SHEET.match(/<PipelineSheet\b/g) ?? []).length === 0 && ["outbound/pipeline", "outbound/instagram/pipeline", "broker/pipeline"].every((p) => /<PipelineSheet /.test(read(`src/app/(dashboard)/${p}/page.tsx`))));
 check("J12 the day and the tab are kept in the URL", /const d = dayToUrl\(day, view\.today\);\s+if \(d\) q\.set\("day", d\)/.test(SHEET) && /q\.set\("tab", tab\)/.test(SHEET));
 check("J12b every pipeline page opens on today", ["outbound/pipeline", "outbound/instagram/pipeline", "broker/pipeline"].every((p) => /\{ day: dayFromUrl\(searchParams\.day, dayOf\(now\)\), tab: searchParams\.tab \}, now\)/.test(read(`src/app/(dashboard)/${p}/page.tsx`))));
 check("J12c today is always in the date list, with leads or without", /new Set\(\[today, \.\.\.all\.map\(\(r\) => dayOf\(r\.generatedAt\)\)\]\)/.test(IO));
@@ -407,7 +407,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
       (nav.match(/href: "\/outbound/g) ?? []).length === 1 && !/label: "Instagram"|label: "Partners"/.test(nav));
   }
   const brokerPage = read("src/app/(dashboard)/broker/page.tsx");
-  check("J17b Broker keeps its finder card, with its preview right below", /<BrokerGenerator latest=\{latest\} \/>\s+\{pipeline && <PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(brokerPage) && /pipelineView\(session\.user\.id, "broker", \{ limit: 5 \}\)/.test(brokerPage));
+  check("J17b Broker keeps its finder card, with its preview right below", /<BrokerGenerator latest=\{latest\} stamp=\{Date\.now\(\)\} \/>\s+\{pipeline && <PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(brokerPage) && /pipelineView\(session\.user\.id, "broker", \{ limit: 5 \}\)/.test(brokerPage));
   check("J18 Instagram accounts: handed over by a run and not cleared, or already worked", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(IO));
 
   // The separate leads pages are gone (owner ruling, 2026-12-23: "since we
@@ -512,9 +512,11 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   eq("K2c after the second there is nothing left to do", [at(twice, "2027-01-02"), groupOf(NONE, null, "2027-01-02")], [["messaged", "None", null], "bottom"]);
 
   const accepted: Did[] = [...request, ["linkedin", "connected", "2026-12-28"]];
-  eq("K3 they accepted: LinkedIn waits for the first message", [at(accepted, "2026-12-28"), boxes(accepted, "2026-12-28")], [["connected", "Message", null], "!·"]);
-  eq("K3b …after an email too, and the stage stays Messaged", at([...both, ["linkedin", "connected", "2026-12-27"]], "2026-12-27"), ["messaged", "Message", null]);
+  eq("K3 they accepted: LinkedIn waits for the first message", [at(accepted, "2026-12-28"), boxes(accepted, "2026-12-28")], [["connected", "Message", "2026-12-28"], "!·"]);
+  eq("K3b …after an email too, and the stage stays Messaged", at([...both, ["linkedin", "connected", "2026-12-27"]], "2026-12-27"), ["messaged", "Message", "2026-12-27"]);
   eq("K3c clicking it is that message, not an untick", [ticks([...accepted, ["box", "linkedin", "2026-12-28"]]), at([...accepted, ["box", "linkedin", "2026-12-28"]], "2026-12-28")], [[3, 0], ["messaged", "Follow-up 1", "2026-12-31"]]);
+
+  eq("K3d …and stays on today's sheet until he writes, not only on the day they accepted", ["2026-12-28", "2026-12-29", "2027-01-05"].map((d) => groupOf("message", at(accepted, d)[2] as string | null, d)), ["today", "today", "today"]);
 
   // His example: a LinkedIn follow-up and an email follow-up on one company.
   const two: Did[] = [["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["linkedin", "follow1", "2026-12-23"], ["email", "follow1", "2026-12-24"]];
@@ -551,6 +553,9 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   const later: Did[] = [...replied, ["date", "2027-02-01", SAT]];
   eq("K8 'try me after Feb 1': a reply that is owed becomes a follow-up then", [at(later, SAT), boxes(later, "2027-01-31"), boxes(later, "2027-02-01")], [["replied", "Follow up", "2027-02-01"], "✓✓", "✓!"]);
+  eq("K8a answering 'will do' after that keeps their day, on either channel", BOXES.map((b) => at([...later, ["box", b, SAT]], SAT)), [["replied", "Follow-up 1", "2027-02-01"], ["replied", "Follow-up 1", "2027-02-01"]]);
+  eq("K8a2 …and from that day on the count is the usual one", at([...later, ["box", "email", "2027-02-01"]], "2027-02-01"), ["replied", "Follow-up 1", "2027-02-04"]);
+  eq("K8a3 …and a new reply forgets it", at([...later, ["stage", "replied", "2026-12-28"], ["box", "email", "2026-12-28"]], "2026-12-28"), ["replied", "Follow-up 1", "2026-12-31"]);
   eq("K8b moving the day moves the other one too, if it was sooner", work([...two, ["date", "2027-01-10", "2026-12-24"]]).s.due, { linkedin: "2027-01-10", email: "2027-01-10" });
   eq("K8c …and leaves it if it was later", work([...two, ["date", "2026-12-25", "2026-12-24"]]).s.due, { linkedin: "2026-12-25", email: "2026-12-28" });
   eq("K8d any other step only gets the day, and isn't yellow before it", [at([...accepted, ["date", "2027-01-05", "2026-12-28"]], "2026-12-28"), boxes([...accepted, ["date", "2027-01-05", "2026-12-28"]], "2026-12-28")], [["connected", "Message", "2027-01-05"], "✓·"]);
@@ -563,6 +568,9 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   const booked: Did[] = [...two, ["stage", "booked", SAT]];
   eq("K9 a booked call stops the follow-ups", [at(booked, "2027-01-20"), boxes(booked, "2027-01-20")], [["booked", "Prep the call", null], "✓✓"]);
   eq("K9b a step ticked after that is only kept, and starts nothing", [at([...booked, ["linkedin", "follow2", SAT]], SAT), ticks([...booked, ["linkedin", "follow2", SAT]])], [["booked", "Prep the call", null], [5, 2]]);
+  const call: Did[] = [...booked, ["date", "2027-01-07", SAT]];
+  eq("K9b2 the day of the call stays when a message is ticked, before it or after a no-show", [at([...call, ["linkedin", "follow2", SAT]], SAT), at([...call, ["email", "follow2", "2027-01-08"]], "2027-01-09")], [["booked", "Prep the call", "2027-01-07"], ["booked", "Prep the call", "2027-01-07"]]);
+  eq("K9b3 …and when one is unticked", at([...call, ["email", "follow1", SAT]], SAT), ["booked", "Prep the call", "2027-01-07"]);
   eq("K9c not interested drops to the bottom", at([...both, ["stage", "dead", "2026-12-27"]], "2027-01-20"), ["dead", "None", null]);
   {
     const { events } = work(booked);
@@ -580,6 +588,11 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   {
     const now = (d: string, h = 20) => new Date(`${d}T${h}:00:00Z`);
     eq("K12 the last touch says what it was, and when", [touchLine(work([]).s, now(SAT)), touchLine(work(both).s, now(SAT)), touchLine(work(two).s, now(SAT)), touchLine(work(replied).s, now(SAT)), touchLine(work(answered).s, now("2026-12-27")), touchLine(work(booked).s, now("2026-12-28"))], ["Not yet", "Email sent, today", "Email follow-up 1, 2d ago", "They replied, 4h ago", "Email answer, 1d ago", "Call booked, 2d ago"]);
+  }
+
+  {
+    const sent = (id: string, text: string): PastAction => ({ id, kind: "message", text, newStage: "", via: "email", createdAt: new Date("2026-12-26T16:00:00Z") });
+    eq("K13 the address an email went to is kept with it", [replay([sent("a", "dana@acme.example")]).to, replay([sent("a", "Email sent")]).to, replay([]).to], ["dana@acme.example", null, null]);
   }
 
   // Wherever a company stands, a click on a box and a click on any step does
@@ -644,8 +657,15 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   check("K17c a row stays in its place while it is being worked", /home: r\.home \?\? r\.group/.test(SHEET));
   check("K17d the company says its place and its date when pointed at", /`Generated \$\{row\.generated\}`/.test(BOXCELLS) && /<CompanyCell row=\{r\}/.test(SHEET));
   check("K17e two quick clicks on one company are saved one after the other", /queue\.current\.get\(row\.id\) \?\? Promise\.resolve\(\)\)\.then\(\(\) => send\(row, change, said\)\)/.test(SHEET));
-  check("K17f a note is kept when another one is opened, and when the page is read again", /if \(channel\.boxes && written && written\.id !== row\.id && draft\.trim\(\) !== written\.note\) void act\(written, \{ note: draft\.trim\(\) \}\);/.test(SHEET) && /at\.day === initial\.day && at\.tab === initial\.tab \? at\.row : null/.test(SHEET));
-  check("K17g the browser's Back button never shows old boxes", /if \(SHOWN\.has\(initial\)\) router\.refresh\(\);/.test(SHEET));
+  check("K17f a note is kept when another is opened, when the stage or the date is changed, and when the page is left", /if \(editing === row\.id\) return[^;]*;[^]{0,200}?keep\(\);\s+\}\s+setEditing\(row\.id\);/.test(SHEET) && /leave\.current\(\);\s+setEditing\(null\);/.test(SHEET) && /useEffect\(\(\) => \(\) => leave\.current\(\), \[\]\);/.test(SHEET));
+  check("K17f2 …and one that couldn't be saved is still there when it is opened again", /setDraft\(unsaved\.current\.get\(row\.id\)\?\.text \?\? row\.note\);/.test(SHEET));
+  check("K17f3 Escape on a menu closes the menu only", /e\.stopPropagation\(\);\s+close\(\);/.test(BOXCELLS) && /e\.stopPropagation\(\);\s+setDates\(false\);/.test(SHEET));
+  check("K17g the browser's Back button never shows old boxes, or an old search", /if \(old\) router\.refresh\(\);/.test(SHEET) && /if \(SHOWN\.has\(stamp\)\) router\.refresh\(\);/.test(read("src/app/(dashboard)/broker/broker-generator.tsx")));
+  check("K17h the page only moves to a note when it opens, never while other rows are ticked", /useEffect\(\(\) => \{[^}]*box\.current\?\.scrollIntoView\(\{ block: "nearest" \}\);\s+\}, \[editing\]\);/.test(SHEET) && (SHEET.match(/scrollIntoView\(/g) ?? []).length === 1);
+  check("K17i rows keep their place when Find emails reads the page again", /if \(same\) \{\s+setView\(\(v\) => inPlace\(v, initial\)\);/.test(SHEET) && /if \(step\.changed && step\.next !== null\) router\.refresh\(\);/.test(FIND));
+  check("K17j a sheet left open overnight is read again when it is gone back to", /visibilityState === "visible" && dayOf\(new Date\(\)\) !== initial\.today\) router\.refresh\(\);/.test(SHEET));
+  check("K17k the address on screen is saved with the email, and stays on the row", /\{ to: row\.kept\.mail\.email \}/.test(SHEET) && /worked\.to !== s\.mail\.email/.test(IO));
+  check("K17l an unused box says what a click means while an answer is owed", /kept\.owes\s+\? `not used yet\. Click once you have answered/.test(BOXCELLS));
   check("K17h today's sheet has everyone waiting today, whatever day they were generated", /dayOf\(r\.generatedAt\) === day \|\| \(day === today && forToday\(r\)\)/.test(IO) && /r\.worked !== null && \(\["answer", "today"\]\.includes\(groupOf/.test(IO));
   eq("K18 only Broker is kept with boxes", CHANNEL_IDS.filter((id) => CHANNELS[id].boxes), ["broker"]);
 }

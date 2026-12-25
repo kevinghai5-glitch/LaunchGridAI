@@ -49,7 +49,10 @@ export function FindEmails({ count, day }: { count: number; day: string | null }
       }
       misses = 0;
       found += step.found;
-      out = step.out ?? out;
+      out = Array.from(new Set([...out, ...(step.out ?? [])]));
+      // The sheet shows each address as it is found, and drops a dead one at
+      // once, so nobody is written to at an address just ruled out.
+      if (step.changed && step.next !== null) router.refresh();
       // Out of time part-way through these: the same ones again, a few times.
       if (step.later && ++again < 4) continue;
       again = 0;

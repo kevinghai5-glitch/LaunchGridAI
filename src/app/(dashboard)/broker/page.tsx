@@ -18,7 +18,7 @@ export default async function BrokerPage() {
     <>
       <TopBar title="Broker" subtitle="micro1 referrals" />
       <div className="rise" style={{ width: "100%", padding: "40px 40px 80px", maxWidth: 960, margin: "0 auto" }}>
-        <BrokerGenerator latest={latest} />
+        <BrokerGenerator latest={latest} stamp={Date.now()} />
         {pipeline && <PipelinePreview view={pipeline} href="/broker/pipeline" empty="No companies yet. Find some above." />}
       </div>
     </>

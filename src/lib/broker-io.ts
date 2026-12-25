@@ -716,6 +716,10 @@ export async function stepBrokerRun(userId: string, id: string): Promise<StepOut
     return { run: await finish(), failed: true };
   };
 
+  // A list belongs to the day it was asked for. One still open the next day
+  // ends here, or its new companies would be filed under yesterday.
+  if (!isToday(run)) return { run: await finish({ status: "done", note: "That list ended with the day. Press Find to start today's." }) };
+
   try {
     let need = run.target - (await prisma.brokerCompany.count({ where: { runId: run.id } }));
     if (need <= 0 || !lane) return { run: await finish({ status: "done" }) };
@@ -912,18 +916,29 @@ const placeOf = (c: BrokerCompany): string => `${c.runId}:${c.id}`;
  *  find or confirm, made on this day (null: any day). Not the ones that are
  *  over: closed, or not interested. Not the ones already emailed either: the
  *  address on the row has to stay the one that was written to. */
-async function openForEmail(userId: string, day: string | null): Promise<BrokerCompany[]> {
+async function openForEmail(userId: string, day: string | null, services?: readonly string[]): Promise<BrokerCompany[]> {
   const [rows, on] = await Promise.all([
     prisma.brokerCompany.findMany({
       where: { userId, runId: { not: null }, deletedAt: null, run: { deletedAt: null }, website: { not: null }, domain: { not: null } },
       include: { run: { select: { createdAt: true } } },
     }),
-    servicesLeft(userId),
+    services ?? servicesLeft(userId),
   ]);
   const [stages, emailed] = await Promise.all([brokerStages(userId, rows), brokerEmailed(userId)]);
   return rows
     .filter((c) => !emailed.has(c.id) && (!day || (c.run && dayOf(c.run.createdAt) === day)) && !["closed", "dead"].includes(stages.get(c.id) ?? "") && ((!c.email && !c.addressScanAt) || emailOpen(c, on)))
     .sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
+}
+
+/** The services that have reached their free limit, in words, when there are
+ *  companies here they could still have tried. */
+async function spentServices(userId: string, day: string | null): Promise<string[]> {
+  const [on, left] = [servicesOn(), await servicesLeft(userId)];
+  const spent = on.filter((id) => !left.includes(id));
+  if (!spent.length) return [];
+  const [could, can] = await Promise.all([openForEmail(userId, day, on), openForEmail(userId, day, left)]);
+  if (could.length <= can.length) return [];
+  return spent.map((id) => (id === CHECKER.id ? `${CHECKER.name}'s free checks for today are used up` : `${finderOf(id)?.name ?? id}'s free allowance is used up`));
 }
 
 /** The number on the "Find emails" button. */
@@ -934,6 +949,8 @@ export interface EmailStep {
   left: number;
   /** Addresses found in this step. */
   found: number;
+  /** True when an address on the page is no longer what it was. */
+  changed?: boolean;
   /** Where the next step starts. Null when every company has had its turn. */
   next: string | null;
   /** This step ran out of time: ask again from the same place first. */
@@ -951,7 +968,10 @@ export async function stepBrokerEmails(userId: string, day: string | null, from:
   const now = new Date();
   const ahead = (await openForEmail(userId, day)).filter((c) => !from || placeOf(c) > from);
   const runId = ahead[0]?.runId;
-  if (!runId) return { left: 0, found: 0, next: null };
+  if (!runId) {
+    const spent = await spentServices(userId, day);
+    return { left: 0, found: 0, next: null, ...(spent.length ? { out: spent } : {}) };
+  }
   const batch = ahead.filter((c) => c.runId === runId).slice(0, BATCH);
   const lease = await prisma.brokerRun.updateMany({
     where: { id: runId, userId, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
@@ -968,10 +988,12 @@ export async function stepBrokerEmails(userId: string, day: string | null, from:
       })
     );
     const left = ahead.length - batch.length;
+    if (!left) for (const why of await spentServices(userId, day)) out.add(why);
     return {
       left,
       found: after.filter((a, i) => a.row.email && !batch[i].email).length,
       next: left ? placeOf(batch[batch.length - 1]) : null,
+      changed: after.some((a, i) => a.row.email !== batch[i].email || a.row.emailGuess !== batch[i].emailGuess || a.row.emailCheck !== batch[i].emailCheck),
       ...(after.some((a) => a.later) ? { later: true } : {}),
       ...(out.size ? { out: Array.from(out) } : {}),
     };

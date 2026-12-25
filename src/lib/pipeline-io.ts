@@ -193,6 +193,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
   const channel = CHANNELS[channelId];
   const find = FINDERS[channelId];
   if (!find) return null;
+  const at = Date.now();
   const today = dayOf(now);
   const [stored, events] = await Promise.all([
     prisma.pipelineEntry.findMany({ where: { userId, channel: channelId, deletedAt: null } }),
@@ -214,6 +215,12 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     const note = entry?.note ?? "";
     if (channel.boxes) {
       const worked = replay(past);
+      // The address on the row is the one that was written to, even when Find
+      // emails had just changed it.
+      if (worked.to && s.mail && worked.to !== s.mail.email) {
+        const newer = s.mail.email;
+        s = { ...s, reach: { ...s.reach, email: worked.to, guess: null }, mail: { email: worked.to, as: "found", says: ["The address you emailed", newer ? `Find emails has ${newer} now` : "Find emails couldn't confirm it afterwards"] } };
+      }
       const next = nextOf(worked, today, Boolean(s.reach.email));
       const state: LeadState = { stage: stageNow(worked), next: next.next, dueOn: next.dueOn, sent: 0 };
       return { ...s, ...state, state, worked, via: next.via, note, lastTouchAt: worked.touch?.at ?? null };
@@ -263,6 +270,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
   const days = Array.from(new Set([today, ...all.map((r) => dayOf(r.generatedAt))])).sort().reverse();
   return {
     channel: channelId,
+    at,
     today,
     rows,
     total: shown.length,
@@ -356,8 +364,9 @@ export type Action =
   | { note: string }
   /** One of OUTCOMES, picked or taken off again. */
   | { stage: string; on: boolean }
-  /** The small box, or one step of its channel in the menu. */
-  | { box: Via; on: boolean; step?: number }
+  /** The small box, or one step of its channel in the menu. `to` is the
+   *  address that was on the row, for an email. */
+  | { box: Via; on: boolean; step?: number; to?: string }
   /** The day to follow up. */
   | { date: string }
   /** Take a change back, or put it back. */
@@ -415,7 +424,7 @@ export async function actOn(userId: string, channelId: ChannelId, leadId: string
       add("again", `${BOX_NAME[box]} follow-up`, box);
     } else {
       if (means >= STEPS[box].length) return null;
-      for (const step of stepsOf(box, before.wrote).slice(n, means + 1)) add(step.id, step.says, box);
+      for (const step of stepsOf(box, before.wrote).slice(n, means + 1)) add(step.id, box === "email" && action.to ? action.to : step.says, box);
     }
   } else {
     flip = { events: past.filter((e) => action.events.includes(e.id)).map((e) => e.id), aside: action.aside };

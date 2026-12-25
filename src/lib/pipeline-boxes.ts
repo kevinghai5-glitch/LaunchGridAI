@@ -54,7 +54,7 @@ export const stepsOf = (via: Via, wrote: boolean): readonly Step[] => (wrote ? S
 export interface PastAction {
   id: string;
   kind: string;
-  /** The day, for a "date". */
+  /** The day, for a "date". The address, for an email that was sent. */
   text: string;
   newStage: string;
   /** Which channel: for a step, and for a "date" that moves its follow-up. */
@@ -84,6 +84,11 @@ export interface Worked {
   owes: boolean;
   /** A day set by hand for a step that has none of its own. */
   day: string | null;
+  /** "Leave them until then": the last day set by hand for a follow-up. An
+   *  answer sent after it doesn't bring them back sooner. */
+  until: string | null;
+  /** The address I emailed. */
+  to: string | null;
   /** How I last wrote to them. */
   last: Via | null;
   /** When each was first used. For today's goals. */
@@ -100,6 +105,8 @@ export const FRESH: Worked = {
   wrote: false,
   owes: false,
   day: null,
+  until: null,
+  to: null,
   last: null,
   first: { linkedin: null, email: null },
   touch: null,
@@ -116,14 +123,18 @@ function ticked(s: Worked, via: Via, step: number, e: PastAction): Worked {
   const mine = step >= MESSAGE[via];
   // 3 days after the first message, 4 after the first follow-up, then stop.
   const gap = [3, 4][step - MESSAGE[via]];
+  const then = gap && !isOver(s) ? addDays(dayOf(at), gap) : null;
+  const wait = then && step === MESSAGE[via] && s.until && s.until > then ? s.until : then;
   return {
     ...s,
     // A step can't have happened without the ones before it.
     ticks: { ...s.ticks, [via]: [...had, ...Array.from({ length: step + 1 - had.length }, () => ({ at, id: e.id }))] },
     used: { ...s.used, [via]: true },
-    due: mine ? { ...s.due, [via]: gap && !isOver(s) ? addDays(dayOf(at), gap) : null } : s.due,
+    due: mine ? { ...s.due, [via]: wait } : s.due,
     owes: s.owes && !mine,
-    day: null,
+    // The day of a call stays, whatever is sent before or after it.
+    day: isOver(s) ? s.day : null,
+    to: via === "email" && e.text.includes("@") ? e.text : s.to,
     last: mine ? via : s.last,
     first: { ...s.first, [via]: s.first[via] ?? at },
     touch: { says: stepsOf(via, s.wrote)[step].says, at },
@@ -137,7 +148,7 @@ function after(s: Worked, e: PastAction): Worked {
       return s;
     case "stage": {
       if (!OUTCOMES.includes(e.newStage)) return s;
-      const moved: Worked = { ...s, outcome: e.newStage, owes: false, due: FRESH.due, day: null, touch: { says: stageOf(CHANNELS.broker, e.newStage).label, at: e.createdAt } };
+      const moved: Worked = { ...s, outcome: e.newStage, owes: false, due: FRESH.due, day: null, until: null, touch: { says: stageOf(CHANNELS.broker, e.newStage).label, at: e.createdAt } };
       if (e.newStage !== "replied") return moved;
       const mine = (b: Via): Tick[] => s.ticks[b].slice(0, MESSAGE[b]);
       return { ...moved, wrote: true, owes: true, ticks: { linkedin: mine("linkedin"), email: mine("email") }, touch: { says: "They replied", at: e.createdAt } };
@@ -149,7 +160,7 @@ function after(s: Worked, e: PastAction): Worked {
       const other = via === "email" ? "linkedin" : "email";
       const theirs = s.due[other];
       const due = { ...s.due, [via]: e.text, [other]: theirs && theirs < e.text ? e.text : theirs };
-      return { ...s, owes: false, day: null, due };
+      return { ...s, owes: false, day: null, until: e.text, due };
     }
     case "again":
       return { ...s, owes: false, due: { ...s.due, [via]: null }, last: via, touch: { says: `${BOX_NAME[via]} follow-up`, at: e.createdAt } };
@@ -190,7 +201,8 @@ export function nextOf(s: Worked, today: string, found: boolean): Next {
   const followUp = soonest ? step(FOLLOW_UP, soonest, s.due[soonest]) : null;
   if (s.outcome) return followUp ?? (isOver(s) ? step(stageOf(CHANNELS.broker, s.outcome).next) : step(NONE));
   if (followUp?.dueOn && followUp.dueOn <= today) return followUp;
-  if (messageOwed(s)) return step("message", "linkedin");
+  // Waiting since the day they accepted, so it stays on today's sheet.
+  if (messageOwed(s)) return step("message", "linkedin", s.day ?? dayOf(s.ticks.linkedin[1].at));
   if (followUp) return followUp;
   // One of the two hasn't been tried, or both have run out.
   if (!s.used.linkedin) return step("connect", "linkedin");
@@ -249,7 +261,8 @@ export function boxesOf(s: Worked, today: string, hasAddress: boolean): { linked
 }
 
 /** The events to set aside so that this step, and the ones after it, are no
- *  longer ticked. A follow-up day set by hand since then goes with them. */
+ *  longer ticked. A follow-up day set by hand since then goes with them, but
+ *  not one set after a stage was picked: that day is for the stage. */
 export function unticked(events: readonly PastAction[], box: Via, step: number): string[] {
   const stepIn = (e: PastAction): number => (channelOf(e.via) === box ? STEPS[box].findIndex((x) => x.id === e.kind) : -1);
   const now = replay(events).ticks[box].slice(step).map((t) => t.id);
@@ -257,9 +270,10 @@ export function unticked(events: readonly PastAction[], box: Via, step: number):
   // is from before that, and takes every message on it along.
   const first = events.findIndex((e) => (step < MESSAGE[box] ? stepIn(e) >= step : now.includes(e.id)));
   if (first < 0) return [];
-  return events
-    .slice(first)
-    .filter((e) => stepIn(e) >= step || (e.kind === "again" && e.via === box) || (e.kind === "date" && (e.via === null || e.via === box)))
+  const since = events.slice(first);
+  const staged = since.findIndex((e) => e.kind === "stage");
+  return since
+    .filter((e, i) => stepIn(e) >= step || (e.kind === "again" && e.via === box) || (e.kind === "date" && (e.via === null || e.via === box) && (staged < 0 || i < staged)))
     .map((e) => e.id);
 }
 

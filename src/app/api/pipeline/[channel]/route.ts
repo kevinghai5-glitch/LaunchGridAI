@@ -4,7 +4,8 @@
  *  stage by hand. Both answer with the sheet as it now stands.
  *
  *  Broker is kept with boxes instead. It takes { note }, { stage, on },
- *  { box, on } for the small box or { box, step, on } for one step of it,
+ *  { box, on } for the small box or { box, step, on } for one step of it (with
+ *  `to`, the address an email went to),
  *  { date } for the day to follow up, and { events, aside } to take a change
  *  back. It answers with `undo` beside the sheet. */
 import { NextResponse } from "next/server";
@@ -34,7 +35,7 @@ const leadId = z.string().min(1).max(64);
 const actionSchema = z.union([
   z.object({ leadId, note: z.string().trim().max(MAX_NOTE) }),
   z.object({ leadId, stage: z.string().min(1).max(40), on: z.boolean() }),
-  z.object({ leadId, box: z.enum(["linkedin", "email"]), on: z.boolean(), step: z.number().int().min(0).max(9).optional() }),
+  z.object({ leadId, box: z.enum(["linkedin", "email"]), on: z.boolean(), step: z.number().int().min(0).max(9).optional(), to: z.string().max(254).regex(/^\S+@\S+$/).optional() }),
   z.object({ leadId, date: z.string().refine(isDay) }),
   z.object({ leadId, events: z.array(z.string().max(64)).min(1).max(100), aside: z.boolean() }),
 ]);

@@ -69,15 +69,25 @@ export function CompanyCell({ row, style }: { row: PipelineRow; style: CSSProper
 }
 
 /** The address, and a small "i" that says where it came from. A guess is grey
- *  and called one, so it is never taken for the real thing. */
-export function MailCell({ mail, dim, style }: { mail: Kept["mail"]; dim: boolean; style: CSSProperties }) {
+ *  and called one, so it is never taken for the real thing. Clicking it copies
+ *  all of it: a long one is cut short here, and so would a selection be. */
+export function MailCell({ mail, dim, onCopy, style }: { mail: Kept["mail"]; dim: boolean; onCopy: () => void; style: CSSProperties }) {
   const { show, hide, shown, tip } = useTip(mail.says ?? []);
   return (
     <td style={style}>
       <span className="flex items-center" style={{ gap: 8 }}>
-        <span title={mail.email ?? undefined} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: mail.as === "found" && !dim ? "var(--text)" : "var(--text-4)" }}>
-          {mail.email ?? "No email found"}
-        </span>
+        {mail.email ? (
+          <button
+            type="button"
+            title={`${mail.email}. Click to copy it`}
+            onClick={onCopy}
+            style={{ ...BARE, minWidth: 0, padding: 0, overflow: "hidden", textOverflow: "ellipsis", textAlign: "left", cursor: "pointer", color: mail.as === "found" && !dim ? "var(--text)" : "var(--text-4)" }}
+          >
+            {mail.email}
+          </button>
+        ) : (
+          <span style={{ color: "var(--text-4)" }}>No email found</span>
+        )}
         {mail.as === "guess" && <span style={{ flex: "none", fontSize: 12, color: "var(--text-3)" }}>guess</span>}
         {mail.says && (
           <button
@@ -144,12 +154,17 @@ export function StageCell({
   useEffect(() => {
     if (!at) return;
     const away = (e: MouseEvent) => !cell.current?.contains(e.target as Node) && close();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // Only the menu closes, not the note being written as well.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      close();
+    };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("keydown", esc, true);
     };
   }, [at]);
   const open = () => {
@@ -264,7 +279,9 @@ export function BoxCell({ via, row, kept, busy, onClick, style }: { via: Via; ro
       ? `${last}. Click to untick it`
       : done
         ? "click if you answered here too"
-        : `not used yet. Click once the ${via === "email" ? "email" : "request"} is sent`;
+        : kept.owes
+          ? `not used yet. Click once you have answered ${via === "email" ? "by email" : "on LinkedIn"}`
+          : `not used yet. Click once the ${via === "email" ? "email" : "request"} is sent`;
   return (
     <td style={{ ...style, padding: 0 }}>
       <button
