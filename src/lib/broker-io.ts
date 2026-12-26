@@ -98,9 +98,6 @@ export interface BrokerRunView {
   running: boolean;
   /** Why it stopped short, when it did. */
   note: string | null;
-  /** Serper searches this run has spent, and the most it may. */
-  searches: number;
-  cap: number;
   /** Who was left out, and why, most common first. */
   drops: { why: string; count: number }[];
 }
@@ -130,8 +127,6 @@ async function view(run: BrokerRun): Promise<BrokerRunView> {
     found,
     running: run.status === "running",
     note: run.note,
-    searches: run.searches,
-    cap: searchCap(run.target),
     drops,
   };
 }

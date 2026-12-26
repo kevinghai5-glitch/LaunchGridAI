@@ -193,9 +193,6 @@ export function BrokerGenerator({ latest, stamp }: { latest: BrokerRunView | nul
             {run.drops.length > 0 && (
               <div style={{ fontSize: 13, color: "var(--text-4)", marginTop: 2 }}>Left out: {run.drops.map((d) => `${d.count} ${d.why}`).join(" · ")}</div>
             )}
-            <div className="tnum" style={{ fontSize: 13, color: "var(--text-4)", marginTop: 2 }}>
-              Searches used: {run.searches} of {run.cap}
-            </div>
           </div>
           {run.running && (
             <button
