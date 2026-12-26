@@ -204,8 +204,8 @@ const BROKER: Channel = {
   columns: ["Company", "Contact", "Email"],
   quickPicks: [],
   bars: [
-    { label: "Connects today", goal: 15, box: "linkedin" },
-    { label: "Emails today", goal: 20, box: "email" },
+    { label: "Connects today", goal: 20, box: "linkedin" },
+    { label: "Emails today", goal: 15, box: "email" },
   ],
   weekendToMonday: false,
   boxes: true,

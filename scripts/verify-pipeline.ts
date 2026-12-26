@@ -225,7 +225,7 @@ eq("E0c a note there is never read: no quick picks and no rules", [broker.quickP
   eq("E9b Follow up and Reply use whichever was used last", [FOLLOW_UP, REPLY].map((s) => [actionFor(broker, s, reach, "email").copy, actionFor(broker, s, reach, "linkedin").href]), Array(2).fill(["jo@example.com", reach.href]));
   eq("E9c everything else opens the LinkedIn link", ["connect", "check", "message", "prep", "deal"].map((s) => actionFor(broker, s, reach, "email")), Array(5).fill({ href: reach.href, copy: null, copied: null }));
   eq("E9d with no found address nothing is copied, whatever was used last", actionFor(broker, FOLLOW_UP, guessOnly, "email"), { href: reach.href, copy: null, copied: null });
-  eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 15", "Emails today, 20"]);
+  eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 20", "Emails today, 15"]);
 }
 // ── F: groups, order and counts ─────────────────────────────────────────────
 {
@@ -583,7 +583,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   const day = [work(request).s, work([["box", "linkedin", "2026-12-25"], ["box", "email", SAT]]).s, work([["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["email", "follow1", SAT]]).s, work([...request, ["box", "linkedin", SAT]]).s];
   eq("K11 today's goals count companies first reached today, not follow-ups and not a tick taken back", [firstsOn("linkedin", day, SAT), firstsOn("email", day, SAT)], [1, 1]);
-  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 15, "linkedin"], ["Emails today", 20, "email"]]);
+  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 20, "linkedin"], ["Emails today", 15, "email"]]);
 
   {
     const now = (d: string, h = 20) => new Date(`${d}T${h}:00:00Z`);
