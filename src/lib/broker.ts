@@ -228,22 +228,6 @@ export function skippedIndustry(name: string, industry: string | null): string |
   return SKIP.find(([, re]) => re.test(text))?.[0] ?? null;
 }
 
-/** Why a company is left out. */
-export type Drop = "size" | "place" | "tooNew" | "skip" | "lane" | "noSite" | "repeat";
-
-export const DROP_WORDS: Record<Drop, string> = {
-  size: "not 51-200 people",
-  place: "no US or Canada headquarters shown",
-  tooNew: `founded after ${NEWEST_FOUNDED}`,
-  skip: "on the skip list",
-  lane: "not in this lane",
-  noSite: "no website we could confirm",
-  repeat: "already on your list",
-};
-
-/** "skip:healthcare" → "skip". */
-export const dropKind = (reason: string): Drop => reason.split(":")[0] as Drop;
-
 export interface CompanyHit {
   nameKey: string;
   name: string;

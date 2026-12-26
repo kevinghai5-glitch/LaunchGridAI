@@ -19,7 +19,6 @@ import {
   CITIES,
   CSV_HEADERS,
   DEFAULT_TARGET,
-  DROP_WORDS,
   FINDERS,
   LANES,
   MAX_TARGET,
@@ -32,7 +31,6 @@ import {
   companyFromResult,
   companyName,
   csvRows,
-  dropKind,
   emailFor,
   emailInResults,
   emailOpen,
@@ -187,7 +185,6 @@ eq("B7b and it is left out with the reason", dropped(result("Example Health IT")
 eq("B7c the stated industry is read when Google shows it", dropped(result("Example Group", `Industry: Insurance. Company size: ${SNIP}`)), "skip:insurance");
 check("B7d a company that SERVES hospitals is still an IT company", kept(result("Example IT Group", SNIP.replace("Help Desk", "Healthcare IT, Legal IT, Banking"))) !== null);
 for (const name of ["Example IT Group", "Example Freight Lines", "Riverbank Logistics", "Capital City Carriers"]) eq(`B7e "${name}" is not on the skip list`, skippedIndustry(name, null), null);
-eq("B8 every reason has plain words", ["size", "place", "tooNew", "skip:healthcare", "lane", "noSite", "repeat"].map((r) => typeof DROP_WORDS[dropKind(r)]), Array(7).fill("string"));
 eq("B9 not a company page: nothing", [
   companyFromResult(result("Jo Example - CEO - Example IT Group", SNIP, "https://www.linkedin.com/in/jo-example")),
   companyFromResult(result("Example IT Group hiring Technician", SNIP, "https://www.linkedin.com/jobs/view/123")),
@@ -774,6 +771,7 @@ check("F6k one slow mail server can't hold up a whole list", /if \(found\.later 
 {
   const card = read("src/app/(dashboard)/broker/broker-generator.tsx");
   check("F6l opening the page never starts a search, and one that is going can be stopped", /useState<"stopped" \| "stuck" \| null>\("stopped"\)/.test(card) && /const runningId = run\?\.running && !paused \? run\.id : null;/.test(card) && /\{paused \? "Keep looking" : "Stop"\}/.test(card));
+  check("F6m a finished search leaves nothing on the page", /\{run && \(run\.running \|\| \(run\.note && !paused\)\) && \(/.test(card) && !/Left out|Searches used/.test(card));
 }
 check("F6g a run's searches are capped", /searchCap\(run\.target\)/.test(io) && /run\.searches \+ spent < cap/.test(io));
 for (const url of ["https://www.linkedin.com/company/example", "https://linkedin.com/in/jo", "http://ca.linkedin.com/company/x", "not a url"]) check(`F7 ${url} may not be fetched`, !mayFetch(url));

@@ -174,12 +174,13 @@ export function BrokerGenerator({ latest, stamp }: { latest: BrokerRunView | nul
         </Step>
       </div>
 
-      {run && (run.running || run.note || run.found > 0 || run.drops.length > 0) && (
+      {/* Only while a search is unfinished, or to say why the one just run
+          stopped short. A finished one leaves nothing here: its companies are
+          in the pipeline under this card. */}
+      {run && (run.running || (run.note && !paused)) && (
         <div role="status" className="flex items-center" style={{ gap: 14, marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line-strong)" }}>
           {runningId && <Loader2 size={18} className="animate-spin" style={{ color: "var(--text-3)", flex: "none" }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* How far it got, while it runs and after. The companies are in
-                the pipeline under this card. */}
             <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
               {laneOf(run.lane)?.label ?? run.lane}: found {run.found} of {run.target}
             </div>
@@ -189,9 +190,6 @@ export function BrokerGenerator({ latest, stamp }: { latest: BrokerRunView | nul
               </div>
             ) : (
               run.note && <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 2 }}>{run.note}</div>
-            )}
-            {run.drops.length > 0 && (
-              <div style={{ fontSize: 13, color: "var(--text-4)", marginTop: 2 }}>Left out: {run.drops.map((d) => `${d.count} ${d.why}`).join(" · ")}</div>
             )}
           </div>
           {run.running && (

@@ -30,13 +30,11 @@ import { FINDER_READS, REGISTRY, finderSubject, mcIn, nameParts, officerLeader, 
 import {
   CHECKER,
   CSV_HEADERS,
-  DROP_WORDS,
   FINDERS,
   addressPages,
   addressesIn,
   companyFromResult,
   csvRows,
-  dropKind,
   emailFor,
   emailOpen,
   findQuery,
@@ -67,7 +65,6 @@ import {
   skippedIndustry,
   websiteFromResults,
   type Check,
-  type Drop,
   type Lane,
   type PublishedEmail,
   type SitePage,
@@ -98,8 +95,6 @@ export interface BrokerRunView {
   running: boolean;
   /** Why it stopped short, when it did. */
   note: string | null;
-  /** Who was left out, and why, most common first. */
-  drops: { why: string; count: number }[];
 }
 
 export const brokerReady = (): boolean => searchReady();
@@ -114,12 +109,6 @@ function dropsOf(raw: Prisma.JsonValue | null): Record<string, number> {
 
 async function view(run: BrokerRun): Promise<BrokerRunView> {
   const found = await prisma.brokerCompany.count({ where: { runId: run.id } });
-  const byKind = new Map<Drop, number>();
-  for (const [reason, n] of Object.entries(dropsOf(run.drops))) byKind.set(dropKind(reason), (byKind.get(dropKind(reason)) ?? 0) + n);
-  const drops = Array.from(byKind.entries())
-    .filter(([kind]) => kind in DROP_WORDS)
-    .sort((a, b) => b[1] - a[1])
-    .map(([kind, count]) => ({ why: DROP_WORDS[kind], count }));
   return {
     id: run.id,
     lane: run.lane,
@@ -127,7 +116,6 @@ async function view(run: BrokerRun): Promise<BrokerRunView> {
     found,
     running: run.status === "running",
     note: run.note,
-    drops,
   };
 }
 
