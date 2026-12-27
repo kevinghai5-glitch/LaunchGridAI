@@ -44,6 +44,7 @@ import {
   hookFor,
   isStatus,
   isTheirSite,
+  introduced,
   jsonLdPeople,
   laneOf,
   laneShown,
@@ -262,6 +263,13 @@ eq("D1 everyone the page names with a title", people.map((p) => `${p.name} / ${p
   "Morgan Mention / CEO, Other Widgets",
 ]);
 check("D1b the customer quoted on the page (name, title, then THEIR company) is not staff", !people.some((p) => p.name === "Casey Customer"));
+const praise = (html: string): string[] => peopleOn({ url: "u", html, text: "" }).map((p) => p.name);
+eq("D1c nor is one whose praise is right above their name, or right under their title", [
+  praise("<p>“They support our future needs.”</p><h4>Casey Customer</h4><p>President &amp; CEO</p><p>Example Improvement District</p>"),
+  praise("<h4>Casey Customer</h4><p>Owner</p><p>“We used them on a complicated network.”</p>"),
+  praise("<p>“They fixed it in a day.”</p><p>Casey Customer, CEO</p>"),
+  praise("<h2>Our team</h2><h4>Jo Example</h4><p>CEO</p><p>Jo has 20 years in IT.</p>"),
+], [[], [], [], ["Jo Example"]]);
 eq("D2 the decision maker, their title, and the page that says so", leaderAmong(people, "Example IT Group"), { name: "Jo Example", title: "Founder & CEO", url: teamPage.url });
 check("D2b script text is never read as a line", !linesOf(TEAM).some((l) => /Not A Person/.test(l)));
 for (const [title, want] of [
@@ -395,6 +403,24 @@ eq("G6 a one-word company name has to be placed too", [
   leaderFromResults([li("Jo Example - CEO at Exampletek | LinkedIn", "Experience: Exampletek · Location: Tulsa")], ONE)?.name,
   leaderFromResults([li("Jo Example - CEO at Exampletek | LinkedIn", "Experience: Exampletek · Location: Greater Tulsa Area, Oklahoma")], { ...ONE, city: null })?.name,
 ], [null, "Jo Example", "Jo Example"]);
+const CA_IT = { name: "Example IT", city: "Los Angeles", state: "CA" };
+const works = (place: string, title: string, company: string) => li(`Jo Example - ${title} at ${company}`, "", PROFILE, `${place}, United States · ${title} · ${company}`);
+eq("G6b so does a name with one telling word: a namesake two states away is not them", [
+  leaderFromResults([works("Melbourne, Florida", "CEO", "Example IT Compliance Services")], CA_IT),
+  leaderFromResults([works("Melbourne, Florida", "CEO", "Example IT")], CA_IT),
+  leaderFromResults([works("Culver City, California", "CEO", "Example IT")], CA_IT)?.name,
+  leaderFromResults([li("Jo Example - CEO at Example IT", "Experience: Example IT · Location: San Francisco Bay Area")], CA_IT)?.name,
+  leaderFromResults([li("Jo Example - CEO at Example IT", "Experience: Example IT · Location: Greater Dallas Area")], { ...CA_IT, city: "Plano", state: "TX" })?.name,
+], [null, null, "Jo Example", "Jo Example", "Jo Example"]);
+const LONG = { name: "Example Network Consulting", city: "Buffalo", state: "NY" };
+eq("G6c a full three-word name passes when no state is shown, not when another one is", [
+  leaderFromResults([li("Jo Example - CEO at Example Network Consulting")], LONG)?.name,
+  leaderFromResults([works("Tampa, Florida", "CEO", "Example Network Consulting")], LONG),
+], ["Jo Example", null]);
+eq("G6d a longer name than theirs is another company, unless the person is near", [
+  leaderFromResults([works("Tampa, Florida", "CEO", "Example Harbor Compliance")], { name: "Example Harbor", city: "Tulsa", state: "OK" }),
+  leaderFromResults([works("Tampa, Florida", "CEO", "Example Harbor Solutions")], { name: "Example Harbor", city: "Tulsa", state: "OK" })?.name,
+], [null, "Jo Example"]);
 eq("G7 a directory page in the same shape, with that page as the source", leaderFromResults([{ url: "https://www.example-directory.com/p/jo-example", title: "Jo Example - CEO - Example IT Group | ZoomInfo", description: "" }], IT), {
   name: "Jo Example",
   title: "CEO",
@@ -424,10 +450,32 @@ eq("G8b but never a customer, a vendor, or a bare name and title", [
   said("Jo Example, Vice President of Sales at Example IT Group"),
   said("Our CEO, Jo Example, started the company.", false),
 ], [[], [], [], [], [], []]);
+eq("G8c two parts of a sentence that only touch are not a name and a title", [
+  said("After watching elephants in the Example River our CEO and his wife were smitten."),
+  said("After a week in Costa Example, our CEO decided to hire."),
+  said("On a trip to Costa Example, our CEO met a partner."),
+  said("Jo Example, our CEO and founder, grew up in Tulsa."),
+], [[], [], [], ["Jo Example / CEO and founder"]]);
+eq("G8d who founded it, said the other way round; working there, or founding a part of it, is not that", [
+  said("Jo Example founded Example IT Group in 2004 when nobody else would."),
+  said("Jo Example co-founded the company in a spare room."),
+  said("Jo Example started at Example IT Group as an engineer."),
+  said("Jo Example established Example IT Group's Austin office."),
+  said("Pat Placeholder founded Other Widgets."),
+], [["Jo Example / Founder"], ["Jo Example / Founder"], [], [], []]);
+const intro = (about: string): string[] => introduced({ url: "u", html: `<h3>Jo Example</h3><p>${about}</p>`, text: "" }, "Example IT Group").map((p) => `${p.name} / ${p.title}`);
+eq("G8e a name as a heading, then their job by first name", [
+  intro("Jo serves as Chief Executive Officer at Example IT Group, bringing three decades of work."),
+  intro("Jo is our founder and CEO."),
+  intro("Jo is the CEO of Other Widgets."),
+  intro("Jo is a network engineer at Example IT Group."),
+  intro("Sam is the CEO of Example IT Group."),
+], [["Jo Example / Chief Executive Officer"], ["Jo Example / Founder and CEO"], [], [], []]);
 const LD = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Example IT Group","founder":{"@type":"Person","name":"Jo Example"}},{"@type":"Person","name":"Sam Sample","jobTitle":"Chief Technology Officer"},{"@type":"Person","name":"Pat Placeholder","jobTitle":"CEO","worksFor":{"@type":"Organization","name":"Other Widgets"}},{"@type":"Person","name":"Lee Lorem","jobTitle":"President","worksFor":{"name":"Example IT Group"}}]}</script><script type="application/ld+json">{ not json</script>`;
 eq("G9 the page's own data: a founder, or a person with a leader's title here", jsonLdPeople(LD, "Example IT Group", "u").map((x) => `${x.name} / ${x.title}`), ["Jo Example / Founder", "Lee Lorem / President"]);
 const quiet = { url: "https://exampleitgroup.com/about", html: `<h1>About Example IT Group</h1><p>Our CEO, Jo Example, started the company in a spare room.</p>`, text: "" };
 eq("G10 a site with no team page still names its CEO in a sentence", siteFacts([homePage, quiet], { name: "Example IT Group" }, msp).leader, { name: "Jo Example", title: "CEO", url: quiet.url });
+eq("G10c a bare name and title on the home page is nobody: that is where customers are quoted", siteFacts([homePage], { name: "Example IT Group" }, msp).leader, null);
 check("G10b and a team page outranks the sentence", siteFacts([homePage, { ...quiet, html: `${quiet.html}<p>Our founder, Sam Sample, retired in 2019.</p>` }, teamPage], { name: "Example IT Group" }, msp).leader?.url === teamPage.url);
 const MAP = `<?xml version="1.0"?><urlset><url><loc>https://exampleitgroup.com/</loc></url><url><loc>https://exampleitgroup.com/services/server-management/</loc></url><url><loc>https://exampleitgroup.com/about/leadership-team/</loc></url><url><loc>https://exampleitgroup.com/about/</loc></url><url><loc>https://other-site.com/team/</loc></url><url><loc>https://exampleitgroup.com/blog/2024/01/meet-the-team/</loc></url><url><loc><![CDATA[https://exampleitgroup.com/our-team]]></loc></url></urlset>`;
 eq("G11 leadership pages listed in the site's own sitemap", sitemapLinks(MAP, "https://www.exampleitgroup.com/", ["https://exampleitgroup.com/", "https://exampleitgroup.com/about"]), {
@@ -765,7 +813,8 @@ check("F6d a second row with the same domain is turned away", /isRepeat\(e\)[\s\
 check("F6e clearing stamps the row", /deletedAt: cleared \? new Date\(\) : null/.test(io));
 check("F6f every step is stamped so it is done once", ["siteSearchedAt: new Date()", "scannedAt: new Date()", "leaderSearchedAt: new Date()", "addressScanAt: new Date()", "registryAt: new Date()"].every((s) => io.includes(s)));
 check("F6h their own site is read before a search is spent on who runs it", io.indexOf("await readSite(") > 0 && io.indexOf("await readSite(") < io.indexOf("leaderQuery(c)") && /if \(!c\.leaderName && !c\.leaderSearchedAt\)/.test(io));
-check("F6i a name from their own site outranks one from a search", /facts\.leader \?\? \(site\.owner[^\n]*\) \?\? fromSearch/.test(io));
+check("F6i a name from their own site outranks one from a search", /const leader = facts\.leader \?\? fromSearch;/.test(io));
+check("F6n a company with no owner and no email is left out, and the list goes on", /if \(!c\.leaderName && !c\.email\) return leaveOut\("noOwner"\);\s+await save\(\{ hook:/.test(io));
 check("F6j a run is only carried on when it is the same list, asked for today; any other is ended and what it found is kept", /going\.find\(\(r\) => r\.lane === lane && r\.target === target && isToday\(r\)\)/.test(io) && /data: \{ status: "done" \} \}\);\s+return view\(await prisma\.brokerRun\.create/.test(io) && /return isToday\(run\) \? last : \{ \.\.\.last, running: false \};/.test(io));
 check("F6k one slow mail server can't hold up a whole list", /if \(found\.later && !row\.scannedAt\) return \{ id: c\.id, ready: false \};/.test(io));
 {

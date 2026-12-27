@@ -194,15 +194,15 @@ export async function readSite(
   website: string,
   name: string,
   lane: Lane
-): Promise<{ pages: SitePage[]; extra: SitePage[]; emails: PublishedEmail[]; owner: string | null; ownerTitle: string | null }> {
-  if (!mayFetch(website)) return { pages: [], extra: [], emails: [], owner: null, ownerTitle: null };
+): Promise<{ pages: SitePage[]; extra: SitePage[]; emails: PublishedEmail[] }> {
+  if (!mayFetch(website)) return { pages: [], extra: [], emails: [] };
   const started = Date.now();
   let { scan, pages } = await scanSitePages(website, name, mayFetch, PAGE_CHARS);
   if (!pages.length) {
     await new Promise((r) => setTimeout(r, 1500));
     ({ scan, pages } = await scanSitePages(website, name, mayFetch, PAGE_CHARS));
   }
-  if (!pages.length) return { pages: [], extra: [], emails: [], owner: null, ownerTitle: null };
+  if (!pages.length) return { pages: [], extra: [], emails: [] };
 
   const all: SitePage[] = [...pages];
   const asked = new Set(all.map((p) => p.url));
@@ -248,7 +248,7 @@ export async function readSite(
   for (const p of all) {
     for (const email of addressesIn(`${p.html}\n${p.text}`)) if (!emails.some((e) => e.email === email)) emails.push({ email, url: p.url });
   }
-  return { pages: all.slice(0, told), extra: all.slice(told), emails, owner: scan.owner, ownerTitle: scan.ownerTitle ?? null };
+  return { pages: all.slice(0, told), extra: all.slice(told), emails };
 }
 
 /** For a company whose site was read before addresses were looked for this
@@ -384,10 +384,9 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
     // carries the name (or one already checked when it was guessed) still
     // stands; initials alone don't.
     const theirs = facts.pages.length ? facts.named : c.websiteHow === "address" || c.websiteHow === "guessed";
-    const ownerPage = site.owner ? (site.pages.find((p) => p.text.includes(site.owner as string))?.url ?? c.website) : null;
     // Their own site first; then what Google's results said in step 1.
     const fromSearch = c.leaderName && c.leaderSource ? { name: c.leaderName, title: c.leaderTitle ?? "", url: c.leaderSource } : null;
-    const leader = facts.leader ?? (site.owner && ownerPage ? { name: site.owner, title: site.ownerTitle ?? "Owner or founder", url: ownerPage } : null) ?? fromSearch;
+    const leader = facts.leader ?? fromSearch;
     const email = leader ? emailFor(leader.name, c.domain, site.emails) : null;
     const guess = leader && !email ? guessEmail(leader.name, c.domain, site.emails, facts.staff) : null;
     const words = [...site.pages, ...site.extra].map((p) => p.text).join("\n");
@@ -456,6 +455,10 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
   // for good, so after a full step on its address the company goes in as it is,
   // and "Find emails" can try it again.
   if (found.later && !row.scannedAt) return { id: c.id, ready: false };
+
+  // Nobody to write to and nowhere to write: not a lead (owner ruling,
+  // 2026-12-27). It stays on file, and the list goes on to the next company.
+  if (!c.leaderName && !c.email) return leaveOut("noOwner");
 
   await save({ hook: hookFor({ ...c, stack: stackOf(c.stack) }) });
   return { id: c.id, ready: true };

@@ -510,6 +510,8 @@ export interface Person {
 }
 
 const INLINE = /^(.{4,40}?)\s*(?:,|\||–|—|-|:)\s+(.{2,60})$/;
+/** Praise ends right above a customer's name, or starts right under it. */
+const quoted = (above: string | undefined, below: string | undefined): boolean => /["”]$/.test(above ?? "") || /^["“]/.test(below ?? "");
 const OTHER_COMPANY = /^.{2,60}\b(inc|llc|corp|corporation|ltd|co|company|group|enterprises|industries|holdings|associates)\.?$/i;
 
 /** Everyone a page names with a job title: a name on one line and the title on
@@ -519,7 +521,8 @@ export function peopleOn(page: SitePage): Person[] {
   const lines = linesOf(page.html);
   const out: Person[] = [];
   // "Jo Example, Service Manager": a name and a title on one line.
-  const inline = lines.map((l) => {
+  const inline = lines.map((l, n) => {
+    if (quoted(lines[n - 1], lines[n + 1])) return null;
     const m = INLINE.exec(l);
     const name = m && personLine(m[1]);
     return name && m && isTitleLine(m[2]) ? { name, title: m[2], url: page.url } : null;
@@ -541,7 +544,7 @@ export function peopleOn(page: SitePage): Person[] {
       if (kind[j] === first && kind[j + 1] === second && j + 1 < end) {
         const [n, t] = first === "N" ? [j, j + 1] : [j + 1, j];
         // "Jo Example / CEO / Other Corp" is a customer being quoted.
-        if (!OTHER_COMPANY.test(lines[j + 2] ?? "")) out.push({ name: personLine(lines[n]) as string, title: lines[t], url: page.url });
+        if (!OTHER_COMPANY.test(lines[j + 2] ?? "") && !quoted(lines[j - 1], lines[j + 2])) out.push({ name: personLine(lines[n]) as string, title: lines[t], url: page.url });
         j += 2;
       } else j++;
     }
@@ -675,7 +678,7 @@ const TW = "(?:[Cc]o-?[Ff]ounder|[Ff]ounder|CEO|[Cc]hief [Ee]xecutive(?: [Oo]ffi
 const TITLE_RE = `${TW}(?:(?: and | & |\\/|, | \\+ )${TW})*`;
 // "Jo Example, CEO of Example IT" · "Jo Example is our founder"
 const S_NAME_FIRST = new RegExp(
-  `(${NAME_RE}),? (?:(?:is|serves as|has served as|currently serves as|became) )?(?:(the|our|its) )?(${TITLE_RE})(?: (?:of|at|for) ([^,.;:()|]{2,60}))?`,
+  `(${NAME_RE})(,?) (?:(is|serves as|has served as|currently serves as|became) )?(?:(the|our|its) )?(${TITLE_RE})(?: (?:of|at|for) ([^,.;:()|]{2,60}))?`,
   "g"
 );
 // "our CEO, Jo Example" · "Example IT's president Jo Example"
@@ -685,6 +688,14 @@ const S_FOUNDED_BY = new RegExp(
   `(?:[Ff]ounded|[Cc]o-founded|[Ss]tarted|[Ee]stablished|[Ll]aunched)(?: in \\d{4})?(?: in [A-Z][A-Za-z .]{2,30}?)? by (${NAME_RE})(?: (?:and|&) (${NAME_RE}))?`,
   "g"
 );
+
+// "Jo Example founded Example IT in 2004"
+const S_FOUNDED = new RegExp(`(${NAME_RE}) (?:(?:[Cc]o-)?founded|started|established) ([^.;:()|]{2,60})`, "g");
+// "Jo serves as CEO at Example IT": what follows a first name
+const S_INTRO = new RegExp(`^ (?:is|serves as|has served as|currently serves as) (?:(the|our|its) )?(${TITLE_RE})(?: (?:of|at|for) ([^,.;:()|]{2,60}))?`);
+
+/** Words that stand before a place, never before a person: "in the Example River". */
+const BEFORE_A_PLACE = /\b(the|in|at|near|across|along|around|outside|through|visiting)\s+$/i;
 
 /** "Meet Jo Example" → "Jo Example": a capitalised word can ride in front. */
 function nameFrom(raw: string): string | null {
@@ -708,7 +719,12 @@ export function saidLeaders(text: string, company: string, url: string, ours: bo
     if (name && flat(name) !== own && leaderRank(title, company) !== null) out.push({ name, title: title.replace(/^[a-z]/, (ch) => ch.toUpperCase()), url });
   };
   for (const m of Array.from(text.matchAll(S_NAME_FIRST))) {
-    const [, rawName, det, title, org] = m;
+    const [whole, rawName, comma, verb, det, title, org] = m;
+    const start = m.index ?? 0;
+    if (BEFORE_A_PLACE.test(text.slice(Math.max(0, start - 20), start))) continue;
+    // "…in the Example River our CEO and his wife…" is two parts of a sentence
+    // that happen to touch. "Jo Example, our CEO, …" is one, closed off after.
+    if (det && !verb && !(comma && (org || /^\s*([,.;:!?)|–—-]|who\b|$)/.test(text.slice(start + whole.length))))) continue;
     const theirs = org ? pageNames(org, company) || (ours && /^the (company|firm|business)\b/i.test(org)) : ours && /^(our|its)$/i.test(det ?? "");
     if (theirs) add(rawName, title);
   }
@@ -725,7 +741,25 @@ export function saidLeaders(text: string, company: string, url: string, ours: bo
     add(m[1], "Founder");
     if (m[2]) add(m[2], "Founder");
   }
+  for (const m of Array.from(text.matchAll(S_FOUNDED))) {
+    const theirs = (own && `${flat(m[2])} `.startsWith(`${own} `)) || (ours && /^(the|our) (company|firm|business)\b/i.test(m[2]));
+    if (theirs) add(m[1], "Founder");
+  }
   return out;
+}
+
+/** A name as a heading, then a line about them by first name: "Jo Example" /
+ *  "Jo serves as CEO at Example IT, bringing…". */
+export function introduced(page: SitePage, company: string): Person[] {
+  const lines = linesOf(page.html);
+  return lines.flatMap((line, i) => {
+    const name = personLine(line);
+    const about = lines[i + 1] ?? "";
+    const first = name?.split(" ")[0] ?? "";
+    const m = name && about.startsWith(`${first} `) ? S_INTRO.exec(about.slice(first.length)) : null;
+    if (!name || !m || !(m[3] ? pageNames(m[3], company) : /^(our|its)$/.test(m[1] ?? "")) || leaderRank(m[2], company) === null) return [];
+    return [{ name, title: m[2].replace(/^[a-z]/, (ch) => ch.toUpperCase()), url: page.url }];
+  });
 }
 
 /** People named in a page's structured data: an organisation's founder, or a
@@ -821,6 +855,21 @@ function profileOf(r: SearchResult): Profile | null {
   return { name, parts, says, job, at };
 }
 
+/** Words half the companies in these lanes carry. They don't tell two apart. */
+const SHARED_WORDS = new Set(
+  "it technology technologies tech solutions services service systems system group network networks networking computer computers consulting consultants managed management msp support data digital cloud cyber security global international usa america american partners logistics freight transport transportation trucking brokerage brokers broker carriers express shipping supply chain 3pl".split(" ")
+);
+const STATES = Object.values(STATE_NAME).map((name) => name.toLowerCase());
+/** Areas LinkedIn names after a city over the state line. */
+const AREAS: Record<string, readonly string[]> = { CA: ["bay area"], CT: ["new york"], KS: ["kansas city"], MD: ["washington dc"], NJ: ["new york"], VA: ["washington dc"] };
+
+/** The words that put a person near a company: its city, its state, and the
+ *  big cities of that state ("Greater Dallas Area" never says Texas). */
+function placesNear(c: { city?: string | null; state?: string | null }): string[] {
+  const hubs = c.state ? CITIES.filter((x) => x.endsWith(`, ${c.state}`)).map((x) => x.split(",")[0]) : [];
+  return [c.city, stateName(c.state), ...hubs, ...(AREAS[c.state ?? ""] ?? [])].filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase());
+}
+
 /** What a company answers to in a Google result. */
 export interface KnownAs {
   name: string;
@@ -841,6 +890,11 @@ export interface KnownAs {
  *    - the headline gives a leader's title and the result lists this company
  *      as where they work now, or links to its website, or
  *    - a page says it in a sentence: "Example IT CEO Jo Example said…".
+ *  And the company has to be this one, not a namesake. When the name has one
+ *  telling word ("Example IT"), or the result gives a longer name ("Example IT
+ *  Compliance"), the result also has to place the person near it, or link to
+ *  its website. A name of three words or more ("Example Network Consulting")
+ *  passes when the result shows no state at all.
  *  The source is the page Google showed. LinkedIn is never fetched. */
 export function leaderFromResults(results: readonly SearchResult[], c: KnownAs): Person | null {
   const own = nameKey(c.name);
@@ -863,13 +917,16 @@ export function leaderFromResults(results: readonly SearchResult[], c: KnownAs):
     return say;
   };
   const domain = (c.domain ?? "").toLowerCase();
-  // A one-word name is shared with other companies: the result has to place it too.
-  const places = nameTokens(c.name).length === 1 ? [c.city, stateName(c.state ?? null)].filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()) : [];
+  const words = nameTokens(c.name);
+  const known = new Set(words.concat(alias ? nameTokens(alias) : []));
+  const oneWord = words.filter((w) => !SHARED_WORDS.has(w)).length < 2;
+  const places = placesNear(c);
   const people: Person[] = [];
   for (const r of results) {
     const everything = `${r.title} ${r.description} ${r.subtitle ?? ""}`.replace(/\s+/g, " ").toLowerCase();
     const linksHere = domain.length >= 6 && everything.includes(domain);
-    if (places.length && !linksHere && !places.some((place) => everything.includes(place))) continue;
+    const placed = !places.length || linksHere || places.some((place) => everything.includes(place));
+    if (oneWord && !placed && (words.length < 3 || STATES.some((state) => everything.includes(state)))) continue;
     const handle = profileHandle(r.url);
     // On LinkedIn, only a person's profile. Company pages, posts and jobs say nothing about who runs it.
     if (!handle && !mayFetch(r.url)) continue;
@@ -879,6 +936,7 @@ export function leaderFromResults(results: readonly SearchResult[], c: KnownAs):
       let said: string | null = null;
       if (p.job) {
         // Google's line is the job they hold now. Elsewhere, or another job here, settles it.
+        if (!placed && nameTokens(p.job.company).some((w) => !known.has(w) && !SHARED_WORDS.has(w))) continue;
         if (!isCompany(p.job.company) || !RANKS.some(([re]) => re.test(p.job?.title ?? "")) || VICE.test(p.job.title)) continue;
         said = rank(p.job.title) !== null ? p.job.title : null;
       }
@@ -1275,17 +1333,18 @@ export interface SiteFacts {
 export function siteFacts(pages: readonly SitePage[], c: Pick<CompanyHit, "name">, lane: Lane): SiteFacts {
   const ok = pages.filter((p) => p.html || p.text);
   const words = ok.map((p) => `${p.text}\n${linesOf(p.html).join("\n")}`).join("\n");
-  // About and team pages first; the home page is where customers get quoted.
-  const staff = [...ok.slice(1), ...ok.slice(0, 1)].flatMap(peopleOn);
+  // The home page is where customers get quoted, so a bare name and title there
+  // never says who runs the company.
   const inner = ok.slice(1).flatMap(peopleOn);
+  const staff = inner.concat(ok.slice(0, 1).flatMap(peopleOn));
   // What the site says in a sentence ("our CEO, Jo Example"), and in its page data.
-  const said = ok.flatMap((p) => linesOf(p.html).flatMap((line) => saidLeaders(line, c.name, p.url, true)));
+  const said = ok.flatMap((p) => linesOf(p.html).flatMap((line) => saidLeaders(line, c.name, p.url, true)).concat(introduced(p, c.name)));
   const data = ok.flatMap((p) => jsonLdPeople(p.html, c.name, p.url));
   return {
     pages: ok.map((p) => p.url),
     named: pageNames(words, c.name),
     laneShown: lane.match.test(words),
-    leader: leaderAmong(inner, c.name) ?? leaderAmong(said, c.name) ?? leaderAmong(data, c.name) ?? leaderAmong(staff, c.name),
+    leader: leaderAmong(inner, c.name) ?? leaderAmong(said, c.name) ?? leaderAmong(data, c.name),
     staff,
     stack: stackOn(ok),
   };
