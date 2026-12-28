@@ -265,8 +265,8 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
   const rows = shown.slice(0, limit).map(rowOf);
   const [changed] = options.changed ? arrange(channel, all.filter((r) => r.id === options.changed), today) : [];
 
-  // Today is always in the list, with leads or without: it is where the sheet
-  // opens, so there has to be a way back to it.
+  // Today is always in the list, with leads or without: where there are boxes
+  // it is also everyone to answer or follow up today.
   const days = Array.from(new Set([today, ...all.map((r) => dayOf(r.generatedAt))])).sort().reverse();
   return {
     channel: channelId,

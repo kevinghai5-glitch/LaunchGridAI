@@ -19,7 +19,7 @@ import { CalendarDays, ChevronDown, ChevronLeft, Linkedin, Mail as MailIcon, X }
 import { toast } from "sonner";
 import { BoxCell, CompanyCell, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
 import { BOXES, stepsOf } from "@/lib/pipeline-boxes";
-import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayOf, dayToUrl, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayOf, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
 
 const ROW = 36;
 const cell: CSSProperties = {
@@ -195,11 +195,10 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
 
   const api = `/api/pipeline/${view.channel}`;
   const loaded = Math.max(PAGE_SIZE, Math.ceil(view.rows.length / PAGE_SIZE) * PAGE_SIZE);
-  // The sheet opens on today, so today is the address with no day in it.
+  // The sheet opens on every date, so that is the address with no day in it.
   const href = (day: string | null, tab: string): string => {
     const q = new URLSearchParams();
-    const d = dayToUrl(day, view.today);
-    if (d) q.set("day", d);
+    if (day) q.set("day", day);
     if (tab !== "all") q.set("tab", tab);
     const s = q.toString();
     return s ? `${path}?${s}` : path;
@@ -450,7 +449,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                   ) : view.day === view.today && view.tab === "all" ? (
                     "Nothing generated today. Change the date at the top to see earlier ones."
                   ) : (
-                    "Nothing here for this day and stage."
+                    view.day ? "Nothing here for this day and stage." : "Nothing at this stage."
                   )}
                 </td>
               </tr>

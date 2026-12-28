@@ -4,7 +4,7 @@ import { TopBar } from "@/components/dashboard/TopBar";
 import { PipelineSheet } from "@/components/pipeline/PipelineSheet";
 import { authOptions } from "@/lib/auth";
 import { openEmailCount } from "@/lib/broker-io";
-import { dayFromUrl, dayOf } from "@/lib/pipeline";
+import { dayFromUrl } from "@/lib/pipeline";
 import { pipelineView } from "@/lib/pipeline-io";
 import { FindEmails } from "./find-emails";
 
@@ -15,9 +15,8 @@ export const dynamic = "force-dynamic";
 // beside the stage once it is sent. The stage is the company's one status.
 export default async function BrokerPipeline({ searchParams }: { searchParams: { day?: string; tab?: string } }) {
   const session = await getServerSession(authOptions);
-  // It opens on today's companies. Another day, or every date, is picked at the top.
-  const now = new Date();
-  const view = session ? await pipelineView(session.user.id, "broker", { day: dayFromUrl(searchParams.day, dayOf(now)), tab: searchParams.tab }, now) : null;
+  // It opens on every date. One day is picked at the top.
+  const view = session ? await pipelineView(session.user.id, "broker", { day: dayFromUrl(searchParams.day), tab: searchParams.tab }) : null;
   if (!session || !view) return null;
   const emails = await openEmailCount(session.user.id, view.day);
   return (
