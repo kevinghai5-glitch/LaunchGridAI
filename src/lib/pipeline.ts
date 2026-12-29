@@ -516,17 +516,20 @@ export function entriesOf<T extends { channel: string; leadId: string }>(channel
 }
 
 /** How many leads first reached a stage today. Events are oldest first. A lead
- *  put back behind the stage by hand (a click undone) is not counted. */
+ *  put back behind the stage by hand (a click undone) is not counted, and if
+ *  that was the same day it never got there: the next time is its first. */
 export function firstsToday(c: Channel, bar: Bar, events: readonly { leadId: string; oldStage: string; newStage: string; createdAt: Date }[], today: string): number {
   const stage = bar.stage;
   if (!stage) return 0;
-  const first = new Map<string, Date>();
+  const first = new Map<string, Date | null>();
   const now = new Map<string, string>();
   for (const e of events) {
-    if (e.newStage === stage && e.oldStage !== stage && !first.has(e.leadId)) first.set(e.leadId, e.createdAt);
+    const since = first.get(e.leadId);
+    if (!since && e.newStage === stage && e.oldStage !== stage) first.set(e.leadId, e.createdAt);
+    if (since && stageRank(c, e.newStage) < stageRank(c, stage) && dayOf(since) === dayOf(e.createdAt)) first.set(e.leadId, null);
     now.set(e.leadId, e.newStage);
   }
-  return Array.from(first.entries()).filter(([leadId, at]) => dayOf(at) === today && stageRank(c, now.get(leadId) ?? "") >= stageRank(c, stage)).length;
+  return Array.from(first.entries()).filter(([leadId, at]) => at && dayOf(at) === today && stageRank(c, now.get(leadId) ?? "") >= stageRank(c, stage)).length;
 }
 
 // ---------------------------------------------------------------------------

@@ -285,6 +285,11 @@ eq("E0c a note there is never read: no quick picks and no rules", [broker.quickP
   eq("F9 Connects today counts a lead once, on the day it first got there", firstsToday(linkedin, linkedin.bars[0], events, WED), 2);
   eq("F9c a click undone is not a connect", firstsToday(linkedin, linkedin.bars[0], [...events, ev("g", "new", "request", "2026-12-23T15:00:00Z"), ev("g", "request", "new", "2026-12-23T15:01:00Z")], WED), 2);
   eq("F9d …and a lead that moved on still is", firstsToday(linkedin, linkedin.bars[0], [...events, ev("h", "new", "request", "2026-12-23T15:00:00Z"), ev("h", "request", "replied", "2026-12-23T18:00:00Z")], WED), 3);
+  const undone = [ev("i", "new", "request", "2026-12-21T15:00:00Z"), ev("i", "request", "new", "2026-12-21T15:01:00Z")];
+  const sent = [ev("i", "new", "request", "2026-12-23T15:00:00Z")];
+  eq("F9e a click undone on an earlier day doesn't take today's away", firstsToday(linkedin, linkedin.bars[0], [...events, ...undone, ...sent], WED), 3);
+  eq("F9f undone and done again today is one", firstsToday(linkedin, linkedin.bars[0], [...events, ...sent, ev("i", "request", "new", "2026-12-23T15:01:00Z"), ev("i", "new", "request", "2026-12-23T15:02:00Z")], WED), 3);
+  eq("F9g a real one from an earlier day, put back and picked again today, is still from that day", firstsToday(linkedin, linkedin.bars[0], [...events, undone[0], ev("i", "request", "new", "2026-12-23T15:01:00Z"), ev("i", "new", "request", "2026-12-23T15:02:00Z")], WED), 2);
   eq("F10 the goals", linkedin.bars, [{ label: "Connects today", goal: 12, stage: "request" }]);
 }
 
