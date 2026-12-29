@@ -1,5 +1,6 @@
-// Instagram partners: accounts of people who could send roofing clients.
-// Agencies, coaches and CRM consultants who already work with roofers.
+// Instagram partners: accounts of people who could send home service clients.
+// Agencies, coaches and CRM consultants who already work with any trade the
+// site sells to (owner ruling, 2026-12-29; it was roofers only before).
 //
 // Everything comes from Google results ("site:instagram.com" plus a phrase),
 // read from each result's title and snippet. instagram.com is never fetched,
@@ -13,6 +14,51 @@
 import type { SearchResult } from "@/lib/linkedin-leads";
 
 // ---------------------------------------------------------------------------
+// The trades: the "Built for" list on reclaimedhq.net
+// ---------------------------------------------------------------------------
+
+interface Trade {
+  /** As the site says it. */
+  label: string;
+  /** Who they are, in a DM: "You know a bunch of roofers". */
+  who: string;
+  /** What goes into a search. */
+  search: string;
+  /** A name or bio that means this trade. Handles run words together
+   *  ("pestcontrolseo"), so the spaces are optional. */
+  match: RegExp;
+  /** …and what shares its words but isn't it. */
+  not?: RegExp;
+}
+
+/** In the order they are searched: the ones most agencies work with first. */
+export const TRADES: readonly Trade[] = [
+  { label: "HVAC", who: "HVAC companies", search: "HVAC", match: /hvac|air ?condition|heating (&|and|\+) (cooling|air)|furnace/i },
+  { label: "Plumbing", who: "plumbers", search: "plumbing", match: /plumb/i },
+  { label: "Pest control", who: "pest control companies", search: "pest control", match: /pest ?control|exterminat|termite/i },
+  { label: "Pressure washing", who: "pressure washing companies", search: "pressure washing", match: /(pressure|power|soft)[ -]?wash|exterior ?clean/i },
+  { label: "Water restoration", who: "restoration companies", search: "water damage restoration", match: /water ?damage|restoration ?(compan|contractor|business|market|industry|owner)|(flood|storm|property|disaster) ?restoration/i, not: /(hair|skin|smile|dental|auto|car|classic|furniture|antique|photo|art)[ -]?restoration/i },
+  { label: "Electrical", who: "electricians", search: "electrician", match: /electrician|electrical/i },
+  { label: "Tree service", who: "tree service companies", search: "tree service", match: /tree ?(service|care|removal|trimm|compan)|arborist/i },
+  { label: "Garage door repair", who: "garage door companies", search: "garage door", match: /garage ?door|overhead ?door/i },
+  { label: "Concrete & masonry", who: "concrete companies", search: "concrete", match: /masonry|concrete(?! (plan|result|step|strateg|proof|example|idea|goal|evidence))/i },
+  { label: "Fencing", who: "fence companies", search: "fence company", match: /fenc(e|ing) ?(compan|contractor|business|install|builder|market|seo|lead)/i },
+  { label: "Gutters", who: "gutter companies", search: "gutter company", match: /gutter/i },
+  { label: "Siding", who: "siding companies", search: "siding company", match: /\bsiding/i },
+  { label: "Windows & doors", who: "window and door companies", search: "window and door", match: /windows? ?(&|and|\+) ?doors?|window ?(compan|contractor|replacement|install)/i },
+  { label: "Locksmith", who: "locksmiths", search: "locksmith", match: /locksmith/i },
+  { label: "Fire & smoke restoration", who: "restoration companies", search: "fire damage restoration", match: /(fire|smoke) ?(damage|restoration)/i },
+  { label: "Mold remediation", who: "mold remediation companies", search: "mold remediation", match: /mou?ld ?(remediation|removal|inspection)/i },
+  { label: "Roofing", who: "roofers", search: "roofing", match: /roof/i },
+];
+
+/** Works with these trades without naming one, or names software only they use. */
+const ANY_TRADE = /contractor|home[- ]?services?|home ?improvement|blue[- ]?collar|tradesm[ae]n|tradespeople|skilled ?trades|\b(in|for) the trades\b|service ?titan|housecall ?pro|jobnimbus|acculynx/i;
+
+const tradesIn = (text: string): Trade[] => TRADES.filter((t) => t.match.test(text) && !t.not?.test(text));
+const servesTrades = (shown: string): boolean => ANY_TRADE.test(shown) || tradesIn(shown).length > 0;
+
+// ---------------------------------------------------------------------------
 // The three types
 // ---------------------------------------------------------------------------
 
@@ -22,7 +68,8 @@ interface PartnerType {
   label: string;
   /** On a row: "Agency". */
   one: string;
-  /** What goes after site:instagram.com, in the order they are tried. */
+  /** What goes after site:instagram.com, in the order they are tried: home
+   *  service as a whole, then every trade. */
   phrases: readonly string[];
   /** The name or bio has to say this is what they do. */
   fit: RegExp;
@@ -33,22 +80,22 @@ export const PARTNER_TYPES: readonly PartnerType[] = [
     id: "agencies",
     label: "Agencies",
     one: "Agency",
-    phrases: ["roofing marketing", "roofing SEO", "marketing for roofers", "roofer marketing agency", "google ads for roofers", "contractor marketing agency", "home service marketing"],
+    phrases: ["home service marketing agency", "contractor marketing agency", ...TRADES.map((t) => `${t.search} marketing agency`)],
     fit: /marketing|seo|agency|advertis|lead ?gen|\bleads\b|web ?design|websites?\b|digital|\bppc\b|social media|branding|\bads\b/i,
   },
   {
     id: "coaches",
     label: "Coaches",
     one: "Coach",
-    phrases: ["roofing coach", "roofing business coach", "roofing sales training", "roofing mastermind", "contractor business coach", "home service business coach"],
+    phrases: ["home service business coach", "contractor business coach", ...TRADES.map((t) => `${t.search} business coach`)],
     fit: /coach|consult|mentor|training|trainer|mastermind|academy|speaker/i,
   },
   {
     id: "crm",
     label: "CRM consultants",
     one: "CRM consultant",
-    phrases: ["GoHighLevel roofing", "JobNimbus consultant", "AccuLynx consultant", "CRM for contractors", "automation for contractors"],
-    fit: /\bcrm\b|go ?high ?level|\bghl\b|jobnimbus|acculynx|automation|automate|workflows?|zapier|software/i,
+    phrases: ["CRM for contractors", "automation for contractors", "GoHighLevel home services", "ServiceTitan consultant", "Jobber consultant", "Housecall Pro consultant", "JobNimbus consultant", "AccuLynx consultant", ...TRADES.map((t) => `GoHighLevel ${t.search}`)],
+    fit: /\bcrm\b|go ?high ?level|\bghl\b|service ?titan|\bjobber\b|housecall ?pro|jobnimbus|acculynx|automation|automate|workflows?|zapier|software/i,
   },
 ];
 
@@ -205,14 +252,14 @@ export function websiteIn(text: string): string | null {
   return null;
 }
 
-const TRADE = /roof|contractor|home[- ]?services?/i;
-/** How a roofing company talks about itself. These are prospects, not partners. */
-const ROOFING_COMPANY = /\blicensed\b|\binsured\b|free estimates?|free (roof )?inspections?|residential (&|and|\+) commercial|call (us |today |now )*for a (free )?quote/i;
+/** How a home service company talks about itself. These are prospects, not
+ *  partners. */
+const TRADE_COMPANY = /\blicensed\b|\binsured\b|\bbonded\b|free estimates?|free (roof )?inspections?|residential (&|and|\+) commercial|commercial (&|and|\+) residential|family[- ]owned|same[- ]day (service|repair)|24[/ ]?7 (emergency|repair)|call (us |today |now )*for a (free )?quote/i;
 
-export type Drop = "not an account" | "a roofing company" | "not this type" | "no roofers or contractors" | "under 500 followers" | "over 100K followers";
+export type Drop = "not an account" | "a home service company" | "not this type" | "no home service" | "under 500 followers" | "over 100K followers";
 
 /** Read one Google result. An account is kept when its name or bio fits the
- *  type AND mentions roofing, roofers, contractors or home service. */
+ *  type AND it says they work with home service or one of its trades. */
 export function readResult(r: SearchResult, type: PartnerType): { account: PartnerAccount } | { drop: Drop } {
   const handle = handleOfResult(r);
   if (!handle) return { drop: "not an account" };
@@ -222,9 +269,9 @@ export function readResult(r: SearchResult, type: PartnerType): { account: Partn
   const bio = bioIn(snippet);
   // What Google shows of the account: its name, its handle and its bio.
   const shown = `${name ?? ""} ${handle.replace(/[._]/g, " ")} ${handle} ${bio} ${snippet}`.replace(/Instagram photos and videos/gi, " ");
-  if (ROOFING_COMPANY.test(shown)) return { drop: "a roofing company" };
+  if (TRADE_COMPANY.test(shown)) return { drop: "a home service company" };
   if (!type.fit.test(shown)) return { drop: "not this type" };
-  if (!TRADE.test(shown)) return { drop: "no roofers or contractors" };
+  if (!servesTrades(shown)) return { drop: "no home service" };
   const followers = followersIn(snippet);
   if (followers !== null && followers < MIN_FOLLOWERS) return { drop: "under 500 followers" };
   if (followers !== null && followers > MAX_FOLLOWERS) return { drop: "over 100K followers" };
@@ -255,9 +302,13 @@ export interface Templates {
 }
 
 export const DEFAULT_TEMPLATES: Templates = {
-  first:
-    "Hey {name}, love what you're doing for roofers. I install custom AI infrastructure that answers every call and follows up every quote, so the leads you get them actually turn into jobs. I pay partners 20% of setup on every roofer they send. Open to a quick chat?",
-  followUp: "Hey {name}, any thoughts on this? Happy to show you what it does for a roofer in 10 minutes.",
+  first: [
+    "Yo, skipping the part where I pretend to love your last post.",
+    "You know a bunch of {niche}. I install custom AI infrastructure into their backend. If you intro me to one, they sign, you get 20% of what they pay upfront.",
+    "You don't sell it and you don't do any of the work.",
+    "You in or nah?",
+  ].join("\n\n"),
+  followUp: "Yo, it's the 20% guy. Still down if you are.",
 };
 export const MAX_TEMPLATE = 1000;
 
@@ -270,4 +321,28 @@ export function dmName(name: string | null, handle: string): string {
   return handle;
 }
 
-export const fillTemplate = (template: string, name: string | null, handle: string): string => template.split("{name}").join(dmName(name, handle));
+const HOME_SERVICE = "home service businesses";
+/** "roofers", "roofers and plumbers", "HVAC and pest control companies". */
+function sayWho(trades: readonly Trade[]): string | null {
+  const who = Array.from(new Set(trades.map((t) => t.who)));
+  if (!who.length) return null;
+  if (who.length > 2) return HOME_SERVICE;
+  const companies = who.filter((w) => w.endsWith(" companies"));
+  if (companies.length === 2) return `${companies[0].replace(/ companies$/, "")} and ${companies[1]}`;
+  return [...who.filter((w) => !companies.includes(w)), ...companies].join(" and ");
+}
+
+/** Who this account works with, as a DM says it. Its name and handle are asked
+ *  first, then its bio. One or two trades are named. More than that, or none
+ *  that it states, is home service as a whole: it is never guessed. */
+export function worksWith({ name, handle, bio }: Pick<PartnerAccount, "name" | "handle" | "bio">): string {
+  const called = `${name ?? ""} ${handle.replace(/[._]/g, " ")} ${handle}`;
+  const general = /home[- ]?services?/i;
+  const byName = sayWho(tradesIn(called));
+  if (byName) return byName;
+  if (general.test(called) || general.test(bio)) return HOME_SERVICE;
+  return sayWho(tradesIn(bio)) ?? (/contractor/i.test(`${called} ${bio}`) ? "contractors" : HOME_SERVICE);
+}
+
+export const fillTemplate = (template: string, to: Pick<PartnerAccount, "name" | "handle" | "bio">): string =>
+  template.split("{name}").join(dmName(to.name, to.handle)).split("{niche}").join(worksWith(to));

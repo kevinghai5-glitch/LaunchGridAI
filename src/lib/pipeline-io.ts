@@ -36,10 +36,10 @@ import {
   newState,
   pickStage,
   readNote,
-  sentInARow,
   stageCounts,
   stageOf,
   stepLabel,
+  storedState,
   summaryLine,
   touchLabel,
   type ChannelId,
@@ -101,7 +101,7 @@ const instagram: Finder = async (userId, worked, only) => {
         ...(only ? { id: only } : {}),
         OR: [{ deletedAt: null, run: { deletedAt: null } }, { id: { in: [...worked] } }],
       },
-      select: { id: true, handle: true, name: true, type: true, url: true, followers: true, createdAt: true, run: { select: { createdAt: true } } },
+      select: { id: true, handle: true, name: true, bio: true, type: true, url: true, followers: true, createdAt: true, run: { select: { createdAt: true } } },
     }),
     partnerTemplates(userId),
   ]);
@@ -111,7 +111,7 @@ const instagram: Finder = async (userId, worked, only) => {
     generatedAt: l.run?.createdAt ?? l.createdAt,
     // Biggest following first: the order the partners page had.
     rank: networkRank(null, l.followers),
-    reach: { href: l.url, email: null, dm: fillTemplate(dms.first, l.name, l.handle), followUpDm: fillTemplate(dms.followUp, l.name, l.handle) },
+    reach: { href: l.url, email: null, dm: fillTemplate(dms.first, l), followUpDm: fillTemplate(dms.followUp, l) },
   }));
 };
 
@@ -225,9 +225,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
       const state: LeadState = { stage: stageNow(worked), next: next.next, dueOn: next.dueOn, sent: 0 };
       return { ...s, ...state, state, worked, via: next.via, note, lastTouchAt: worked.touch?.at ?? null };
     }
-    const state: LeadState = entry
-      ? { stage: isStage(channel, entry.stage) ? entry.stage : channel.stages[0].id, next: entry.nextStep, dueOn: entry.dueOn, sent: sentInARow(past) }
-      : newState(channel);
+    const state = entry ? storedState(channel, entry, past) : newState(channel);
     return { ...s, ...state, state, worked: null, via: null, note, lastTouchAt: entry?.lastTouchAt ?? null };
   });
 
@@ -301,7 +299,7 @@ async function standing(userId: string, channelId: ChannelId, leadId: string): P
     select: EVENT_FIELDS,
   });
   return {
-    state: { stage: isStage(channel, entry.stage) ? entry.stage : channel.stages[0].id, next: entry.nextStep, dueOn: entry.dueOn, sent: sentInARow(events) },
+    state: storedState(channel, entry, events),
     note: entry.note,
   };
 }

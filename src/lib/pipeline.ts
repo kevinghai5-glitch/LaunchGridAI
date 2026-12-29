@@ -156,20 +156,18 @@ const INSTAGRAM: Channel = {
   id: "instagram",
   name: "Instagram",
   stages: [
-    { id: "new", label: "New", next: "follow" },
-    { id: "followed", label: "Followed", next: "dm" },
+    { id: "new", label: "New", next: "dm" },
     { id: "messaged", label: "DMed", next: FOLLOW_UP },
     { id: "replied", label: "Replied", next: REPLY },
     { id: "booked", label: "Call booked", next: "prep" },
     { id: "signed", label: "Signed", next: "intro" },
   ],
-  steps: { follow: "Follow", dm: "DM", follow_up: "Follow up", reply: "Reply", prep: "Prep the call", intro: "Ask for an intro", none: "None" },
+  steps: { dm: "DM", follow_up: "Follow up", reply: "Reply", prep: "Prep the call", intro: "Ask for an intro", none: "None" },
   columns: ["Name", "Handle", "Type"],
-  quickPicks: ["Followed them", "Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"],
+  quickPicks: ["Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"],
   bars: [{ label: "DMs today", goal: 10, stage: "messaged" }],
   weekendToMonday: true,
-  // "followed up" is a message, so the message rule is asked before "followed".
-  rules: ["signed", "booked", "dead", "silent", "later", "answered", "reply", "message", "followed"],
+  rules: ["signed", "booked", "dead", "silent", "later", "answered", "reply", "message"],
 };
 
 const BROKER: Channel = {
@@ -222,7 +220,7 @@ const has = (c: Channel, id: string): boolean => c.stages.some((s) => s.id === i
 export type Kind =
   | "signed" | "booked"
   | "dead" | "silent" | "later" | "answered" | "reply"
-  | "message" | "accepted" | "request" | "followed"
+  | "message" | "accepted" | "request"
   /** Nothing fitted: the note is kept and nothing else changes. */
   | "note"
   /** The stage was picked by hand. */
@@ -239,7 +237,6 @@ const WORDS: Record<Exclude<Kind, "later" | "note" | "stage">, RegExp> = {
   message: /\b(messaged|dmed|dm'd|emailed|e-mailed|followed up)\b|\bsent\b.{0,24}\b(message|dm|inmail|email|e-mail|follow-?up)\b/,
   accepted: /\b(accepted|connected)\b/,
   request: /\bsent\b.{0,16}\brequest\b|\binvited\b/,
-  followed: /\bfollowed\b/,
 };
 
 /** Lowercase, straight quotes, single spaces: what the rules are run on. */
@@ -346,7 +343,6 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
   switch (kind) {
     case "signed":
     case "booked":
-    case "followed":
     case "request":
       return has(channel, kind) ? reach(kind) : keep;
     case "accepted":
@@ -404,6 +400,14 @@ export function sentInARow(events: readonly PastEvent[]): number {
     if (mine && e.oldStage !== e.newStage) return sent;
   }
   return sent;
+}
+
+/** Where a stored lead stands. A stage or step that no longer exists (Followed
+ *  and Follow, gone 2026-12-29) becomes the first stage, or its stage's own
+ *  next step. */
+export function storedState(c: Channel, entry: Pick<StoredEntry, "stage" | "nextStep" | "dueOn">, events: readonly PastEvent[]): LeadState {
+  const stage = isStage(c, entry.stage) ? entry.stage : c.stages[0].id;
+  return { stage, next: entry.nextStep in c.steps ? entry.nextStep : stageOf(c, stage).next, dueOn: entry.dueOn, sent: sentInARow(events) };
 }
 
 // ---------------------------------------------------------------------------

@@ -10,10 +10,10 @@ import { PartnerGenerator } from "./partner-generator";
 
 export const dynamic = "force-dynamic";
 
-// The Instagram page of the Outbound tab: accounts that can send roofers. This
-// page finds them, and ./pipeline is every one of them, what happened with
+// The Instagram page of the Outbound tab: accounts that can send home service
+// clients. This page finds them, and ./pipeline is every one of them, what happened with
 // each and what to do next. The two DMs the pipeline copies are at the bottom.
-// Followed and DMed by hand; nothing here does either. LinkedIn is the other
+// DMed by hand; nothing here sends one. LinkedIn is the other
 // page, /outbound.
 export default async function OutboundInstagramPage() {
   const session = await getServerSession(authOptions);

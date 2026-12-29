@@ -3,7 +3,7 @@
 // Pick a type, say how many, press Find. The accounts land in the pipeline,
 // which is shown in small right under this card. There is no separate partners
 // page any more (owner ruling, 2026-12-23: the pipeline does that job).
-// Following and DMing is done by hand.
+// DMing is done by hand.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -113,7 +113,7 @@ export function PartnerGenerator({ latest }: { latest: PartnerRunView | null }) 
           <h2 id="partner-accounts" className="lg-display" style={{ margin: 0, fontSize: 24, lineHeight: "30px", fontWeight: 500, color: "var(--text)" }}>
             Partners
           </h2>
-          <div style={{ fontSize: 14, color: "var(--text-3)" }}>Accounts that can send you roofers</div>
+          <div style={{ fontSize: 14, color: "var(--text-3)" }}>Accounts that can send you home service clients</div>
         </div>
       </div>
 

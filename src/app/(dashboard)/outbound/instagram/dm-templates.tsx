@@ -36,7 +36,7 @@ export function DmTemplates({ templates }: { templates: Templates }) {
         DM templates
       </h2>
       <div style={{ fontSize: 14, color: "var(--text-3)", marginBottom: 20 }}>
-        {"{name}"} becomes the first word of their name, or their handle if they don&apos;t show one.
+        {"{niche}"} becomes who they work with, like roofers, plumbers or home service businesses. {"{name}"} becomes the first word of their name, or their handle if they don&apos;t show one.
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
         {(

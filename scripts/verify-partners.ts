@@ -17,6 +17,7 @@ import {
   MIN_FOLLOWERS,
   PARTNER_TYPES,
   RESULTS_PER_SEARCH,
+  TRADES,
   accountsFromResults,
   bioIn,
   clampTarget,
@@ -33,8 +34,10 @@ import {
   typeName,
   typeOf,
   websiteIn,
+  worksWith,
   type Search,
 } from "@/lib/partner-leads";
+import { NICHE_LABELS } from "@/lib/linkedin-leads";
 import { forgetSerpapiRest, searchWeb, shownAddress } from "@/lib/serper";
 
 let passed = 0;
@@ -55,9 +58,9 @@ const TAIL = " • Instagram photos and videos";
 // ── A ───────────────────────────────────────────────────────────────────────
 eq("A1 the three types, in order", PARTNER_TYPES.map((t) => t.label), ["Agencies", "Coaches", "CRM consultants"]);
 eq("A1b what a row calls each", ["agencies", "coaches", "crm"].map(typeName), ["Agency", "Coach", "CRM consultant"]);
-eq("A2 the agency phrases", agencies.phrases, ["roofing marketing", "roofing SEO", "marketing for roofers", "roofer marketing agency", "google ads for roofers", "contractor marketing agency", "home service marketing"]);
-eq("A2b the coach phrases", coaches.phrases, ["roofing coach", "roofing business coach", "roofing sales training", "roofing mastermind", "contractor business coach", "home service business coach"]);
-eq("A2c the CRM phrases", crm.phrases, ["GoHighLevel roofing", "JobNimbus consultant", "AccuLynx consultant", "CRM for contractors", "automation for contractors"]);
+eq("A2 the trades are the 17 the site sells to", TRADES.map((x) => x.label).sort(), [...NICHE_LABELS].sort());
+eq("A2b every type looks for home service as a whole first, then every trade", PARTNER_TYPES.map((x) => [x.phrases[0], TRADES.filter((d) => !x.phrases.some((p) => p.includes(d.search))).map((d) => d.label)]), [["home service marketing agency", []], ["home service business coach", []], ["CRM for contractors", []]]);
+check("A2c roofing is one phrase of many", PARTNER_TYPES.every((x) => x.phrases.filter((p) => /roof/i.test(p)).length === 1 && new Set(x.phrases).size === x.phrases.length));
 eq("A3 a query is site:instagram.com plus the phrase", searchQuery("roofing marketing"), "site:instagram.com roofing marketing");
 eq("A4 10 by default, 50 at most", [DEFAULT_TARGET, MAX_TARGET, clampTarget("7"), clampTarget(0), clampTarget(400), clampTarget("abc")], [10, 50, 7, 10, 50, 10]);
 eq("A5 a run stops at 25 searches", MAX_SEARCHES_PER_RUN, 25);
@@ -68,12 +71,12 @@ eq("A5 a run stops at 25 searches", MAX_SEARCHES_PER_RUN, 25);
     return done;
   };
   const full = walk(() => RESULTS_PER_SEARCH);
-  eq("A6 it starts with the first phrase, page 1", full[0], { query: "site:instagram.com roofing marketing", page: 1, results: 10 });
-  eq("A6b every phrase gets page 1 before any gets page 2", full.slice(0, 8).map((s) => s.page), [1, 1, 1, 1, 1, 1, 1, 2]);
+  eq("A6 it starts with the first phrase, page 1", full[0], { query: "site:instagram.com home service marketing agency", page: 1, results: 10 });
+  eq("A6b every phrase gets page 1 before any gets page 2", full.map((s) => s.page), [1, 2, 3, 4, 5].flatMap((p) => agencies.phrases.map(() => p)));
   eq("A7 phrases and pages rotate, and it ends", full.length, agencies.phrases.length * MAX_PAGES);
   eq("A8 no search is ever repeated", new Set(full.map((s) => `${s.query}|${s.page}`)).size, full.length);
-  const thin = walk((s) => (s.query.endsWith("roofing SEO") ? 3 : RESULTS_PER_SEARCH));
-  eq("A9 a phrase whose page came back short is not asked for another", thin.filter((s) => s.query.endsWith("roofing SEO")).map((s) => s.page), [1]);
+  const thin = walk((s) => (s.query.endsWith("plumbing marketing agency") ? 3 : RESULTS_PER_SEARCH));
+  eq("A9 a phrase whose page came back short is not asked for another", thin.filter((s) => s.query.endsWith("plumbing marketing agency")).map((s) => s.page), [1]);
   eq("A10 with every search done there is nothing left", nextSearch(agencies, full), null);
 }
 
@@ -136,6 +139,15 @@ eq("B5 the bio", [
 ], ["We book roofers 30 jobs a month. examplemarketing.com", ""]);
 eq("B6 the website, never an email address or Instagram itself", [websiteIn("We book roofers. examplemarketing.com"), websiteIn("DM us or jo@examplemarketing.com"), websiteIn("See instagram.com/explore then linktr.ee/example."), websiteIn("No link here")], ["examplemarketing.com", null, "linktr.ee/example", null]);
 
+/** One made-up agency bio for each trade on the site. */
+const SERVED = [
+  ["HVAC", "Helping HVAC companies grow with Google Ads"], ["plumbing", "More leads for plumbers"], ["pest control", "Online marketing for pest control companies"],
+  ["pressure washing", "Pressure washing marketing"], ["exterior cleaning", "Leads for exterior cleaning companies"], ["water restoration", "SEO for water damage restoration"], ["restoration", "Acme Restoration Marketing"], ["electrical", "Google Ads for electricians"],
+  ["tree service", "Tree service leads"], ["garage door", "Garage door marketing"], ["concrete", "Leads for concrete companies"], ["masonry", "Masonry marketing"],
+  ["fencing", "Marketing for fence companies"], ["gutters", "Gutter leads on demand"], ["siding", "Siding leads on demand"], ["windows & doors", "Window and door marketing"],
+  ["locksmith", "Locksmith SEO"], ["fire & smoke", "Fire damage leads"], ["mold", "Mold remediation marketing"],
+] as const;
+
 // ── C ───────────────────────────────────────────────────────────────────────
 const AGENCY = result("examplemarketing", `Example Roofing Marketing (@examplemarketing)${TAIL}`, '12.5K Followers, 1,204 Following, 350 Posts - Example Roofing Marketing (@examplemarketing) on Instagram: "Marketing agency for roofers. More booked jobs. examplemarketing.com"');
 const COACH = result("jo.example", `Jo Example | Roofing Business Coach (@jo.example)${TAIL}`, '8,450 Followers, 600 Following, 900 Posts - Jo Example (@jo.example) on Instagram: "I coach roofing owners to $5M."');
@@ -154,14 +166,18 @@ eq("C1 an agency is kept, with everything read from the result", readResult(AGEN
   const kept = readResult(COACH, coaches);
   check("C2 a coach is kept", "account" in kept && kept.account.handle === "jo.example" && kept.account.followers === 8450);
 }
-eq("C3 a roofing company is dropped", readResult(ROOFER, agencies), { drop: "a roofing company" });
-for (const phrase of ["Licensed roofers since 1998", "Fully insured", "Free estimate today", "Free inspection", "Free roof inspections", "Residential & commercial roofing", "Call for a quote"]) {
-  eq(`C3b "${phrase}" marks a roofing company`, readResult(result("exampleco", `Example Co (@exampleco)${TAIL}`, `900 Followers - Roofing marketing done right. ${phrase}.`), agencies), { drop: "a roofing company" });
+eq("C3 a roofing company is dropped", readResult(ROOFER, agencies), { drop: "a home service company" });
+for (const phrase of ["Licensed roofers since 1998", "Fully insured", "Free estimate today", "Free inspection", "Free roof inspections", "Residential & commercial roofing", "Commercial and residential", "Call for a quote", "Family-owned since 1998", "24/7 emergency service", "Same-day repair"]) {
+  eq(`C3b "${phrase}" marks a home service company`, readResult(result("exampleco", `Example Co (@exampleco)${TAIL}`, `900 Followers - Roofing marketing done right. ${phrase}.`), agencies), { drop: "a home service company" });
 }
 eq("C4 it has to fit the type", readResult(result("examplefan", `Roofing Memes (@examplefan)${TAIL}`, "5,000 Followers - Daily roofing memes for roofers."), agencies), { drop: "not this type" });
-eq("C4b …and mention roofing, roofers, contractors or home service", readResult(result("exampledental", `Dental Marketing Agency (@exampledental)${TAIL}`, "5,000 Followers - Marketing for dentists."), agencies), { drop: "no roofers or contractors" });
+eq("C4b …and work with home service", readResult(result("exampledental", `Dental Marketing Agency (@exampledental)${TAIL}`, "5,000 Followers - Marketing for dentists."), agencies), { drop: "no home service" });
+for (const bio of ["Marketing with concrete results", "Hair restoration marketing", "Websites that open doors", "SEO for med spas"]) {
+  eq(`C4d "${bio}" is not home service`, readResult(result("examplemisc", `Example (@examplemisc)${TAIL}`, `2,000 Followers - ${bio}`), agencies), { drop: "no home service" });
+}
+eq("C4e a sports fencing coach is not home service", readResult(result("examplefencing", `Example Fencing Coach (@examplefencing)${TAIL}`, "2,000 Followers - Fencing coach and academy"), coaches), { drop: "no home service" });
 eq("C4c a coach is not an agency", readResult(COACH, crm), { drop: "not this type" });
-for (const [word, snippet] of [["roofing", "SEO for roofing companies"], ["roofers", "Marketing agency for roofers"], ["contractors", "Marketing for contractors"], ["home service", "Home service marketing agency"]] as const) {
+for (const [word, snippet] of [["roofing", "SEO for roofing companies"], ["roofers", "Marketing agency for roofers"], ["contractors", "Marketing for contractors"], ["home service", "Home service marketing agency"], ["the trades", "Branding for the trades"], ...SERVED] as const) {
   check(`C5 "${word}" is enough`, "account" in readResult(result("examplefit", `Example (@examplefit)${TAIL}`, `2,000 Followers - ${snippet}`), agencies));
 }
 eq("C6 under 500 followers is dropped", readResult(result("examplesmall", `Small Roofing Marketing (@examplesmall)${TAIL}`, "499 Followers - Marketing for roofers"), agencies), { drop: "under 500 followers" });
@@ -176,11 +192,26 @@ eq("C9 the same handle twice in one page is kept once", accountsFromResults([AGE
 check("C10 a CRM consultant is kept", "account" in readResult(result("examplecrm", `Example Automations (@examplecrm)${TAIL}`, "3,100 Followers - GoHighLevel CRM setups for roofing contractors."), crm));
 
 // ── D ───────────────────────────────────────────────────────────────────────
-eq("D1 the first DM, word for word", DEFAULT_TEMPLATES.first, "Hey {name}, love what you're doing for roofers. I install custom AI infrastructure that answers every call and follows up every quote, so the leads you get them actually turn into jobs. I pay partners 20% of setup on every roofer they send. Open to a quick chat?");
-eq("D1b the follow-up, word for word", DEFAULT_TEMPLATES.followUp, "Hey {name}, any thoughts on this? Happy to show you what it does for a roofer in 10 minutes.");
+eq("D1 the first DM, word for word", DEFAULT_TEMPLATES.first, "Yo, skipping the part where I pretend to love your last post.\n\nYou know a bunch of {niche}. I install custom AI infrastructure into their backend. If you intro me to one, they sign, you get 20% of what they pay upfront.\n\nYou don't sell it and you don't do any of the work.\n\nYou in or nah?");
+eq("D1b the follow-up, word for word", DEFAULT_TEMPLATES.followUp, "Yo, it's the 20% guy. Still down if you are.");
 eq("D2 {name} is the first word of the display name", [dmName("Jo Example | Roofing Coach", "jo.example"), dmName("🏠 Jo Example", "jo.example"), dmName("Jo, Roofing Coach", "jo.example")], ["Jo", "Jo", "Jo"]);
 eq("D2b …or the handle when there isn't one", [dmName(null, "jo.example"), dmName("", "jo.example"), dmName("✨🔥", "jo.example")], ["jo.example", "jo.example", "jo.example"]);
-eq("D3 filled in", fillTemplate(DEFAULT_TEMPLATES.followUp, "Jo Example", "jo.example"), "Hey Jo, any thoughts on this? Happy to show you what it does for a roofer in 10 minutes.");
+const acct = (name: string | null, handle: string, bio = "") => ({ name, handle, bio });
+eq("D3 filled in", fillTemplate("{name}: you know a bunch of {niche}.", acct("Jo Example", "jo.example", "SEO for roofing companies")), "Jo: you know a bunch of roofers.");
+for (const [who, a] of [
+  ["roofers", acct("Example Roofing Marketing", "examplemarketing")],
+  ["plumbers", acct("Example Digital", "exampledigital", "More booked jobs for plumbers")],
+  ["HVAC companies", acct(null, "hvacgrowthexample", "Book a call")],
+  ["plumbers and HVAC companies", acct("Example", "exampleads", "Google Ads for HVAC and plumbing")],
+  ["HVAC and pest control companies", acct("Example", "exampleads", "Google Ads for HVAC and pest control")],
+  ["restoration companies", acct("Example", "exampleads", "Leads for water damage and fire damage restoration")],
+  ["home service businesses", acct("Example Home Services Marketing", "examplehome", "We love roofers")],
+  ["home service businesses", acct("Example", "exampleads", "Helping HVAC and other home service businesses grow")],
+  ["home service businesses", acct("Example", "exampleads", "HVAC, plumbing, electrical and more")],
+  ["contractors", acct("Example", "exampleads", "Websites for contractors")],
+  ["roofers", acct("Example", "exampleads", "Websites for roofing contractors")],
+  ["home service businesses", acct("Jo Example", "jo.example", "Business coach")],
+] as const) eq(`D3b "${a.name} ${a.bio}" works with ${who}`, worksWith(a), who);
 check('D4 it says "custom AI infrastructure", never "AI system"', /custom AI infrastructure/.test(DEFAULT_TEMPLATES.first) && !/AI system/i.test(DEFAULT_TEMPLATES.first + DEFAULT_TEMPLATES.followUp));
 
 // ── E ───────────────────────────────────────────────────────────────────────
@@ -224,7 +255,7 @@ check("E11 every route checks who is signed in", [START, STEP, TEMPLATES].every(
 check("E11b …and every query is for that user", (IO.match(/prisma\.partner(Run|Lead|Search)\.(findMany|findFirst|count|updateMany)\(\{[^]*?\}\)/g) ?? []).filter((q) => !/userId|runId: run\.id|id: run\.id/.test(q)).length === 0);
 check("E12 the search keys stay on the server", [CARD, DMS].every((s) => !/process\.env|SERPER|SERPAPI/.test(s)) && /import type \{[^}]*\} from "@\/lib\/partner-io"/.test(CARD));
 check("E13 the card shows searches used this run and this month", /this run, \{run\.monthSearches\} this month/.test(CARD));
-check("E14 the pipeline is the only list: name, handle and type, and the step copies the DM", /columns: \["Name", "Handle", "Type"\]/.test(read("src/lib/pipeline.ts")) && /dm: fillTemplate\(dms\.first, l\.name, l\.handle\)/.test(PIPELINE_IO) && !existsSync("src/app/(dashboard)/outbound/instagram/partners"));
+check("E14 the pipeline is the only list: name, handle and type, and the step copies the DM", /columns: \["Name", "Handle", "Type"\]/.test(read("src/lib/pipeline.ts")) && /dm: fillTemplate\(dms\.first, l\)/.test(PIPELINE_IO) && !existsSync("src/app/(dashboard)/outbound/instagram/partners"));
 check("E14b the two DMs can still be edited, and the biggest following comes first", /<DmTemplates templates=\{templates\} \/>/.test(PAGE) && /"First DM"/.test(DMS) && /"Follow-up"/.test(DMS) && /rank: networkRank\(null, l\.followers\),/.test(PIPELINE_IO));
 check("E15 the Instagram pipeline reads only handed-over accounts", /prisma\.partnerLead\.findMany\(\{\s+where: \{\s+userId,\s+runId: \{ not: null \}/.test(PIPELINE_IO));
 

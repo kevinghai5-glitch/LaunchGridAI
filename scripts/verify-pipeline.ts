@@ -39,6 +39,7 @@ import {
   readNote,
   readingLine,
   sentInARow,
+  storedState,
   stageCounts,
   stepLabel,
   summaryLine,
@@ -188,28 +189,30 @@ eq("B8 a new note brings back a lead that had nothing left to do", brief(readNot
 }
 
 // ── D: Instagram ────────────────────────────────────────────────────────────
-eq("D0 the Instagram stages", instagram.stages.map((s) => s.label), ["New", "Followed", "DMed", "Replied", "Call booked", "Signed"]);
-eq("D0b each stage's own next step", instagram.stages.map((s) => instagram.steps[s.next]), ["Follow", "DM", "Follow up", "Reply", "Prep the call", "Ask for an intro"]);
-eq("D0c the quick picks", instagram.quickPicks, ["Followed them", "Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"]);
-eq("D1 every quick pick lands on its own rule", instagram.quickPicks.map((p) => kindOf(instagram, p, WED)), ["followed", "message", "reply", "booked", "signed", "dead"]);
+eq("D0 the Instagram stages", instagram.stages.map((s) => s.label), ["New", "DMed", "Replied", "Call booked", "Signed"]);
+eq("D0b each stage's own next step", instagram.stages.map((s) => instagram.steps[s.next]), ["DM", "Follow up", "Reply", "Prep the call", "Ask for an intro"]);
+eq("D0c the quick picks", instagram.quickPicks, ["Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"]);
+eq("D1 every quick pick lands on its own rule", instagram.quickPicks.map((p) => kindOf(instagram, p, WED)), ["message", "reply", "booked", "signed", "dead"]);
 const ig = (stage: string, more: Partial<LeadState> = {}): LeadState => at(stage, more, instagram);
-eq('D2 "followed" is Followed', brief(readNote(instagram, "Followed", ig("new"), WED)), ["followed", "dm", null]);
-eq('D2b so is "followed them"', brief(readNote(instagram, "Followed them", ig("new"), WED)), ["followed", "dm", null]);
+eq("D2 there is no Follow step: a new account's next step is the DM, and a follow is only a note", brief(readNote(instagram, "Followed them", ig("new"), WED)), ["new", "dm", null]);
+eq("D2b an account left at Followed is New, ready to DM", brief({ kind: "note", ...storedState(instagram, { stage: "followed", nextStep: "dm", dueOn: null }, []) }), ["new", "dm", null]);
+eq("D2c …and one whose next step was Follow is too", storedState(instagram, { stage: "new", nextStep: "follow", dueOn: null }, []).next, "dm");
+eq("D2d a stage and step that still exist are kept", brief({ kind: "note", ...storedState(instagram, { stage: "messaged", nextStep: FOLLOW_UP, dueOn: "2027-01-01" }, []) }), ["messaged", FOLLOW_UP, "2027-01-01"]);
 eq('D3 "followed up" is a follow-up, not a follow', kindOf(instagram, "Followed up", WED), "message");
 eq("D3b …and it counts as one", brief(readNote(instagram, "Followed up", ig("messaged", { sent: 1 }), MON)), ["messaged", FOLLOW_UP, "2026-12-11"]);
 for (const text of ["DMed", "Messaged", "Sent a DM"]) {
-  eq(`D4 "${text}" is DMed, follow up in 3 days`, brief(readNote(instagram, text, ig("followed"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
+  eq(`D4 "${text}" is DMed, follow up in 3 days`, brief(readNote(instagram, text, ig("new"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
 }
 eq('D5 "booked" is Call booked', brief(readNote(instagram, "Booked a call", ig("replied"), WED)), ["booked", "prep", null]);
 eq('D6 "signed" is Signed', brief(readNote(instagram, "Signed", ig("booked"), WED)), ["signed", "intro", null]);
 eq("D7 the shared rows hold here too", [kindOf(instagram, "No reply", WED), kindOf(instagram, "I replied", WED), kindOf(instagram, "Said after New Year", WED), kindOf(instagram, "Asked about the 20%", WED)], ["silent", "answered", "later", "reply"]);
-eq("D8 Instagram dates move off the weekend too", readNote(instagram, "Sent a DM", ig("followed"), WED).dueOn, "2026-12-28");
+eq("D8 Instagram dates move off the weekend too", readNote(instagram, "Sent a DM", ig("new"), WED).dueOn, "2026-12-28");
 eq("D9 a follow logged late changes nothing", brief(readNote(instagram, "Followed them", ig("replied"), WED)), ["replied", REPLY, null]);
 {
   const reach = { href: "https://www.instagram.com/example", email: null, dm: "Hey Jo, first", followUpDm: "Hey Jo, second" };
   eq("D10 DM opens the profile and copies the first DM", actionFor(instagram, "dm", reach, null), { href: reach.href, copy: "Hey Jo, first", copied: "DM copied" });
   eq("D10b Follow up copies the follow-up", actionFor(instagram, FOLLOW_UP, reach, null).copy, "Hey Jo, second");
-  eq("D10c every other step only opens the profile", ["follow", REPLY, "prep", "intro"].map((s) => actionFor(instagram, s, reach, null)), Array(4).fill({ href: reach.href, copy: null, copied: null }));
+  eq("D10c every other step only opens the profile", [REPLY, "prep", "intro"].map((s) => actionFor(instagram, s, reach, null)), Array(3).fill({ href: reach.href, copy: null, copied: null }));
   eq("D11 the goal", instagram.bars, [{ label: "DMs today", goal: 10, stage: "messaged" }]);
 }
 
