@@ -189,17 +189,31 @@ eq("B8 a new note brings back a lead that had nothing left to do", brief(readNot
 }
 
 // ── D: Instagram ────────────────────────────────────────────────────────────
-eq("D0 the Instagram stages", instagram.stages.map((s) => s.label), ["New", "DMed", "Replied", "Call booked", "Signed"]);
-eq("D0b each stage's own next step", instagram.stages.map((s) => instagram.steps[s.next]), ["DM", "Follow up", "Reply", "Prep the call", "Ask for an intro"]);
-eq("D0c the quick picks", instagram.quickPicks, ["Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"]);
-eq("D1 every quick pick lands on its own rule", instagram.quickPicks.map((p) => kindOf(instagram, p, WED)), ["message", "reply", "booked", "signed", "dead"]);
+eq("D0 the Instagram stages", instagram.stages.map((s) => s.label), ["New", "DMed", "Followed up", "Replied", "Call booked", "Signed"]);
+eq("D0b each stage's own next step", instagram.stages.map((s) => instagram.steps[s.next]), ["DM", "Follow up", "Follow up", "Reply", "Prep the call", "Ask for an intro"]);
+eq("D0c the quick picks", instagram.quickPicks, ["Sent a DM", "Followed up", "They replied", "Booked a call", "Signed", "Not interested"]);
+eq("D1 every quick pick lands on its own rule", instagram.quickPicks.map((p) => kindOf(instagram, p, WED)), ["message", "message", "reply", "booked", "signed", "dead"]);
 const ig = (stage: string, more: Partial<LeadState> = {}): LeadState => at(stage, more, instagram);
 eq("D2 there is no Follow step: a new account's next step is the DM, and a follow is only a note", brief(readNote(instagram, "Followed them", ig("new"), WED)), ["new", "dm", null]);
 eq("D2b an account left at Followed is New, ready to DM", brief({ kind: "note", ...storedState(instagram, { stage: "followed", nextStep: "dm", dueOn: null }, []) }), ["new", "dm", null]);
 eq("D2c …and one whose next step was Follow is too", storedState(instagram, { stage: "new", nextStep: "follow", dueOn: null }, []).next, "dm");
 eq("D2d a stage and step that still exist are kept", brief({ kind: "note", ...storedState(instagram, { stage: "messaged", nextStep: FOLLOW_UP, dueOn: "2027-01-01" }, []) }), ["messaged", FOLLOW_UP, "2027-01-01"]);
 eq('D3 "followed up" is a follow-up, not a follow', kindOf(instagram, "Followed up", WED), "message");
-eq("D3b …and it counts as one", brief(readNote(instagram, "Followed up", ig("messaged", { sent: 1 }), MON)), ["messaged", FOLLOW_UP, "2026-12-11"]);
+eq("D3b …and it moves them to Followed up, with the second one 4 days on", brief(readNote(instagram, "Followed up", ig("messaged", { sent: 1 }), MON)), ["followed_up", FOLLOW_UP, "2026-12-11"]);
+eq("D3c after the second there is nothing left to do", brief(readNote(instagram, "Followed up", ig("followed_up", { sent: 2 }), MON)), ["followed_up", NONE, null]);
+eq("D3d picked by hand it is the same: 4 days on, moved off the weekend", [pickStage(instagram, "followed_up", MON).dueOn, pickStage(instagram, "followed_up", WED).dueOn, pickStage(instagram, "messaged", MON).dueOn], ["2026-12-11", "2026-12-28", "2026-12-10"]);
+{
+  const move = (kind: string, oldStage: string, newStage: string) => ({ kind, oldStage, newStage });
+  const dm = move("message", "new", "messaged");
+  const dmByHand = move("stage", "new", "messaged");
+  const noted = move("message", "messaged", "followed_up");
+  const byHand = move("stage", "messaged", "followed_up");
+  eq("D3e written or picked, a DM and a follow-up are two messages", [[dm, noted], [dmByHand, noted], [dm, byHand], [dmByHand, byHand]].map(sentInARow), [2, 2, 2, 2]);
+  eq("D3f …and a second follow-up is the third", [[dm, noted], [dmByHand, byHand]].map((past) => sentInARow([...past, move("message", "followed_up", "followed_up")])), [3, 3]);
+  eq("D3g put back to DMed by hand, it is one again", sentInARow([dm, byHand, move("stage", "followed_up", "messaged")]), 1);
+}
+eq("D3h a reply after a follow-up is Replied, and no answer is followed up that day", [brief(readNote(instagram, "They replied", ig("followed_up", { sent: 2 }), WED)), brief(readNote(instagram, "No reply", ig("followed_up", { sent: 2 }), WED))], [["replied", REPLY, null], ["followed_up", FOLLOW_UP, WED]]);
+eq("D3i only Instagram has the stage: a LinkedIn follow-up stays at Messaged", [linkedin, broker].map((c) => c.stages.some((s) => s.id === "followed_up")).concat(readNote(linkedin, "Followed up", at("messaged", { sent: 1 }), MON).stage === "messaged"), [false, false, true]);
 for (const text of ["DMed", "Messaged", "Sent a DM"]) {
   eq(`D4 "${text}" is DMed, follow up in 3 days`, brief(readNote(instagram, text, ig("new"), MON)), ["messaged", FOLLOW_UP, "2026-12-10"]);
 }

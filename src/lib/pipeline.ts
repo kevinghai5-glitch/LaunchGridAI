@@ -132,6 +132,9 @@ export const noteColumn = (c: Channel): string => (c.boxes ? "Notes" : "What hap
 export const NONE = "none";
 export const FOLLOW_UP = "follow_up";
 export const REPLY = "reply";
+/** Instagram's stage after DMed. Not "followed": that was the Follow stage, gone
+ *  since 2026-12-29, and old rows and events still carry its name. */
+export const FOLLOWED_UP = "followed_up";
 
 const LINKEDIN: Channel = {
   id: "linkedin",
@@ -158,13 +161,14 @@ const INSTAGRAM: Channel = {
   stages: [
     { id: "new", label: "New", next: "dm" },
     { id: "messaged", label: "DMed", next: FOLLOW_UP },
+    { id: FOLLOWED_UP, label: "Followed up", next: FOLLOW_UP },
     { id: "replied", label: "Replied", next: REPLY },
     { id: "booked", label: "Call booked", next: "prep" },
     { id: "signed", label: "Signed", next: "intro" },
   ],
   steps: { dm: "DM", follow_up: "Follow up", reply: "Reply", prep: "Prep the call", intro: "Ask for an intro", none: "None" },
   columns: ["Name", "Handle", "Type"],
-  quickPicks: ["Sent a DM", "They replied", "Booked a call", "Signed", "Not interested"],
+  quickPicks: ["Sent a DM", "Followed up", "They replied", "Booked a call", "Signed", "Not interested"],
   bars: [{ label: "DMs today", goal: 10, stage: "messaged" }],
   weekendToMonday: true,
   rules: ["signed", "booked", "dead", "silent", "later", "answered", "reply", "message"],
@@ -365,8 +369,10 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
     }
     case "message": {
       if (at > rank("replied")) return keep;
-      const first = at < rank("messaged");
-      return { ...keep, stage: first ? "messaged" : state.stage, ...followUp(channel, first ? 1 : Math.max(state.sent, at === rank("messaged") ? 1 : 0) + 1, today) };
+      if (at < rank("messaged")) return { ...keep, stage: "messaged", ...followUp(channel, 1, today) };
+      const already = state.stage === FOLLOWED_UP ? 2 : state.stage === "messaged" ? 1 : 0;
+      const stage = state.stage === "messaged" && has(channel, FOLLOWED_UP) ? FOLLOWED_UP : state.stage;
+      return { ...keep, stage, ...followUp(channel, Math.max(state.sent, already) + 1, today) };
     }
     default:
       return keep;
@@ -376,7 +382,7 @@ export function readNote(channel: Channel, text: string, state: LeadState, today
 /** The stage dropdown: the one way to move a lead backwards. */
 export function pickStage(channel: Channel, stageId: string, today: string): Reading {
   const stage = stageOf(channel, stageId);
-  const next = stage.next === FOLLOW_UP ? followUp(channel, 1, today) : { next: stage.next, dueOn: null };
+  const next = stage.next === FOLLOW_UP ? followUp(channel, stage.id === FOLLOWED_UP ? 2 : 1, today) : { next: stage.next, dueOn: null };
   return { kind: "stage", stage: stage.id, ...next };
 }
 
@@ -395,9 +401,11 @@ export function sentInARow(events: readonly PastEvent[]): number {
     const e = events[i];
     const mine = e.kind === "message" || e.kind === "answered";
     if (e.kind === "reply" || e.kind === "later") return sent;
-    if (e.kind === "stage") return sent + (e.newStage === "messaged" ? 1 : 0);
+    if (e.kind === "stage") return sent + (e.newStage === FOLLOWED_UP ? 2 : e.newStage === "messaged" ? 1 : 0);
     if (mine) sent++;
-    if (mine && e.oldStage !== e.newStage) return sent;
+    // The first message is the one that moved them. Moving to Followed up is
+    // the second, so keep looking back for the first.
+    if (mine && e.oldStage !== e.newStage && e.newStage !== FOLLOWED_UP) return sent;
   }
   return sent;
 }
