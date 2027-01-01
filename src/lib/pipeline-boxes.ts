@@ -260,6 +260,10 @@ export function boxesOf(s: Worked, today: string, hasAddress: boolean): { linked
   return { linkedin: box("linkedin"), email: hasAddress || s.used.email ? box("email") : null };
 }
 
+/** Only the last step ticked can be taken off. The ones before it are done: a
+ *  click on "Request sent" must never lose that they connected, or a message. */
+export const isLast = (ticked: number, step: number): boolean => step === ticked - 1;
+
 /** The events to set aside so that this step, and the ones after it, are no
  *  longer ticked. A follow-up day set by hand since then goes with them, but
  *  not one set after a stage was picked: that day is for the stage. */

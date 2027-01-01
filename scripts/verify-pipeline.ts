@@ -50,7 +50,7 @@ import {
   type Reading,
   type Via,
 } from "@/lib/pipeline";
-import { BOXES, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction, type Worked } from "@/lib/pipeline-boxes";
+import { BOXES, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, isLast, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction, type Worked } from "@/lib/pipeline-boxes";
 import { emailWords, type EmailFacts } from "@/lib/broker";
 
 let passed = 0;
@@ -496,8 +496,8 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
       } else {
         const via = did[0];
         const step = STEPS[via].findIndex((x) => x.id === did[1]);
-        if (step < s.ticks[via].length) off(via, step);
-        else tick(via, step);
+        if (isLast(s.ticks[via].length, step)) off(via, step);
+        else if (step >= s.ticks[via].length) tick(via, step);
       }
     }
     return { events, s: replay(events) };
@@ -545,7 +545,9 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   eq("K4 LinkedIn and email each have their own two follow-ups", [ticks(two), work(two).s.due], [[4, 2], { linkedin: "2026-12-27", email: "2026-12-28" }]);
   eq("K4b the next step is the sooner of the two, and both turn yellow on their day", [at(two, "2026-12-24"), ["2026-12-26", "2026-12-27", "2026-12-28"].map((d) => boxes(two, d))], [["messaged", "Follow-up 2", "2026-12-27"], ["✓✓", "!✓", "!!"]]);
   eq("K4c finishing one leaves the other", at([...two, ["linkedin", "follow2", "2026-12-27"]], "2026-12-27"), ["messaged", "Follow-up 2", "2026-12-28"]);
-  eq("K4d a step ticks the ones before it, and unticking takes off the ones after it", [ticks([["linkedin", "follow2", SAT]]), ticks([["linkedin", "follow2", SAT], ["linkedin", "message", SAT]])], [[5, 0], [2, 0]]);
+  eq("K4d a step ticks the ones before it, and only the last one can be unticked", [ticks([["linkedin", "follow2", SAT]]), ticks([["linkedin", "follow2", SAT], ["linkedin", "message", SAT]]), ticks([["linkedin", "follow2", SAT], ["linkedin", "follow2", SAT]])], [[5, 0], [5, 0], [4, 0]]);
+  eq("K4d2 Request sent to Connected: clicking Request sent after it leaves them connected", at([...request, ["linkedin", "connected", SAT], ["linkedin", "request", SAT]], SAT), ["connected", "Message", SAT]);
+  eq("K4d3 …and clicking Connected goes back to Request sent", at([...request, ["linkedin", "connected", SAT], ["linkedin", "connected", SAT]], SAT)[0], "request");
   eq("K4e when LinkedIn has run out and email was never tried, the next step is Email", at([["linkedin", "follow2", SAT]], SAT), ["messaged", "Email", null]);
   eq("K4f …and the other way round, Connect", at([["email", "follow2", SAT]], SAT), ["messaged", "Connect", null]);
 
@@ -563,7 +565,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   eq("K6b …the last step only, so the follow-up is waiting again", [ticks([...once, ["box", "email", "2026-12-29"]]), boxes([...once, ["box", "email", "2026-12-29"]], "2026-12-29")], [[1, 1], "✓!"]);
   eq("K6c unticking the email leaves the request alone", at([...both, ["box", "email", SAT]], SAT), ["request", "Email", null]);
   eq("K6d a day set after a step goes with it", at([...both, ["date", "2027-02-01", SAT], ["email", "message", SAT]], SAT), ["request", "Email", null]);
-  eq("K6e unticking the request after they wrote takes LinkedIn off, and stays off", ticks([...replied, ["linkedin", "request", SAT]]), [0, 0]);
+  eq("K6e unticking the request after they wrote takes LinkedIn off, and stays off", ticks([...replied, ["linkedin", "connected", SAT], ["linkedin", "request", SAT]]), [0, 0]);
   {
     // The way "Undo" puts an untick back: the same events again, in order.
     const { events } = work(two);
@@ -633,8 +635,10 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
           if (was?.next === null ? count >= 0 : was?.next === "again" ? then.due[via] !== null : count <= 0) odd.push(`${i} ${stage} box ${via}`);
           STEPS[via].forEach((step, k) => {
             const after = work([[via, step.id, "2027-03-01"]], from).s;
-            const want = k < s.ticks[via].length ? k : k + 1;
-            if (after.ticks[via].length !== want && !(s.wrote && k < s.ticks[via].length)) odd.push(`${i} ${stage} ${via} ${step.id}: ${after.ticks[via].length}, not ${want}`);
+            const had = s.ticks[via].length;
+            // The last one comes off. The ones before it are done, and stay.
+            const want = isLast(had, k) ? k : Math.max(had, k + 1);
+            if (after.ticks[via].length !== want && !(s.wrote && isLast(had, k))) odd.push(`${i} ${stage} ${via} ${step.id}: ${after.ticks[via].length}, not ${want}`);
             const next = nextOf(after, "2027-03-01", true);
             if (!broker.steps[next.next]) odd.push(`${i} ${stage} ${via} ${step.id}: ${next.next}`);
           });
@@ -675,6 +679,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   check("K16 the box rules are pure, and nothing in them calls out or deletes", !/prisma|\bfetch\(|process\.env/.test(RULES) && [RULES, BOXCELLS, FIND].every((x) => !/openai|anthropic|\.delete\(|\.deleteMany\(/i.test(x)));
   check("K16b colours come from the app's tokens", [BOXCELLS, FIND].every((x) => !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(x)));
   check("K17 a click says what it was for, and does nothing if the row has moved on", /if \(\(means !== "untick"\) !== on\) return \{ undo: null \};/.test(IO));
+  check("K17a2 a step before the last one ticked can't be taken off, in the menu or on the server", /const past = on && !isLast\(done, n\);/.test(BOXCELLS) && /if \(past\) return;\s+setAhead/.test(BOXCELLS) && /if \(action\.step !== undefined && !isLast\(n, action\.step\)\) return \{ undo: null \};/.test(IO));
   check("K17b a tab gone back to shows what was ticked, not what it looked like before", /staleTimes: \{ dynamic: 0 \}/.test(read("next.config.mjs")));
   check("K17c a row stays in its place while it is being worked", /home: r\.home \?\? r\.group/.test(SHEET));
   check("K17d the company says its place and its date when pointed at", /`Generated \$\{row\.generated\}`/.test(BOXCELLS) && /<CompanyCell row=\{r\}/.test(SHEET));

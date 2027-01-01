@@ -13,7 +13,7 @@ import type { Prisma } from "@prisma/client";
 import { emailStanding, emailWords, findOwnerUrl, linkedinSearchUrl } from "@/lib/broker";
 import { partnerTemplates } from "@/lib/partner-io";
 import { fillTemplate, typeName } from "@/lib/partner-leads";
-import { BOX_NAME, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction } from "@/lib/pipeline-boxes";
+import { BOX_NAME, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, isLast, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction } from "@/lib/pipeline-boxes";
 import { prisma } from "@/lib/prisma";
 import {
   CHANNELS,
@@ -442,7 +442,9 @@ export async function actOn(userId: string, channelId: ChannelId, leadId: string
     const means = action.step === undefined ? clickMeans(before, box, today) : action.step < n ? "untick" : action.step;
     if ((means !== "untick") !== on) return { undo: null };
     if (means === "untick") {
-      flip = { events: unticked(live, box, action.step ?? n - 1), aside: true };
+      // A page opened before this rule can still ask for an earlier one.
+      if (action.step !== undefined && !isLast(n, action.step)) return { undo: null };
+      flip = { events: unticked(live, box, n - 1), aside: true };
     } else if (means === "again") {
       add("again", `${BOX_NAME[box]} follow-up`, box);
     } else {

@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, Info, Linkedin, Mail as MailIcon } from "lucide-react";
 import { CHANNELS, dayLabel, stageOf, type Kept, type PipelineRow, type Via } from "@/lib/pipeline";
-import { BOXES, BOX_NAME, OUTCOMES, stepsOf, type Box } from "@/lib/pipeline-boxes";
+import { BOXES, BOX_NAME, OUTCOMES, isLast, stepsOf, type Box } from "@/lib/pipeline-boxes";
 
 const BARE: CSSProperties = { font: "inherit", background: "transparent", border: 0 };
 
@@ -126,7 +126,9 @@ const MENU = { width: 554, height: 216 };
 const ITEM: CSSProperties = { ...BARE, display: "flex", alignItems: "center", gap: 10, width: "100%", height: 32, padding: "0 12px", borderRadius: 4, textAlign: "left", cursor: "pointer" };
 
 /** The stage, and the menu under it: the steps on LinkedIn, the steps by email,
- *  and the stages picked by hand. It stays open while steps are ticked. */
+ *  and the stages picked by hand. It stays open while steps are ticked. Steps
+ *  before the last one ticked are done, and only shown: to go back, the last
+ *  one is clicked. */
 export function StageCell({
   row,
   kept,
@@ -212,22 +214,26 @@ export function StageCell({
                 {head(via === "linkedin" ? <Linkedin size={13} strokeWidth={1.7} /> : <MailIcon size={13} strokeWidth={1.7} />, BOX_NAME[via])}
                 {!box && <div style={{ padding: "6px 12px", color: "var(--text-4)" }}>No email found</div>}
                 {box &&
-                  stepsOf(via, kept.wrote).map((step, n) => {
+                  stepsOf(via, kept.wrote).map((step, n, steps) => {
                     const on = n < done;
+                    const past = on && !isLast(done, n);
                     return (
                       <button
                         key={step.id}
                         type="button"
                         role="menuitemcheckbox"
                         aria-checked={on}
-                        className="row-hover"
+                        aria-disabled={past || undefined}
+                        title={past ? `Done. To go back, click ${steps[done - 1].label}` : undefined}
+                        className={past ? undefined : "row-hover"}
                         onClick={() => {
+                          if (past) return;
                           setAhead((a) => ({ ...a, [via]: on ? n : n + 1 }));
                           onStep(via, n, !on);
                         }}
-                        style={{ ...ITEM, color: on ? "var(--text)" : "var(--text-2)" }}
+                        style={{ ...ITEM, color: past ? "var(--text-4)" : on ? "var(--text)" : "var(--text-2)", cursor: past ? "default" : "pointer" }}
                       >
-                        <Square done={on} due={!on && box.due && box.next === n && ahead[via] === undefined} />
+                        <Square done={on} faint={past} due={!on && box.due && box.next === n && ahead[via] === undefined} />
                         <span style={{ flex: 1 }}>{step.label}</span>
                         {step.day && <span style={{ fontSize: 12, color: "var(--text-3)" }}>day {step.day}</span>}
                       </button>
