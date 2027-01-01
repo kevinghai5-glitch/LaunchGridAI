@@ -44,6 +44,8 @@ import {
   guessEmail,
   guessOrder,
   hookFor,
+  inCanada,
+  isProvince,
   isTheirSite,
   linesOf,
   siteGuesses,
@@ -331,6 +333,9 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
     return { id: c.id, ready: false, drop: reason };
   };
 
+  // Found before the list was US only: nothing is spent on it.
+  if (inCanada(c)) return leaveOut("canada");
+
   // 1. Their website. Free first: the address their name suggests, if the page
   // there is theirs. Only when that fails, one search.
   if (!c.siteSearchedAt && !c.website) {
@@ -373,6 +378,7 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
   }
   if (!c.website || !c.domain) return leaveOut("noSite");
   const domain = c.domain;
+  if (inCanada(c)) return leaveOut("canada");
   const skip = skippedIndustry(c.name, c.industry);
   if (skip) return leaveOut(`skip:${skip}`);
 
@@ -415,6 +421,8 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
   // 2b. Freight: the company's own federal filing, free. It can name who runs
   // the company before a search is spent on that.
   if (lane.id === "freight" && !c.registryAt) c = await registry(userId, c);
+  const filing = c.registry;
+  if (filing && typeof filing === "object" && !Array.isArray(filing) && typeof filing.state === "string" && isProvince(filing.state)) return leaveOut("canada");
 
   // 3. Their site names nobody: one search of LinkedIn profiles as Google
   // shows them. LinkedIn itself is never fetched.

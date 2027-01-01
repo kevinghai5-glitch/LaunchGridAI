@@ -65,6 +65,7 @@ model User {
   partnerLeads      PartnerLead[]
   partnerSearches   PartnerSearch[]
   partnerTemplates  PartnerTemplates?
+  brokerMessages    BrokerMessages?
 }
 
 model Account {
@@ -975,6 +976,7 @@ model PipelineEvent {
   oldStage  String
   newStage  String
   via       String?
+  sentFrom  String? // Broker: the inbox an email was opened in, so the two take turns
   createdAt DateTime  @default(now())
   deletedAt DateTime? // set aside; the row stays
 
@@ -982,6 +984,24 @@ model PipelineEvent {
 
   @@index([userId, channel, createdAt])
   @@index([channel, leadId, createdAt])
+}
+
+// What Broker writes to people. The starting texts are in
+// src/lib/broker-messages.ts until the user saves their own.
+model BrokerMessages {
+  userId         String   @id
+  itSubject      String
+  itEmail        String
+  itAccepted     String // on LinkedIn, once they accept
+  itDay7         String // on LinkedIn, 7 days later
+  freightSubject String
+  freightEmail   String
+  footer         String // the bottom of every email
+  inboxA         String
+  inboxB         String
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ─── Instagram partners: accounts that could send roofing clients ────────────

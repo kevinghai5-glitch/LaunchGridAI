@@ -6,8 +6,9 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, Info, Linkedin, Mail as MailIcon } from "lucide-react";
-import { CHANNELS, dayLabel, stageOf, type Kept, type PipelineRow, type Via } from "@/lib/pipeline";
-import { BOXES, BOX_NAME, OUTCOMES, isLast, stepsOf, type Box } from "@/lib/pipeline-boxes";
+import { CHANNELS, NO_EMAIL, dayLabel, stageOf, type Kept, type PipelineRow, type Via } from "@/lib/pipeline";
+import { hintFor } from "@/lib/broker-messages";
+import { BOXES, BOX_NAME, OUTCOMES, stepsOf, type Box } from "@/lib/pipeline-boxes";
 
 const BARE: CSSProperties = { font: "inherit", background: "transparent", border: 0 };
 
@@ -86,7 +87,7 @@ export function MailCell({ mail, dim, onCopy, style }: { mail: Kept["mail"]; dim
             {mail.email}
           </button>
         ) : (
-          <span style={{ color: "var(--text-4)" }}>No email found</span>
+          <span style={{ color: "var(--text-4)" }}>{mail.as === "canada" ? NO_EMAIL : "No email found"}</span>
         )}
         {mail.as === "guess" && <span style={{ flex: "none", fontSize: 12, color: "var(--text-3)" }}>guess</span>}
         {mail.says && (
@@ -123,12 +124,15 @@ function Square({ done, due, faint }: { done: boolean; due: boolean; faint?: boo
 }
 
 const MENU = { width: 554, height: 216 };
+/** One channel's column. Freight has no LinkedIn steps, so it has one less. */
+const COLUMN = 200;
 const ITEM: CSSProperties = { ...BARE, display: "flex", alignItems: "center", gap: 10, width: "100%", height: 32, padding: "0 12px", borderRadius: 4, textAlign: "left", cursor: "pointer" };
 
 /** The stage, and the menu under it: the steps on LinkedIn, the steps by email,
  *  and the stages picked by hand. It stays open while steps are ticked. Steps
  *  before the last one ticked are done, and only shown: to go back, the last
- *  one is clicked. */
+ *  one is clicked. So are the emails that go out by themselves. Ticking here
+ *  only ticks: nothing is opened or copied. */
 export function StageCell({
   row,
   kept,
@@ -148,6 +152,8 @@ export function StageCell({
   /** Steps just clicked, shown at once while they are being saved. */
   const [ahead, setAhead] = useState<Partial<Record<Via, number>>>({});
   const cell = useRef<HTMLTableCellElement>(null);
+  const channels = kept.to.freight ? BOXES.filter((via) => via !== "linkedin") : BOXES;
+  const width = kept.to.freight ? MENU.width - COLUMN : MENU.width;
   const close = () => setAt(null);
   useClose(at !== null, close);
   useEffect(() => {
@@ -174,7 +180,7 @@ export function StageCell({
     if (!r) return;
     // Above the row when there isn't room for it under the row.
     const under = r.bottom + 4 + MENU.height < window.innerHeight - 44;
-    setAt({ left: Math.max(12, Math.min(r.left, window.innerWidth - MENU.width - 12)), top: under ? r.bottom + 4 : Math.max(8, r.top - 4 - MENU.height) });
+    setAt({ left: Math.max(12, Math.min(r.left, window.innerWidth - width - 12)), top: under ? r.bottom + 4 : Math.max(8, r.top - 4 - MENU.height) });
   };
   const ink = row.open ? "var(--text)" : "var(--text-4)";
   const head = (icon: ReactNode, name: string) => (
@@ -204,19 +210,22 @@ export function StageCell({
           role="menu"
           aria-label={`Stage for ${row.cells[0]}`}
           className="lg-menu"
-          style={{ position: "fixed", left: at.left, top: at.top, zIndex: 40, display: "grid", gridTemplateColumns: "200px 200px 152px", width: MENU.width, minHeight: MENU.height, padding: "6px 0", fontSize: 14, background: "var(--surface-2)", borderColor: "var(--line-bright)" }}
+          style={{ position: "fixed", left: at.left, top: at.top, zIndex: 40, display: "grid", gridTemplateColumns: `repeat(${channels.length}, ${COLUMN}px) 152px`, width, minHeight: MENU.height, padding: "6px 0", fontSize: 14, background: "var(--surface-2)", borderColor: "var(--line-bright)" }}
         >
-          {BOXES.map((via, i) => {
+          {channels.map((via, i) => {
             const box = kept.boxes[via];
             const done = ahead[via] ?? box?.ticked ?? 0;
             return (
               <div key={via} role="group" aria-label={BOX_NAME[via]} style={column(i)}>
                 {head(via === "linkedin" ? <Linkedin size={13} strokeWidth={1.7} /> : <MailIcon size={13} strokeWidth={1.7} />, BOX_NAME[via])}
-                {!box && <div style={{ padding: "6px 12px", color: "var(--text-4)" }}>No email found</div>}
+                {!box && <div style={{ padding: "6px 12px", color: "var(--text-4)" }}>{kept.mail.as === "canada" ? NO_EMAIL : "No email found"}</div>}
                 {box &&
-                  stepsOf(via, kept.wrote).map((step, n, steps) => {
+                  stepsOf(via, kept).map((step, n, steps) => {
                     const on = n < done;
-                    const past = on && !isLast(done, n);
+                    const last = ahead[via] === undefined ? box.last : Math.min(done, box.mine) - 1;
+                    const byItself = n >= box.mine;
+                    const past = byItself || (on && n !== last);
+                    const day = box.days[n];
                     return (
                       <button
                         key={step.id}
@@ -224,7 +233,7 @@ export function StageCell({
                         role="menuitemcheckbox"
                         aria-checked={on}
                         aria-disabled={past || undefined}
-                        title={past ? `Done. To go back, click ${steps[done - 1].label}` : undefined}
+                        title={byItself ? "Goes out by itself, until they reply" : past ? `Done. To go back, click ${steps[last].label}` : undefined}
                         className={past ? undefined : "row-hover"}
                         onClick={() => {
                           if (past) return;
@@ -235,14 +244,14 @@ export function StageCell({
                       >
                         <Square done={on} faint={past} due={!on && box.due && box.next === n && ahead[via] === undefined} />
                         <span style={{ flex: 1 }}>{step.label}</span>
-                        {step.day && <span style={{ fontSize: 12, color: "var(--text-3)" }}>day {step.day}</span>}
+                        {step.when && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{day ? dayLabel(day) : step.when}</span>}
                       </button>
                     );
                   })}
               </div>
             );
           })}
-          <div role="group" aria-label="Stage" style={column(2)}>
+          <div role="group" aria-label="Stage" style={column(channels.length)}>
             {head(null, "Stage")}
             {OUTCOMES.map((id) => {
               // Once they have been answered, they can only write again.
@@ -273,21 +282,23 @@ export function StageCell({
   );
 }
 
-/** One click for the next step on LinkedIn or by email. */
-export function BoxCell({ via, row, kept, busy, onClick, style }: { via: Via; row: PipelineRow; kept: Kept; busy: boolean; onClick: (on: boolean) => void; style: CSSProperties }) {
+/** One click for the next step on LinkedIn or by email. `onDo` is for a step
+ *  with a text written for it: it opens and ticks at once. */
+export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: Via; row: PipelineRow; kept: Kept; busy: boolean; onDo: () => void; onClick: (on: boolean) => void; style: CSSProperties }) {
   const box: Box | null = kept.boxes[via];
-  if (!box) return <td style={style} title="No email for this company" />;
-  const { done, due, ticked, next } = box;
-  const last = stepsOf(via, kept.wrote)[ticked - 1]?.says;
-  const says = due
-    ? "waiting on you. Click once it's sent"
-    : next === null
-      ? `${last}. Click to untick it`
-      : done
-        ? "click if you answered here too"
-        : kept.owes
-          ? `not used yet. Click once you have answered ${via === "email" ? "by email" : "on LinkedIn"}`
-          : `not used yet. Click once the ${via === "email" ? "email" : "request"} is sent`;
+  if (!box) return <td style={style} title={via === "linkedin" ? "Freight is email only" : kept.mail.as === "canada" ? NO_EMAIL : "No email for this company"} />;
+  const { done, due, next, does, offs } = box;
+  const says = does
+    ? `${due || !done ? "" : "they accepted. "}${hintFor(does, kept.to)}`
+    : due
+      ? "waiting on you. Click once it's sent"
+      : next === null
+        ? `${offs}. Click to untick it`
+        : done
+          ? "click if you answered here too"
+          : kept.owes
+            ? `not used yet. Click once you have answered ${via === "email" ? "by email" : "on LinkedIn"}`
+            : `not used yet. Click once the ${via === "email" ? "email" : "request"} is sent`;
   return (
     <td style={{ ...style, padding: 0 }}>
       <button
@@ -297,7 +308,7 @@ export function BoxCell({ via, row, kept, busy, onClick, style }: { via: Via; ro
         aria-label={`${BOX_NAME[via]}, ${row.cells[0]}: ${says}`}
         title={next === null && !due ? says : `${BOX_NAME[via]}: ${says}`}
         disabled={busy}
-        onClick={() => onClick(next !== null)}
+        onClick={() => (does ? onDo() : onClick(next !== null))}
         className="flex items-center justify-center"
         style={{ ...BARE, width: "100%", height: 35, cursor: busy ? "default" : "pointer", opacity: busy ? 0.4 : 1 }}
       >
@@ -307,19 +318,24 @@ export function BoxCell({ via, row, kept, busy, onClick, style }: { via: Via; ro
   );
 }
 
-/** The next step, and the day it waits for. The day opens a calendar. */
-export function StepCell({ row, kept, today, busy, onCopy, onDate, style }: { row: PipelineRow; kept: Kept; today: string; busy: boolean; onCopy: () => void; onDate: (day: string) => void; style: CSSProperties }) {
+/** The next step, and the day it waits for. The day opens a calendar. A step
+ *  with a text written for it is done with that one click. */
+export function StepCell({ row, kept, today, busy, onDo, onCopy, onDate, style }: { row: PipelineRow; kept: Kept; today: string; busy: boolean; onDo: () => void; onCopy: () => void; onDate: (day: string) => void; style: CSSProperties }) {
   const field = useRef<HTMLInputElement>(null);
   const wait = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(wait.current), []);
-  const { step, due, via } = kept;
+  const { step, due, via, does } = kept;
   const link: CSSProperties = { textDecorationColor: "currentColor" };
   const plain: CSSProperties = { ...BARE, padding: 0, fontWeight: 500, cursor: "pointer", ...link };
   const where = via ? (via === "email" ? "By email. Click to copy the address" : "On LinkedIn. Click to open it") : undefined;
   return (
     <td style={{ ...style, position: "relative" }}>
       <span className="flex items-center" style={{ gap: 6 }}>
-        {row.action.href ? (
+        {does ? (
+          <button type="button" disabled={busy} onClick={onDo} title={hintFor(does, kept.to)} className="lg-dashed-link" style={plain}>
+            {step}
+          </button>
+        ) : row.action.href ? (
           <a href={row.action.href} target="_blank" rel="noopener noreferrer" onClick={onCopy} title={via === "email" ? undefined : where} className="lg-dashed-link" style={link}>
             {step}
           </a>
@@ -328,10 +344,13 @@ export function StepCell({ row, kept, today, busy, onCopy, onDate, style }: { ro
             {step}
           </button>
         ) : (
-          step
+          <span title={kept.byItself ? "Goes out by itself" : undefined} style={kept.byItself ? { color: "var(--text-4)" } : step === NO_EMAIL ? { fontSize: 13 } : undefined}>
+            {step}
+          </span>
         )}
         {!due && <span style={{ flex: 1 }} />}
         <button
+          key={due ? "day" : "calendar"}
           type="button"
           disabled={busy}
           aria-label={due ? `Change the day, now ${dayLabel(due)}` : "Set a day to follow up"}

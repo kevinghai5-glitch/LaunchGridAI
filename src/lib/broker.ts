@@ -73,18 +73,18 @@ export const isStatus = (s: unknown): s is string => STATUSES.some((x) => x.id =
 // Where to look
 // ---------------------------------------------------------------------------
 
-/** Business hubs in the US and Canada, biggest first. */
+/** Business hubs in the US, biggest first. Canada isn't searched, and nobody
+ *  there is emailed (owner ruling, 2027-01-01). */
 export const CITIES: readonly string[] = [
   "New York, NY", "Chicago, IL", "Dallas, TX", "Atlanta, GA", "Houston, TX", "Los Angeles, CA", "Philadelphia, PA",
-  "Boston, MA", "Washington, DC", "Toronto, ON", "Minneapolis, MN", "Denver, CO", "Phoenix, AZ", "Charlotte, NC",
+  "Boston, MA", "Washington, DC", "Minneapolis, MN", "Denver, CO", "Phoenix, AZ", "Charlotte, NC",
   "Nashville, TN", "Columbus, OH", "Indianapolis, IN", "Kansas City, MO", "Detroit, MI", "Tampa, FL", "Miami, FL",
   "Orlando, FL", "Jacksonville, FL", "Austin, TX", "San Antonio, TX", "St. Louis, MO", "Cincinnati, OH", "Cleveland, OH",
   "Pittsburgh, PA", "Baltimore, MD", "Seattle, WA", "Portland, OR", "San Diego, CA", "San Francisco, CA", "San Jose, CA",
   "Sacramento, CA", "Salt Lake City, UT", "Las Vegas, NV", "Memphis, TN", "Louisville, KY", "Milwaukee, WI", "Raleigh, NC",
   "Omaha, NE", "Oklahoma City, OK", "Richmond, VA", "Grand Rapids, MI", "Birmingham, AL", "Greenville, SC", "Buffalo, NY",
   "Des Moines, IA", "Newark, NJ", "Hartford, CT", "Tulsa, OK", "Boise, ID", "Madison, WI", "Knoxville, TN", "Charleston, SC",
-  "Albuquerque, NM", "El Paso, TX", "Vancouver, BC", "Calgary, AB", "Edmonton, AB", "Ottawa, ON", "Winnipeg, MB",
-  "Mississauga, ON", "Halifax, NS",
+  "Albuquerque, NM", "El Paso, TX",
 ];
 
 const STATE_CODES = new Set(Object.values(STATE_CODE_BY_NAME));
@@ -104,8 +104,7 @@ export interface Find {
 /** site:linkedin.com/company "managed IT services" Dallas Texas "51-200 employees" */
 export function findQuery(lane: Lane, f: Find): string {
   const [city, code] = f.locality.split(",").map((x) => x.trim());
-  const country = CANADA.has(code) ? " Canada" : "";
-  return `site:linkedin.com/company ${lane.terms[f.variant]} ${city} ${stateName(code) ?? code}${country} "${BAND} employees"`;
+  return `site:linkedin.com/company ${lane.terms[f.variant]} ${city} ${stateName(code) ?? code} "${BAND} employees"`;
 }
 
 /** The next search nobody has run: one wording across every city, then the
@@ -203,6 +202,13 @@ export function placeIn(text: string): Place | null {
   return null;
 }
 
+/** A company in Canada: its headquarters are there, or its site is a .ca, which
+ *  only somebody in Canada can have. Never added to a list, and never emailed.
+ *  `country` is "CA" for Canada; California is a `state`. */
+export const inCanada = (c: { country: string; domain?: string | null }): boolean => c.country === "CA" || Boolean(c.domain?.toLowerCase().endsWith(".ca"));
+/** The same of a federal filing, by the province it gives. */
+export const isProvince = (code: string | null | undefined): boolean => CANADA.has((code ?? "").toUpperCase());
+
 export const foundedIn = (text: string): number | null => {
   const y = Number(/\bFounded:?\s*(\d{4})\b/i.exec(text)?.[1]);
   return y >= 1800 && y <= 2100 ? y : null;
@@ -255,6 +261,7 @@ export function companyFromResult(r: SearchResult): { company: CompanyHit } | { 
   if (band !== BAND) return { drop: "size" };
   const place = placeIn(text);
   if (!place) return { drop: "place" };
+  if (inCanada(place)) return { drop: "canada" };
   const founded = foundedIn(text);
   if (founded !== null && founded > NEWEST_FOUNDED) return { drop: "tooNew" };
   const industry = industryIn(text);

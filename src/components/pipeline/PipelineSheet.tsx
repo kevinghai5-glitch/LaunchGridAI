@@ -11,6 +11,10 @@
 // beside it, and a note is only a note. There a row stays where it is while it
 // is being worked, so the next one is never under the pointer by surprise. It
 // is sorted again when the page is next opened.
+//
+// There one click does a whole step (lib/broker-messages.ts): it copies the
+// message that is written for them, opens Gmail or LinkedIn in a new tab, and
+// ticks the step. He presses Send there himself.
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -18,8 +22,9 @@ import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronLeft, ListFilter, Linkedin, Mail as MailIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { BoxCell, CompanyCell, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
+import { clickFor, otherInbox, type Does } from "@/lib/broker-messages";
 import { BOXES, stepsOf } from "@/lib/pipeline-boxes";
-import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayOf, filterLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
+import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayOf, filterLabel, groupLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
 
 const ROW = 36;
 const cell: CSSProperties = {
@@ -31,8 +36,8 @@ const cell: CSSProperties = {
   textOverflow: "ellipsis",
   textAlign: "left",
 };
-const GROUP_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text)" } as const;
-const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", bottom: "var(--text-4)" } as const;
+const GROUP_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text)", wait: "var(--text-3)" } as const;
+const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", wait: "var(--text-2)", bottom: "var(--text-4)" } as const;
 /** The three lead columns, sized for what each channel puts in them. */
 const LEAD_WIDTHS: Record<Exclude<ChannelId, "broker">, [number, number, number]> = {
   linkedin: [152, 204, 150],
@@ -80,7 +85,46 @@ function inPlace(v: HeldView, next: PipelineView): HeldView {
 const FIRST_DAY = "2025-01-01";
 
 /** What can be done to a company on a pipeline kept with boxes. */
-type Change = { note: string } | { stage: string; on: boolean } | { box: Via; on: boolean; step?: number; to?: string } | { date: string } | { events: string[]; aside: boolean };
+type Change = { note: string } | { stage: string; on: boolean } | { box: Via; on: boolean; step?: number; to?: string; from?: string } | { date: string } | { events: string[]; aside: boolean };
+
+/** Copied at once, inside the click: the new tab takes the page's place, and a
+ *  page that isn't in front can't copy any more. */
+function copyNow(text: string): void {
+  let done = false;
+  const put = (e: ClipboardEvent) => {
+    e.clipboardData?.setData("text/plain", text);
+    e.preventDefault();
+    done = true;
+  };
+  document.addEventListener("copy", put, true);
+  document.execCommand("copy");
+  document.removeEventListener("copy", put, true);
+  if (!done) navigator.clipboard.writeText(text).catch(() => toast.error("Couldn't copy the message. Try again."));
+}
+
+/** Also inside the click, or the browser blocks it. False when it did. */
+function openTab(url: string): boolean {
+  const tab = window.open(url, "_blank");
+  if (tab) tab.opener = null;
+  return tab !== null;
+}
+
+/** The last one of these, so the next can take its place: one at a time, never a
+ *  pile in the corner over the rows he is working on. */
+let lastSeen: string | number | undefined;
+/** A short message that is still there when he is back from the tab it opened.
+ *  Its time only runs out while this page is in front. One that says something
+ *  went wrong isn't replaced by the next. */
+function toastTillSeen(said: string, { undo, wrong = false }: { undo?: () => void; wrong?: boolean } = {}): void {
+  if (!wrong && lastSeen !== undefined) toast.dismiss(lastSeen);
+  const id = (wrong ? toast.error : toast)(said, { duration: Infinity, ...(undo ? { action: { label: "Undo", onClick: undo } } : {}) });
+  if (!wrong) lastSeen = id;
+  const fade = (): void => {
+    if (document.hidden) document.addEventListener("visibilitychange", fade, { once: true });
+    else setTimeout(() => (document.hidden ? fade() : toast.dismiss(id)), wrong ? 10_000 : 6000);
+  };
+  fade();
+}
 
 export function PipelineSheet({ initial, path, back, mark, tools }: { initial: PipelineView; path: string; back: string; mark: ReactNode; tools?: ReactNode }) {
   const router = useRouter();
@@ -94,6 +138,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const [saving, setSaving] = useState<readonly string[]>([]);
   const queue = useRef(new Map<string, Promise<unknown>>());
   const sends = useRef(0);
+  /** The step just clicked. */
+  const inHand = useRef({ id: "", at: 0 });
+  /** Broker: the inbox the next email goes from. It changes with the click, so
+   *  two quick ones still take turns. */
+  const inbox = useRef(initial.writing?.inbox ?? "");
   /** Rows taken off with the X. They go at once, and a page that was read
    *  before that can't bring them back. */
   const [gone, setGone] = useState<readonly string[]>([]);
@@ -127,6 +176,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     // One the Back button brought back gives way to the page read after it.
     shown.current = old ? null : initial;
     sends.current++;
+    inbox.current = initial.writing?.inbox ?? "";
     if (same) {
       setView((v) => inPlace(v, initial));
       return;
@@ -146,11 +196,15 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     const back = () => {
       if (document.visibilityState === "visible" && dayOf(new Date()) !== initial.today) router.refresh();
     };
+    // The texts were changed on the Broker page, in another tab.
+    const texts = (e: StorageEvent) => e.key === "broker-messages" && router.refresh();
     document.addEventListener("visibilitychange", back);
     window.addEventListener("focus", back);
+    window.addEventListener("storage", texts);
     return () => {
       document.removeEventListener("visibilitychange", back);
       window.removeEventListener("focus", back);
+      window.removeEventListener("storage", texts);
     };
   }, [initial.today, router, channel.boxes]);
 
@@ -238,7 +292,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       .then(take);
   };
 
-  const send = async (row: PipelineRow, change: Change, said?: string): Promise<boolean> => {
+  const send = async (row: PipelineRow, change: Change, said?: string, opened = false): Promise<boolean> => {
     const turn = ++sends.current;
     const res = await fetch(api, {
       method: "POST",
@@ -248,31 +302,53 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     const body: { view?: PipelineView; undo?: { events: string[]; aside: boolean } | null; error?: string } | null = await res?.json().catch(() => null);
     const now = body?.view?.changed;
     if (!res?.ok || !body?.view || !now) {
-      toast.error(`${row.cells[0]}: ${body?.error ?? "Couldn't save. Try again."}`);
+      if (opened) toastTillSeen(`${row.cells[0]}: the tick didn't save. Once it's sent, tick it in the stage menu.`, { wrong: true });
+      else toast.error(`${row.cells[0]}: ${body?.error ?? "Couldn't save. Try again."}`);
       return false;
     }
-    const { counts, bars, today, day, tab, at } = body.view;
+    const { counts, bars, today, day, tab, at, writing: texts } = body.view;
+    if (turn === sends.current && texts) inbox.current = texts.inbox;
     setView((v) => ({
       ...v,
       // Two rows saved at once: the last one sent has the totals. They are for
       // the day and stage it was sent from.
       ...(turn === sends.current && day === v.day && tab === v.tab ? { counts, bars, today } : {}),
+      ...(texts ? { writing: texts } : {}),
       rows: v.rows.map((r) => (r.id === now.id ? { ...now, home: r.home ?? r.group, at } : r)),
     }));
     const undo = body.undo;
-    if (said && undo) toast(said, { action: { label: "Undo", onClick: () => void act(now, undo) } });
+    if (said && undo && opened) toastTillSeen(said, { undo: () => void act(now, undo) });
+    else if (said && undo) toast(said, { action: { label: "Undo", onClick: () => void act(now, undo) } });
+    else if (opened) toastTillSeen(`${row.cells[0]}: this was already ticked. Check before you send it again`, { wrong: true });
     return true;
   };
 
   /** With boxes: do one thing to one company. Only its row changes, in place.
    *  Two quick clicks on the same company are saved one after the other. */
-  const act = async (row: PipelineRow, change: Change, said?: string): Promise<boolean> => {
+  const act = async (row: PipelineRow, change: Change, said?: string, opened = false): Promise<boolean> => {
     setSaving((ids) => [...ids, row.id]);
-    const mine = (queue.current.get(row.id) ?? Promise.resolve()).then(() => send(row, change, said));
+    const mine = (queue.current.get(row.id) ?? Promise.resolve()).then(() => send(row, change, said, opened));
     queue.current.set(row.id, mine);
     const ok = await mine;
     setSaving((ids) => ids.filter((_, i) => i !== ids.indexOf(row.id)));
     return ok;
+  };
+
+  /** One click on a step with a text written for it: copy it, open the tab, tick
+   *  the step. Nothing is sent, and nothing is ticked if the tab was blocked. */
+  const doStep = (row: PipelineRow, via: Via, does: Does, step: number): void => {
+    // A double click is one click: it never opens a second tab.
+    if (!row.kept || !view.writing || (inHand.current.id === row.id && Date.now() - inHand.current.at < 600)) return;
+    const { messages } = view.writing;
+    const name = row.cells[0];
+    const click = clickFor(does, row.kept.to, messages, inbox.current);
+    if (click.stop) return void toast.error(`${name}: ${click.stop}`);
+    if (click.copy) copyNow(click.copy);
+    if (click.open && !openTab(click.open)) return void toast.error(`${name}: your browser blocked the new tab. Allow pop-ups for this page and click again.`);
+    if (click.from) inbox.current = otherInbox(messages, click.from);
+    inHand.current = { id: row.id, at: Date.now() };
+    if (click.tick) void act(row, { box: via, step, on: true, ...sentTo(via, true, row), ...(click.from ? { from: click.from } : {}) }, `${name}: ${click.said}`, true);
+    else toastTillSeen(`${name}: ${click.said}`);
   };
 
   /** The X. The row goes at once; Undo puts it back where it was. */
@@ -373,7 +449,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const listed = view.rows.filter((r) => !gone.includes(r.id));
   const total = view.total - (view.rows.length - listed.length);
   const stage = view.counts.find((c) => c.id === view.tab) ?? view.counts[0];
-  const groupIn = (g: Group): Group => (g === "bottom" ? "rest" : g);
+  const groupIn = (g: Group): Group => (g === "bottom" ? (channel.boxes ? "wait" : "rest") : g);
   /** The latest day before today that has any. */
   const last = view.days.find((d) => d.day < view.today);
   let number = 0;
@@ -540,7 +616,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                 <tr key={g.id}>
                   <td style={cell} />
                   <th colSpan={span} scope="colgroup" style={{ ...cell, fontWeight: 500, color: GROUP_INK[g.id], background: "var(--tint-1)" }}>
-                    {g.label}
+                    {groupLabel(channel, g)}
                     <span className="tnum" style={{ marginLeft: 10, fontWeight: 500, color: "var(--text-3)" }}>
                       {rows.filter((r) => groupIn(r.group) === g.id).length}
                     </span>
@@ -582,7 +658,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                             row={r}
                             kept={kept}
                             saving={wait}
-                            onStep={(via, step, tick) => act(r, { box: via, step, on: tick, ...sentTo(via, tick, r) }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[step].says} unticked`)}
+                            onStep={(via, step, tick) => act(r, { box: via, step, on: tick, ...sentTo(via, tick, r) }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept)[step].says} unticked`)}
                             onStage={(stage, pick) => act(r, { stage, on: pick }, pick ? `${r.cells[0]}: ${stageOf(channel, stage).label}` : `${r.cells[0]}: no longer ${stageOf(channel, stage).label}`)}
                             style={cell}
                           />
@@ -593,7 +669,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                               row={r}
                               kept={kept}
                               busy={wait}
-                              onClick={(tick) => act(r, { box: via, on: tick, ...sentTo(via, tick, r) }, tick ? undefined : `${r.cells[0]}: ${stepsOf(via, kept.wrote)[(kept.boxes[via]?.ticked ?? 1) - 1]?.says} unticked`)}
+                              onDo={() => {
+                                const box = kept.boxes[via];
+                                if (box?.does && typeof box.next === "number") doStep(r, via, box.does, box.next);
+                              }}
+                              onClick={(tick) => act(r, { box: via, on: tick, ...sentTo(via, tick, r) }, tick ? `${r.cells[0]}: ${kept.owes ? `marked as answered ${via === "email" ? "by email" : "on LinkedIn"}` : "ticked as sent"}` : `${r.cells[0]}: ${kept.boxes[via]?.offs} unticked`)}
                               style={cell}
                             />
                           ))}
@@ -679,7 +759,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                         </td>
                       )}
                       {kept ? (
-                        <StepCell row={r} kept={kept} today={view.today} busy={wait} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
+                        <StepCell row={r} kept={kept} today={view.today} busy={wait} onDo={() => kept.does && kept.via && doStep(r, kept.via, kept.does, kept.boxes[kept.via]?.ticked ?? 0)} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
                       ) : (
                         <td style={{ ...cell, color: quiet }}>
                           {r.action.href ? (

@@ -17,7 +17,7 @@ const cell: CSSProperties = {
   textOverflow: "ellipsis",
   textAlign: "left",
 };
-const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", bottom: "var(--text-4)" } as const;
+const NOTE_INK = { answer: "var(--money)", today: "var(--warn)", rest: "var(--text-2)", wait: "var(--text-2)", bottom: "var(--text-4)" } as const;
 
 export function PipelinePreview({ view, href, empty }: { view: PipelineView; href: string; empty: string }) {
   const channel = CHANNELS[view.channel];

@@ -10,17 +10,20 @@
 
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { emailStanding, emailWords, findOwnerUrl, linkedinSearchUrl } from "@/lib/broker";
+import { emailStanding, emailWords, findOwnerUrl, inCanada, linkedinSearchUrl } from "@/lib/broker";
+import { nextInbox, type Recipient } from "@/lib/broker-messages";
+import { brokerMessages } from "@/lib/broker-messages-io";
 import { partnerTemplates } from "@/lib/partner-io";
 import { fillTemplate, typeName } from "@/lib/partner-leads";
-import { BOX_NAME, OUTCOMES, STEPS, boxesOf, clickMeans, firstsOn, followUpName, isLast, nextOf, replay, stageNow, stepsOf, touchLine, unticked, type PastAction } from "@/lib/pipeline-boxes";
+import { BOX_NAME, OUTCOMES, STEPS, boxesOf, clickMeans, dayMoves, firstsOn, followUpName, lastOf, mineOf, nextDoes, nextOf, oneMore, replay, stageNow, stepsOf, touchLine, unticked, type PastAction } from "@/lib/pipeline-boxes";
 import { prisma } from "@/lib/prisma";
 import {
+  BY_ITSELF,
   CHANNELS,
   FOLLOW_UP,
   NONE,
+  NO_EMAIL,
   PAGE_SIZE,
-  REPLY,
   actionFor,
   arrange,
   businessOf,
@@ -34,6 +37,7 @@ import {
   isStage,
   networkRank,
   newState,
+  offLimits,
   pickStage,
   readNote,
   stageCounts,
@@ -66,6 +70,8 @@ interface Source {
   mail?: Mail;
   /** Broker: where to look for the owner, when none was found. */
   find?: string | null;
+  /** Broker: what is known about the person a message is for. */
+  who?: Pick<Recipient, "owner" | "founded" | "freight"> & { canada: boolean };
 }
 
 /** A channel's leads: everyone a run has handed over and that hasn't been
@@ -140,8 +146,12 @@ const broker: Finder = async (userId, worked, only) => {
     select: {
       id: true,
       name: true,
+      lane: true,
+      founded: true,
       city: true,
       state: true,
+      country: true,
+      domain: true,
       leaderName: true,
       leaderTitle: true,
       leaderSource: true,
@@ -166,6 +176,7 @@ const broker: Finder = async (userId, worked, only) => {
       cells: [c.name, [c.leaderName, c.leaderTitle].filter(Boolean).join(", ") || "Owner not found", [c.city, c.state].filter(Boolean).join(", ") || null],
       mail: { email: mail.email, as: mail.as === "theirs" ? "found" : mail.as, says: emailWords(c) },
       find,
+      who: { owner: c.leaderName, founded: c.founded, freight: c.lane === "freight", canada: inCanada(c) },
       generatedAt: c.run?.createdAt ?? c.createdAt,
       reach: { href: find ?? (isProfile(c.leaderSource) ? c.leaderSource : linkedinSearchUrl(c.leaderName ?? "", c.name)), email: found, guess: mail.as === "guess" ? mail.email : null, dm: null, followUpDm: null },
     };
@@ -176,7 +187,7 @@ const FINDERS: Partial<Record<ChannelId, Finder>> = { linkedin, instagram, broke
 
 export const pipelineReady = (channel: ChannelId): boolean => Boolean(FINDERS[channel]);
 
-const EVENT_FIELDS = { id: true, leadId: true, kind: true, text: true, oldStage: true, newStage: true, via: true, createdAt: true } as const;
+const EVENT_FIELDS = { id: true, leadId: true, kind: true, text: true, oldStage: true, newStage: true, via: true, sentFrom: true, createdAt: true } as const;
 
 export interface ViewOptions {
   /** Only leads generated on this Toronto day. */
@@ -195,9 +206,10 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
   if (!find) return null;
   const at = Date.now();
   const today = dayOf(now);
-  const [stored, events] = await Promise.all([
+  const [stored, events, messages] = await Promise.all([
     prisma.pipelineEntry.findMany({ where: { userId, channel: channelId, deletedAt: null } }),
     prisma.pipelineEvent.findMany({ where: { userId, channel: channelId, deletedAt: null }, orderBy: { createdAt: "asc" }, select: EVENT_FIELDS }),
+    channel.boxes ? brokerMessages(userId) : null,
   ]);
   const entries = entriesOf(channel, stored);
   const sources = await find(userId, Array.from(entries.keys()));
@@ -214,19 +226,21 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     const past = history.get(s.id) ?? [];
     const note = entry?.note ?? "";
     if (channel.boxes) {
-      const worked = replay(past);
+      const worked = replay(past, today);
       // The address on the row is the one that was written to, even when Find
       // emails had just changed it.
       if (worked.to && s.mail && worked.to !== s.mail.email) {
         const newer = s.mail.email;
         s = { ...s, reach: { ...s.reach, email: worked.to, guess: null }, mail: { email: worked.to, as: "found", says: ["The address you emailed", newer ? `Find emails has ${newer} now` : "Find emails couldn't confirm it afterwards"] } };
       }
-      const next = nextOf(worked, today, Boolean(s.reach.email));
+      s = offLimits(s, worked.wrote);
+      const found = Boolean(s.reach.email);
+      const next = nextOf(worked, today, found, s.who?.freight);
       const state: LeadState = { stage: stageNow(worked), next: next.next, dueOn: next.dueOn, sent: 0 };
-      return { ...s, ...state, state, worked, via: next.via, note, lastTouchAt: worked.touch?.at ?? null };
+      return { ...s, ...state, state, worked, via: next.via, does: nextDoes(worked, next, found, today), note, lastTouchAt: worked.touch?.at ?? null };
     }
     const state = entry ? storedState(channel, entry, past) : newState(channel);
-    return { ...s, ...state, state, worked: null, via: null, note, lastTouchAt: entry?.lastTouchAt ?? null };
+    return { ...s, ...state, state, worked: null, via: null, does: null, note, lastTouchAt: entry?.lastTouchAt ?? null };
   });
 
   // Today is today's work: the ones generated today and, where there are
@@ -243,8 +257,15 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
 
   const rowOf = (r: (typeof shown)[number]): PipelineRow => {
     const w = r.worked;
-    const step = (w && r.next === FOLLOW_UP && followUpName(w, r.via)) || stepLabel(channel, r.next, null, today);
-    const due = r.dueOn && r.dueOn > today && r.next !== NONE ? r.dueOn : null;
+    const byItself = r.next === BY_ITSELF;
+    const named = (w && [FOLLOW_UP, BY_ITSELF].includes(r.next) && followUpName(w, r)) || stepLabel(channel, r.next, null, today);
+    // An email that goes out by itself always says its day, and that day is not
+    // his to change.
+    // In Canada, where the email would have been next.
+    const off = w !== null && r.mail?.as === "canada" && !w.used.email;
+    const step = off && !w.outcome && r.next === NONE ? NO_EMAIL : byItself && r.dueOn ? `${named} ${dayLabel(r.dueOn)}` : named;
+    const boxes = w && r.mail ? boxesOf(w, today, Boolean(r.mail.email), Boolean(r.reach.email), r.who?.freight) : null;
+    const due = !byItself && r.dueOn && r.dueOn > today && r.next !== NONE ? r.dueOn : null;
     return {
       id: r.id,
       cells: [r.cells[0] ?? "—", r.cells[1] ?? "—", r.cells[2] ?? "—"],
@@ -257,7 +278,22 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
       group: r.group,
       action: actionFor(channel, r.next, r.reach, r.via),
       state: r.state,
-      ...(w && r.mail ? { kept: { boxes: boxesOf(w, today, Boolean(r.mail.email)), mail: r.mail, find: r.find ?? null, wrote: w.wrote, owes: w.owes, step, due, via: r.via } } : {}),
+      ...(w && r.mail && boxes ? {
+            kept: {
+              boxes: off ? { ...boxes, email: null } : boxes,
+              mail: r.mail,
+              find: r.find ?? null,
+              wrote: w.wrote,
+              owes: w.owes,
+              day3: w.day3,
+              to: { owner: r.who?.owner ?? null, founded: r.who?.founded ?? null, freight: r.who?.freight ?? false, email: r.reach.email, href: r.reach.href, emailed: w.used.email },
+              does: r.does,
+              step,
+              due,
+              via: r.via,
+              byItself,
+            },
+          } : {}),
     };
   };
   const rows = shown.slice(0, limit).map(rowOf);
@@ -273,12 +309,13 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     rows,
     total: shown.length,
     counts: stageCounts(channel, onDay),
-    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: b.box ? firstsOn(b.box, Array.from(history.values()).map((past) => replay(past)), today) : firstsToday(channel, b, events, today) })),
+    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: b.box ? firstsOn(b.box, Array.from(history.values()).map((past) => replay(past, today)), today) : firstsToday(channel, b, events, today) })),
     days: days.slice(0, 7).map((d) => ({ day: d, label: filterLabel(d, today) })),
     day,
     tab,
     summary: summaryLine(arrange(channel, all, today)),
     any: all.length > 0,
+    ...(messages ? { writing: { messages, inbox: nextInbox(messages, events.flatMap((e) => (e.sentFrom ? [{ from: e.sentFrom, day: dayOf(e.createdAt) }] : [])), today) } } : {}),
     ...(changed ? { changed: rowOf(changed) } : {}),
   };
 }
@@ -387,9 +424,10 @@ export type Action =
   | { note: string }
   /** One of OUTCOMES, picked or taken off again. */
   | { stage: string; on: boolean }
-  /** The small box, or one step of its channel in the menu. `to` is the
-   *  address that was on the row, for an email. */
-  | { box: Via; on: boolean; step?: number; to?: string }
+  /** The small box, or one step of its channel in the menu. For an email, `to`
+   *  is the address that was on the row, and `from` the inbox it was opened
+   *  in. */
+  | { box: Via; on: boolean; step?: number; to?: string; from?: string }
   /** The day to follow up. */
   | { date: string }
   /** Take a change back, or put it back. */
@@ -409,9 +447,10 @@ export async function actOn(userId: string, channelId: ChannelId, leadId: string
   const [lead] = await find(userId, entry ? [leadId] : [], leadId);
   if (!lead) return null;
   const today = dayOf(now);
-  const found = Boolean(lead.reach.email);
+  const found = Boolean(lead.reach.email) && !lead.who?.canada;
+  const freight = lead.who?.freight ?? false;
   const live = past.filter((e) => e.deletedAt === null);
-  const before = replay(live);
+  const before = replay(live, today);
 
   // Every change either adds events, or flips some that are there.
   const made: PastAction[] = [];
@@ -432,24 +471,27 @@ export async function actOn(userId: string, channelId: ChannelId, leadId: string
     else flip = { events: live.filter((e) => e.kind === "stage").slice(-1).map((e) => e.id), aside: true };
   } else if ("date" in action) {
     if (!isDay(action.date) || action.date < today) return null;
-    // It moves the follow-up that is showing. A reply that is owed, or nothing
-    // left to do, becomes a follow-up. Any other step just gets the day.
-    const { next, via } = nextOf(before, today, found);
-    add("date", action.date, [FOLLOW_UP, REPLY, NONE].includes(next) ? (via ?? "linkedin") : null);
+    add("date", action.date, dayMoves(nextOf(before, today, found, freight), freight));
   } else if ("box" in action) {
     const { box, on } = action;
+    // Freight is email only.
+    if (freight && box === "linkedin") return { undo: null };
     const n = before.ticks[box].length;
-    const means = action.step === undefined ? clickMeans(before, box, today) : action.step < n ? "untick" : action.step;
+    const steps = stepsOf(box, before);
+    const means = action.step === undefined ? clickMeans(before, box, today, freight) : action.step < n ? "untick" : action.step;
     if ((means !== "untick") !== on) return { undo: null };
     if (means === "untick") {
       // A page opened before this rule can still ask for an earlier one.
-      if (action.step !== undefined && !isLast(n, action.step)) return { undo: null };
-      flip = { events: unticked(live, box, n - 1), aside: true };
+      const last = lastOf(before, box);
+      if (action.step !== undefined && action.step !== last) return { undo: null };
+      flip = { events: action.step === undefined && before.more[box] ? oneMore(live, box) : unticked(live, box, last), aside: true };
     } else if (means === "again") {
       add("again", `${BOX_NAME[box]} follow-up`, box);
     } else {
-      if (means >= STEPS[box].length) return null;
-      for (const step of stepsOf(box, before.wrote).slice(n, means + 1)) add(step.id, box === "email" && action.to ? action.to : step.says, box);
+      if (means >= steps.length) return null;
+      // An email that goes out by itself is never ticked by hand.
+      if (means >= mineOf(before, box)) return { undo: null };
+      for (const step of steps.slice(n, means + 1)) add(step.id, box === "email" && action.to ? action.to : step.says, box);
     }
   } else {
     flip = { events: past.filter((e) => action.events.includes(e.id)).map((e) => e.id), aside: action.aside };
@@ -457,8 +499,8 @@ export async function actOn(userId: string, channelId: ChannelId, leadId: string
   if (flip && !flip.events.length) return { undo: null };
 
   const { events: ids, aside } = flip ?? { events: [], aside: false };
-  const s = replay([...past.filter((e) => (ids.includes(e.id) ? !aside : e.deletedAt === null)), ...made]);
-  const { next, dueOn, via } = nextOf(s, today, found);
+  const s = replay([...past.filter((e) => (ids.includes(e.id) ? !aside : e.deletedAt === null)), ...made], today);
+  const { next, dueOn, via } = nextOf(s, today, found, freight);
   const stage = stageNow(s);
   const data = {
     stage,
@@ -476,7 +518,7 @@ export async function actOn(userId: string, channelId: ChannelId, leadId: string
       update: data,
     }),
     made.length
-      ? prisma.pipelineEvent.createMany({ data: made.map((e) => ({ ...e, userId, channel: channelId, leadId, oldStage: stageNow(before), newStage: stage })) })
+      ? prisma.pipelineEvent.createMany({ data: made.map((e) => ({ ...e, userId, channel: channelId, leadId, oldStage: stageNow(before), newStage: stage, sentFrom: "box" in action && action.box === "email" && e.kind === STEPS.email[0].id ? (action.from ?? null) : null })) })
       : prisma.pipelineEvent.updateMany({ where: { id: { in: ids }, userId, channel: channelId, leadId }, data: { deletedAt: aside ? now : null } }),
   ]);
   if (made.length) return { undo: "note" in action ? null : { events: made.map((e) => e.id), aside: true } };

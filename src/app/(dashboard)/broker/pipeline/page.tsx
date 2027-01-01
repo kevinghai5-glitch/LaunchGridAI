@@ -15,8 +15,9 @@ export const dynamic = "force-dynamic";
 // beside the stage once it is sent. The stage is the company's one status.
 export default async function BrokerPipeline({ searchParams }: { searchParams: { day?: string; tab?: string } }) {
   const session = await getServerSession(authOptions);
-  // It opens on every date. One day is picked at the top.
-  const view = session ? await pipelineView(session.user.id, "broker", { day: dayFromUrl(searchParams.day), tab: searchParams.tab }) : null;
+  // It opens on every date. One day is picked at the top. All of them are
+  // loaded: when somebody accepts, the browser's own search has to find them.
+  const view = session ? await pipelineView(session.user.id, "broker", { day: dayFromUrl(searchParams.day), tab: searchParams.tab, limit: 5000 }) : null;
   if (!session || !view) return null;
   const emails = await openEmailCount(session.user.id, view.day);
   return (

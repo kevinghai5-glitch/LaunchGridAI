@@ -190,6 +190,8 @@ export interface RegistryRecord {
   email: string | null;
   /** "Name and title", as filed. */
   officers: string[];
+  /** The state or province it is filed from. */
+  state: string | null;
   /** The date of the form that last updated the record, YYYY-MM-DD when it
    *  can be read. The address is only as fresh as this. */
   filed: string | null;
@@ -227,6 +229,7 @@ export function registryPick(rows: unknown, c: { name: string; city: string | nu
       name: str(r.dba_name) || str(r.legal_name),
       email: plausibleEmail(email) ? email : null,
       officers: [str(r.company_officer_1), str(r.company_officer_2)].filter(Boolean),
+      state: str(r.phy_state).toUpperCase() || null,
       filed: filedOn(str(r.mcs150_date)),
       url: `${REGISTRY.resource}?dot_number=${dot}`,
     };

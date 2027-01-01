@@ -8,15 +8,22 @@
 // H  saving credits: free checks first, every search kept, real profile shapes
 // I  addresses from the free sources: their site, the finders, the mailbox
 //    check, the freight filing; what a row may say, and what is exported
+// K  Canada: never searched, never added, and never emailed if already there
+// J  the messages: filled in for one company, the Gmail link, the two inboxes
 
 import { existsSync, readFileSync } from "node:fs";
 import { scanSiteWith } from "@/lib/lead-gen";
 import { extractOwnersRegex } from "@/lib/owner-name";
+import { CHANNELS, NO_EMAIL, actionFor, offLimits, type Mail, type Reach, type Via } from "@/lib/pipeline";
+import { boxesOf, nextDoes, nextOf, replay, stageNow, type PastAction } from "@/lib/pipeline-boxes";
+import { STARTING_MESSAGES, checkMessages, clickFor, emailTo, fillMessage, firstNameOf, gmailUrl, hintFor, nextInbox, otherInbox, type Messages, type Recipient } from "@/lib/broker-messages";
 import { FINDER_READS, REGISTRY, datagmaRead, finderSubject, getprospectRead, hunterRead, mcIn, nameParts, officerLeader, prospeoRead, qevRead, registryAsk, registryPick, usdotIn } from "@/lib/broker-email";
 import {
   BAND,
   CHECKER,
   CITIES,
+  inCanada,
+  isProvince,
   CSV_HEADERS,
   DEFAULT_TARGET,
   FINDERS,
@@ -107,7 +114,7 @@ const dropped = (r: ReturnType<typeof result>): string | null => {
 // ── A ───────────────────────────────────────────────────────────────────────
 eq("A1 two lanes", LANES.map((l) => [l.id, l.label]), [["msp", "IT services"], ["freight", "Freight & 3PL"]]);
 eq("A2 the search asks Google for LinkedIn company pages of the right size", findQuery(msp, { locality: "Dallas, TX", variant: 0 }), 'site:linkedin.com/company "managed IT services" Dallas Texas "51-200 employees"');
-eq("A2b freight, in Canada", findQuery(freight, { locality: "Toronto, ON", variant: 0 }), 'site:linkedin.com/company "freight broker" Toronto Ontario Canada "51-200 employees"');
+eq("A2b freight", findQuery(freight, { locality: "Dallas, TX", variant: 0 }), 'site:linkedin.com/company "freight broker" Dallas Texas "51-200 employees"');
 check("A2c the 3PL wording is one of freight's", freight.terms.some((t) => /3PL/.test(t)));
 const walk = (lane: typeof msp): Find[] => {
   const done: Find[] = [];
@@ -120,7 +127,7 @@ for (const lane of LANES) {
   eq(`A3b ${lane.id}: one wording across every city before the next`, all.slice(0, CITIES.length).every((f) => f.variant === 0), true);
 }
 eq("A4 a search already done is never picked again", nextFind(msp, [{ locality: CITIES[0], variant: 0 }]), { locality: CITIES[1], variant: 0 });
-check("A5 only US and Canadian cities, none twice", new Set(CITIES).size === CITIES.length && CITIES.every((c) => /^[A-Z][A-Za-z. ]+, [A-Z]{2}$/.test(c)));
+check("A5 only US cities, none twice", new Set(CITIES).size === CITIES.length && CITIES.every((c) => /^[A-Z][A-Za-z. ]+, [A-Z]{2}$/.test(c) && !isProvince(c.slice(-2))));
 eq("A6 the default is 40, the most is 100", [DEFAULT_TARGET, MAX_TARGET, clampTarget("0"), clampTarget("250"), clampTarget("abc"), clampTarget(12.9)], [40, 100, 1, 100, 40, 12]);
 eq("A7 a run's searches are capped: four per company asked for, plus ten", [searchCap(5), searchCap(40), searchCap(1000)], [30, 170, 410]);
 eq("A8 the statuses are the Broker pipeline's stages, in order", STATUSES.map((s) => s.label), ["New", "Request sent", "Connected", "Messaged", "Replied", "Call booked", "Applied", "Closed", "Not interested"]);
@@ -766,6 +773,7 @@ eq("I8c the record that is theirs: the one with an address, with its date and wh
   name: "EXAMPLE FREIGHT LLC",
   email: "jexample@examplefreight.com",
   officers: ["JO EXAMPLE, PRESIDENT"],
+  state: "OH",
   filed: "2024-03-15",
   url: `${REGISTRY.resource}?dot_number=1234567`,
 });
@@ -844,6 +852,108 @@ check("F9c the pipeline lists each company with its contact and email", /columns
 check("F10 there is no separate leads page", !existsSync("src/app/(dashboard)/broker/leads"));
 check("F10b a list only shows its own companies, and never a cleared one", /where: \{ userId, runId, deletedAt: null \}/.test(io));
 check("F10c the find page hands its companies to the pipeline under it, and opens no other page", !/\/broker\/leads|Open leads|All leads|target="_blank"/.test(finder) && /return router\.refresh\(\);/.test(finder) && /<PipelinePreview view=\{pipeline\} href="\/broker\/pipeline"/.test(read("src/app/(dashboard)/broker/page.tsx")));
+
+// ── J: the messages ─────────────────────────────────────────────────────────
+{
+  const mine: Messages = { ...STARTING_MESSAGES, footer: "Jo Example\n12½ Example St Unit 5, Toronto ON\nNot your thing? Just say no and I won't email you again.", inboxA: "jo@one.example", inboxB: "jo@two.example" };
+  const it: Recipient = { owner: "Dana Smith", founded: null, freight: false, email: "dana+hi@acme.example", href: "https://www.linkedin.com/in/example", emailed: true };
+  const nobody: Recipient = { ...it, owner: null };
+  const hauler: Recipient = { ...it, freight: true, founded: 1998 };
+  const about = "You guys have been around since 1998, so you've gotta have a ton of that sitting there.";
+  const starting = (["itSubject", "itEmail", "itAccepted", "itDay7", "freightSubject", "freightEmail"] as const).map((k) => mine[k]);
+
+  eq("J1 the first word of the name, without a title", ["Dana Smith", "Dr. Dana Smith", "Mr Dana Smith", "Dr.Dana Smith", "Prof. Dr. Dana Smith", "\"Dana\" Smith", "Jean-Luc Roy", "Élodie Roy", "Drew Park", "Dr.", "  ", "", null].map(firstNameOf), ["Dana", "Dana", "Dana", "Dana", "Dana", "Dana", "Jean-Luc", "Élodie", "Drew", null, null, null, null]);
+  eq("J1b an initial or a rank is never how a message opens", ["J. Robert Smith", "A.J. Green", "A.j. Green", "J. Smith", "J. R. Smith", "Capt. John Smith", "Dr. Lopez", "Bo Lee", "AJ Green", "St.John Roy", "Hon Lee", "Hon. Jane Roe", "E. Smith Jr.", "R. Van Dyke", "T. De Leon", "L. St. John", "Van Morris", "Sam Smith III", "Sam Jr."].map(firstNameOf), ["Robert", "AJ", "AJ", null, null, "John", null, "Bo", "AJ", "St.John", "Hon", "Jane", null, null, null, null, "Van", "Sam", "Sam"]);
+  eq("J2 with an owner", [emailTo(it, mine).subject, emailTo(it, mine).body.split("\n")[0], fillMessage(mine.itAccepted, it).split("\n")[0], fillMessage(mine.itDay7, it).slice(0, 25)], ["Adding you on LinkedIn", "Dana, I'm adding you on LinkedIn too so you know I'm not a bot. I'm the dude in the suit.", "Appreciate the add, Dana. I emailed you too, it's probably in spam lol.", "Dana, last one from me lo"]);
+  eq("J3 with none: Hey at the start, and anywhere else it goes with the comma before it", [emailTo(nobody, mine).body.slice(0, 21), fillMessage(mine.itAccepted, nobody).split("\n")[0], fillMessage(mine.itDay7, nobody).slice(0, 24)], ["Hey, I'm adding you o", "Appreciate the add. I emailed you too, it's probably in spam lol.", "Hey, last one from me lo"]);
+  eq("J3b …in any place it can be typed", ["Hi {First name}, quick one", "Hi, {first name}!", "One.\n\n{First name}, two?", "{ First Name } yo"].map((x) => fillMessage(x, nobody)), ["Hi, quick one", "Hi!", "One.\n\nTwo?", "Hey yo"]);
+  eq("J4 freight with the year", emailTo(hauler, mine).body.split("\n\n").slice(0, 3), ["Dana, do you want to get paid for your old emails and load notes? AI companies are buying that stuff to train on.", about, "Freight is perfect for it. Every load is a pile of emails and something always goes wrong."]);
+  eq("J4b …and without it the line is gone, with no gap", emailTo({ ...hauler, founded: null }, mine).body, emailTo(hauler, mine).body.replace(`${about}\n\n`, ""));
+  eq("J4c …wherever it stands", ["A\n{Line about them}\nB", "A\n{Line about them}\n\nB", "A\n\n{Line about them}", "{Line about them}\n\nB", "A. {Line about them} B", "{Line about them} B"].map((x) => fillMessage(x, it)), ["A\nB", "A\n\nB", "A", "B", "A. B", "B"]);
+  check("J4d no gap is ever left in any of the starting texts", [it, nobody, hauler, { ...hauler, founded: null, owner: null }].every((to) => starting.every((x) => !/\n{3,}|  | ,|^\s|\s$/.test(fillMessage(x, to)))));
+  const wild = ["{First name}", "{Frist name}, hi", "a { b", "} c {", "{{First name}}", "{city} {First name}", "{Line about them}", "{\nFirst name}"];
+  check("J5 nothing opens with a { or } still in it, whatever was typed or the name holds", [it, nobody, hauler, { ...it, owner: "{Dana} {x}" }].every((to) => [...starting, ...wild].every((x) => !/[{}]/.test(fillMessage(x, to)))));
+  eq("J5b a text with any other word in { } isn't saved", [checkMessages({ ...mine, itEmail: "Hi {city}" }), checkMessages({ ...mine, footer: " " }), checkMessages({ ...mine, inboxB: "jo" }), checkMessages(mine)], ["Only {First name} and {Line about them} can be in { }.", "Every box needs some text.", "Both inboxes need to be an email address.", mine]);
+
+  {
+    const { subject, body } = emailTo({ ...hauler, freight: false }, mine);
+    const url = new URL(gmailUrl(mine.inboxB, it.email ?? "", subject, body));
+    const got = (k: string) => url.searchParams.get(k);
+    eq("J6 the Gmail link opens a new message from that inbox, to that address", [url.origin + url.pathname, got("authuser"), got("view"), got("fs"), got("to"), got("su")], ["https://mail.google.com/mail/", "jo@two.example", "cm", "1", "dana+hi@acme.example", "Adding you on LinkedIn"]);
+    check("J6b every line break and the ½ come through", got("body") === body && body.includes("\n\n") && body.endsWith("\n12½ Example St Unit 5, Toronto ON\nNot your thing? Just say no and I won't email you again.") && url.href.includes("%C2%BD") && url.href.includes("%0A%0A"));
+    check("J6c nothing in the link is left unencoded", !/[\s"<>½]/.test(gmailUrl(mine.inboxA, "a&b@x.example", "50% & more? #1", body)) && new URL(gmailUrl(mine.inboxA, "a&b@x.example", "50% & more? #1", body)).searchParams.get("su") === "50% & more? #1");
+    check("J6d the longest email still fits in a link", gmailUrl(mine.inboxA, it.email ?? "", "s".repeat(150), "It's a word. ".repeat(190)).length < 8000);
+  }
+
+  {
+    const day = "2027-01-02";
+    const sent: { from: string; day: string }[] = [];
+    for (let i = 0; i < 40; i++) sent.push({ from: nextInbox(mine, sent, day), day });
+    eq("J7 the two inboxes take turns: 40 emails are 20 from each", [sent.slice(0, 4).map((s) => s.from), sent.filter((s) => s.from === mine.inboxA).length], [[mine.inboxA, mine.inboxB, mine.inboxA, mine.inboxB], 20]);
+    eq("J7b one undone goes to the same inbox again", nextInbox(mine, sent.slice(0, 3).filter((_, i) => i !== 1), day), mine.inboxB);
+    eq("J7c the next day goes on with the other one, and a changed inbox starts clean", [nextInbox(mine, [{ from: mine.inboxA, day }], "2027-01-03"), nextInbox({ inboxA: "new@one.example", inboxB: mine.inboxB }, [{ from: mine.inboxA, day }], day), otherInbox(mine, mine.inboxA)], [mine.inboxB, "new@one.example", mine.inboxB]);
+  }
+
+  const click = (...a: Parameters<typeof clickFor>) => {
+    const c = clickFor(...a);
+    return [c.open?.split("?")[0] ?? null, c.copy?.slice(0, 20) ?? null, c.tick];
+  };
+  const link = it.href;
+  eq("J8 what one click does, with an owner", (["email", "request", "message", "day7"] as const).map((d) => click(d, it, mine, mine.inboxA)), [["https://mail.google.com/mail/", null, true], [link, null, true], [link, "Appreciate the add, ", true], [link, "Dana, last one from ", true]]);
+  eq("J8b with none found LinkedIn only opens the search, and ticks nothing", (["request", "message", "day7"] as const).map((d) => click(d, nobody, mine, mine.inboxA)[2]), [false, false, false]);
+  eq("J8c …but the email still goes", click("email", nobody, mine, mine.inboxA)[2], true);
+  eq("J8d a guess, no address, or no inbox yet: nothing opens and nothing is ticked", [clickFor("guess", it, mine, mine.inboxA), clickFor("email", { ...it, email: null }, mine, mine.inboxA), clickFor("email", it, STARTING_MESSAGES, "")].map((c) => [c.open, c.copy, c.tick, Boolean(c.stop)]), Array.from({ length: 3 }, () => [null, null, false, true]));
+  eq("J8f someone never emailed is never told they were, with a name or without", [{ ...it, emailed: false }, { ...nobody, emailed: false }, it].map((to) => clickFor("message", to, mine, mine.inboxA).copy?.split("\n").slice(0, 3)), ["Appreciate the add, Dana.", "Appreciate the add.", "Appreciate the add, Dana. I emailed you too, it's probably in spam lol."].map((x) => [x, "", "Short version: do you have a client with 30+ employees that would want to get paid for their old company data? AI companies are buying it."]));
+  eq("J8h …however he words it", ["Hi. I emailed you too. It's probably in spam lol. Yo?", "Hi. I emailed you too... it's in spam lol. Yo?", "Hi.\n\nI've emailed you too.\n\nYo?", "Hi. Sent you an email too! Yo?", "Hi! I emailed you too \uD83D\uDE02 Yo?", "Hi. Check your spam. Yo?"].map((itAccepted) => clickFor("message", { ...it, emailed: false }, { ...mine, itAccepted }, mine.inboxA).copy), ["Hi. Yo?", "Hi. Yo?", "Hi.\n\nYo?", "Hi. Yo?", "Hi! Yo?", "Hi. Check your spam. Yo?"]);
+  check("J8g with no owner each click says it wasn't ticked, and how to", (["request", "message", "day7"] as const).every((d) => /tick (Request sent|it) in the stage menu$/.test(clickFor(d, nobody, mine, mine.inboxA).said) && /in the stage menu$/.test(hintFor(d, nobody))));
+  check("J8e a request copies no note", clickFor("request", it, mine, mine.inboxA).copy === null && hintFor("request", nobody).startsWith("No owner was found"));
+
+  const pureText = read("src/lib/broker-messages.ts");
+  const route = read("src/app/api/broker/messages/route.ts");
+  const card = read("src/app/(dashboard)/broker/messages.tsx");
+  check("J9 the messages are pure words: no database, no network, no AI, and nothing that sends", !/prisma|\bfetch\(|process\.env|openai|anthropic|nodemailer|googleapis|gmail\.send/i.test(pureText));
+  check("J9b they are saved per signed-in user, in their own table", /getServerSession\(authOptions\)/.test(route) && /status: 401/.test(route) && /saveBrokerMessages\(session\.user\.id, messages\)/.test(route) && /prisma\.brokerMessages\.upsert\(\{ where: \{ userId \}/.test(read("src/lib/broker-messages-io.ts")));
+  check("J9c they are at the bottom of the Broker page, for IT and for freight", /<PipelinePreview [^]*\{messages && <BrokerMessages messages=\{messages\} \/>\}\s+<\/div>/.test(read("src/app/(dashboard)/broker/page.tsx")) && /"IT owners"[^]*"Freight owners"/.test(card) && /The day 3 and day 7 emails go out by themselves\./.test(card));
+  const migration = read("prisma/migrations/20270101220000_broker_messages/migration.sql");
+  check("J9f a pipeline open in another tab takes the new texts", /localStorage\.setItem\("broker-messages"/.test(card) && /e\.key === "broker-messages" && router\.refresh\(\)/.test(read("src/components/pipeline/PipelineSheet.tsx")));
+  check("J9d the migration only adds", !/\b(DROP|DELETE FROM|TRUNCATE|UPDATE "|ALTER COLUMN|RENAME)\b/.test(migration) && /CREATE TABLE "BrokerMessages"/.test(migration));
+  check("J9e no real inbox or street address is in this public code", STARTING_MESSAGES.footer === "" && STARTING_MESSAGES.inboxA === "" && STARTING_MESSAGES.inboxB === "");
+}
+
+// ── K: Canada ───────────────────────────────────────────────────────────────
+{
+  const hq = (place: string) => dropped(result("Example IT Group", `51-200 employees. Headquarters: ${place}. Type: Privately Held. Managed IT services.`));
+  eq("K1 a company whose headquarters are in Canada is never added", ["Toronto, Ontario", "Calgary, AB", "Montreal, Quebec", "Canada"].map(hq), ["canada", "canada", "canada", "canada"]);
+  eq("K1b …and one in California still is", ["San Diego, CA", "Los Angeles, California", "Ontario, California"].map(hq), [null, null, null]);
+  eq("K2 in Canada by its headquarters or by a .ca site, and nothing else", [{ country: "CA", domain: "example.com" }, { country: "US", domain: "example.ca" }, { country: "US", domain: "example.com" }, { country: "US", domain: "exampleca.com" }, { country: "US", domain: null }].map(inCanada), [true, true, false, false, false]);
+  const io = read("src/lib/broker-io.ts");
+  const fill = io.slice(io.indexOf("async function fill("), io.indexOf("// 3. Their site names nobody"));
+  check("K3 one that only turns out to be there is left out: on file already, by its site, or by its federal filing", (fill.match(/if \(inCanada\(c\)\) return leaveOut\("canada"\);/g) ?? []).length === 2 && fill.indexOf("inCanada(c)") < fill.indexOf("guessSite(c") && /isProvince\(filing\.state\)\) return leaveOut\("canada"\);/.test(fill));
+
+  const day = "2027-01-02";
+  const at = (kind: string, via: Via | null, newStage = ""): PastAction => ({ id: `${kind}-${via}`, kind, text: "", newStage, via, createdAt: new Date(`${day}T17:00:00Z`) });
+  const lead = (canada: boolean, freight = false) => ({ reach: { href: "https://www.linkedin.com/in/example", email: "dana@example.ca", guess: null, dm: null, followUpDm: null } as Reach, mail: { email: "dana@example.ca", as: "found", says: null } as Mail, who: { canada, freight } });
+  /** What the pipeline works out for one company, the way it does it. */
+  const stand = (canada: boolean, freight: boolean, past: PastAction[]) => {
+    const w = replay(past, day);
+    const l = offLimits(lead(canada, freight), w.wrote);
+    const found = Boolean(l.reach.email);
+    const next = nextOf(w, day, found, freight);
+    const box = boxesOf(w, day, Boolean(l.mail.email), found, freight).email;
+    return { stage: stageNow(w), next: next.next, does: nextDoes(w, next, found, day), box: box && (box.does ?? "only ticks"), copies: actionFor(CHANNELS.broker, next.next, l.reach, next.via).copy, says: l.mail.as };
+  };
+  const pasts: [string, PastAction[]][] = [["new", []], ["request sent", [at("request", "linkedin")]], ["accepted", [at("request", "linkedin"), at("connected", "linkedin")]], ["messaged", [at("request", "linkedin"), at("connected", "linkedin"), at("message", "linkedin")]]];
+  const all = pasts.flatMap(([, p]) => [false, true].map((f) => stand(true, f, p)));
+  check("K4 at every stage, a company in Canada is never offered Email, has no Email box to click, and its address is never copied", all.every((s) => s.next !== "email" && s.does !== "email" && s.box === null && s.copies === null && s.says === "canada"));
+  eq("K4b …it keeps its stage and its LinkedIn steps", pasts.map(([, p]) => [stand(true, false, p).stage, stand(true, false, p).next]), [["new", "connect"], ["request", "check"], ["connected", "message"], ["messaged", "follow_up"]]);
+  eq("K4c …and the same one in the US is emailed as before", [stand(false, false, pasts[1][1]), stand(false, true, [])].map((s) => [s.next, s.does, s.box]), [["email", "email", "email"], ["email", "email", "email"]]);
+  eq("K5 once they have written, they can be answered by email", [stand(true, false, [at("request", "linkedin"), at("stage", null, "replied")]).says, stand(true, false, [at("message", "email"), at("stage", null, "replied")]).copies], ["found", "dana@example.ca"]);
+  eq("K6 one emailed before this keeps its history", [stand(true, false, [at("message", "email")]).stage, stand(true, false, [at("message", "email")]).box], ["messaged", "only ticks"]);
+  const pio = read("src/lib/pipeline-io.ts");
+  const cells = read("src/components/pipeline/BoxCells.tsx");
+  check("K7 it says so in the address, the Email box, the menu, and where Email would have been the next step", NO_EMAIL === "Canada, don't email" && (cells.match(/=== "canada" \? NO_EMAIL/g) ?? []).length === 3 && /r\.next === NONE \? NO_EMAIL/.test(pio));
+  check("K7b the server works it out the same way for the page and for a click", /canada: inCanada\(c\)/.test(pio) && /s = offLimits\(s, worked\.wrote\);/.test(pio) && /const found = Boolean\(lead\.reach\.email\) && !lead\.who\?\.canada;/.test(pio) && /email: null \} : boxes/.test(pio));
+}
 
 (async () => {
   // The scan itself, over made-up pages: a site that links out to LinkedIn.

@@ -8,6 +8,7 @@
 // scripts/verify-pipeline.ts proves all of it offline. pipeline-io.ts is the
 // part that touches the database.
 
+import type { Does, Messages, Recipient } from "@/lib/broker-messages";
 import type { Box } from "@/lib/pipeline-boxes";
 
 export const CHANNEL_IDS = ["linkedin", "instagram", "broker"] as const;
@@ -132,6 +133,9 @@ export const noteColumn = (c: Channel): string => (c.boxes ? "Notes" : "What hap
 export const NONE = "none";
 export const FOLLOW_UP = "follow_up";
 export const REPLY = "reply";
+/** Broker: an email follow-up that goes out by itself. It has a day, and is
+ *  never his to do. */
+export const BY_ITSELF = "by_itself";
 /** Instagram's stage after DMed. Not "followed": that was the Follow stage, gone
  *  since 2026-12-29, and old rows and events still carry its name. */
 export const FOLLOWED_UP = "followed_up";
@@ -194,6 +198,7 @@ const BROKER: Channel = {
     email: "Email",
     message: "Message",
     follow_up: "Follow up",
+    by_itself: "Follow-up",
     reply: "Reply",
     prep: "Prep the call",
     deal: "Check on the deal",
@@ -422,16 +427,23 @@ export function storedState(c: Channel, entry: Pick<StoredEntry, "stage" | "next
 // What the sheet shows
 // ---------------------------------------------------------------------------
 
-export type Group = "answer" | "today" | "rest" | "bottom";
+export type Group = "answer" | "today" | "rest" | "wait" | "bottom";
 export const GROUPS: readonly { id: Exclude<Group, "bottom">; label: string }[] = [
   { id: "answer", label: "Answer now" },
   { id: "today", label: "Follow up today" },
   { id: "rest", label: "Everyone else" },
+  { id: "wait", label: "Nothing to do now" },
 ];
+/** With boxes, a company that only waits has its own place under the ones with
+ *  a step to do, so a list being worked is done when "Next up" is (2027-01-01). */
+export const groupLabel = (c: Channel, g: (typeof GROUPS)[number]): string => (c.boxes && g.id === "rest" ? "Next up" : g.label);
+const onlyWaits = (c: Channel, next: string, dueOn: string | null, today: string): boolean =>
+  Boolean(c.boxes) && (next === BY_ITSELF || (next === "check" && !dueOn) || (["connect", "email", "check", "message", FOLLOW_UP].includes(next) && dueOn !== null && dueOn > today));
 
 export function groupOf(next: string, dueOn: string | null, today: string): Group {
   if (next === NONE) return "bottom";
   if (next === REPLY) return "answer";
+  if (next === BY_ITSELF) return "rest";
   if (dueOn ? dueOn <= today : next === FOLLOW_UP) return "today";
   return "rest";
 }
@@ -469,16 +481,18 @@ export const networkRank = (connections: number | null, followers: number | null
 
 /** The order of the sheet. Answer now: longest wait first. Follow up today:
  *  most overdue first. Everyone else: furthest stage first, then newest, and
- *  within one batch the best lead first. Rows with nothing left to do go to
- *  the very bottom. */
+ *  within one batch the best lead first. With boxes, the ones that only wait
+ *  are under those, soonest first. Rows with nothing left to do go to the very
+ *  bottom. */
 export function arrange<T extends Sortable>(channel: Channel, rows: readonly T[], today: string): (T & { group: Group })[] {
-  const order: Group[] = ["answer", "today", "rest", "bottom"];
+  const order: Group[] = ["answer", "today", "rest", "wait", "bottom"];
   return rows
-    .map((r) => ({ ...r, group: groupOf(r.next, r.dueOn, today) }))
+    .map((r) => ({ ...r, group: onlyWaits(channel, r.next, r.dueOn, today) ? ("wait" as const) : groupOf(r.next, r.dueOn, today) }))
     .sort((a, b) => {
       if (a.group !== b.group) return order.indexOf(a.group) - order.indexOf(b.group);
       if (a.group === "answer") return time(a.lastTouchAt) - time(b.lastTouchAt) || a.id.localeCompare(b.id);
       if (a.group === "today") return (a.dueOn ?? today).localeCompare(b.dueOn ?? today) || time(a.lastTouchAt) - time(b.lastTouchAt) || a.id.localeCompare(b.id);
+      if (a.group === "wait" && a.dueOn !== b.dueOn) return (a.dueOn ?? "9").localeCompare(b.dueOn ?? "9");
       return (
         (a.group === "rest" ? stageRank(channel, b.stage) - stageRank(channel, a.stage) : 0) ||
         time(b.lastTouchAt) - time(a.lastTouchAt) ||
@@ -587,7 +601,7 @@ export interface Action {
 }
 
 export function actionFor(channel: Channel, step: string, reach: Reach, via: Via | null): Action {
-  if (step === NONE) return { href: null, copy: null, copied: null };
+  if (step === NONE || step === BY_ITSELF) return { href: null, copy: null, copied: null };
   if (channel.id === "instagram") {
     const text = step === "dm" ? reach.dm : step === FOLLOW_UP ? reach.followUpDm : null;
     return { href: reach.href, copy: text, copied: text ? "DM copied" : null };
@@ -607,9 +621,17 @@ export function actionFor(channel: Channel, step: string, reach: Reach, via: Via
 /** Broker: the address, and the two lines the "i" beside it says. */
 export interface Mail {
   email: string | null;
-  as: "found" | "guess" | "none";
+  as: "found" | "guess" | "none" | "canada";
   says: [string, string] | null;
 }
+
+/** What is shown in place of anything that would email a company in Canada. */
+export const NO_EMAIL = "Canada, don't email";
+/** Broker: a company in Canada is never emailed first (owner ruling,
+ *  2027-01-01). Its address stays on file, and isn't shown or used. Once they
+ *  have written, they can be answered like anyone. */
+export const offLimits = <T extends { reach: Reach; mail?: Mail; who?: { canada?: boolean } }>(lead: T, wrote: boolean): T =>
+  lead.who?.canada && !wrote ? { ...lead, reach: { ...lead.reach, email: null, guess: null }, mail: { email: null, as: "canada", says: null } } : lead;
 
 export interface PipelineRow {
   id: string;
@@ -633,7 +655,8 @@ export interface PipelineRow {
 
 /** What a row has besides, on a pipeline kept with boxes. */
 export interface Kept {
-  boxes: { linkedin: Box; email: Box | null };
+  /** No LinkedIn for freight. No email without an address. */
+  boxes: { linkedin: Box | null; email: Box | null };
   mail: Mail;
   /** Where to look for the owner on LinkedIn, when none was found. */
   find: string | null;
@@ -641,12 +664,20 @@ export interface Kept {
   wrote: boolean;
   /** …and are waiting for one. */
   owes: boolean;
+  /** They still have the LinkedIn follow-up of day 3 ticked. */
+  day3: boolean;
+  /** Who a message is for. */
+  to: Recipient;
+  /** What a click on the next step does. Null: it is only a link. */
+  does: Does | null;
   /** The next step, with its day apart so the day can be clicked. The day is
    *  null once it has come. */
   step: string;
   due: string | null;
   /** Where the next step happens. */
   via: Via | null;
+  /** The next step is an email that goes out by itself. */
+  byItself: boolean;
 }
 
 export interface PipelineView {
@@ -666,6 +697,8 @@ export interface PipelineView {
   summary: string;
   /** False when the channel has no leads at all. */
   any: boolean;
+  /** Broker: his saved texts, and the inbox the next email goes from. */
+  writing?: { messages: Messages; inbox: string };
   /** The lead that was just changed, whatever day or tab is showing. */
   changed?: PipelineRow;
 }
