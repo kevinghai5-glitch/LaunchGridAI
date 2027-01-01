@@ -2,6 +2,8 @@
  *  GET ?day&tab&limit → the sheet.
  *  POST { leadId, note } writes what happened; POST { leadId, stage } picks the
  *  stage by hand. Both answer with the sheet as it now stands.
+ *  POST { leadId, remove: true } takes a lead off, and answers with `removedAt`;
+ *  POST { leadId, restore: removedAt } puts it back.
  *
  *  Broker is kept with boxes instead. It takes { note }, { stage, on },
  *  { box, on } for the small box or { box, step, on } for one step of it (with
@@ -13,7 +15,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { CHANNELS, MAX_NOTE, isChannel, isDay } from "@/lib/pipeline";
-import { actOn, pipelineReady, pipelineView, setStage, writeNote } from "@/lib/pipeline-io";
+import { actOn, pipelineReady, pipelineView, removeLead, restoreLead, setStage, writeNote } from "@/lib/pipeline-io";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,8 @@ const actionSchema = z.union([
   z.object({ leadId, events: z.array(z.string().max(64)).min(1).max(100), aside: z.boolean() }),
 ]);
 
+const removeSchema = z.union([z.object({ leadId, remove: z.literal(true) }), z.object({ leadId, restore: z.string().datetime() })]);
+
 type Params = { params: { channel: string } };
 
 export async function GET(req: Request, { params }: Params) {
@@ -55,6 +59,14 @@ export async function POST(req: Request, { params }: Params) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!isChannel(params.channel) || !pipelineReady(params.channel)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const body: unknown = await req.json().catch(() => null);
+  const removing = removeSchema.safeParse(body);
+  if (removing.success) {
+    const showing = viewSchema.safeParse(body);
+    const { leadId: id, ...change } = removing.data;
+    const done = "remove" in change ? await removeLead(session.user.id, params.channel, id) : await restoreLead(session.user.id, params.channel, id, new Date(change.restore));
+    if (!done) return NextResponse.json({ error: "That lead isn't in this pipeline." }, { status: 404 });
+    return NextResponse.json({ view: await pipelineView(session.user.id, params.channel, showing.success ? showing.data : {}), removedAt: done instanceof Date ? done.toISOString() : null });
+  }
   if (CHANNELS[params.channel].boxes) {
     const showing = viewSchema.safeParse(body);
     const action = actionSchema.safeParse(body);

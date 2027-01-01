@@ -15,7 +15,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, ChevronLeft, Linkedin, Mail as MailIcon, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ListFilter, Linkedin, Mail as MailIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { BoxCell, CompanyCell, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
 import { BOXES, stepsOf } from "@/lib/pipeline-boxes";
@@ -41,7 +41,7 @@ const LEAD_WIDTHS: Record<Exclude<ChannelId, "broker">, [number, number, number]
 /** Broker has two boxes and a longer last touch, and shows the day a company
  *  was generated when it is pointed at. The three widest columns give way on a
  *  smaller screen, so the notes keep some room. */
-const BROKER_WIDTHS = [40, "clamp(148px, 10.4vw, 184px)", "clamp(154px, 11vw, 196px)", "clamp(210px, 15.8vw, 290px)", 136, 36, 36, 192, undefined, 160];
+const BROKER_WIDTHS = [40, "clamp(148px, 10.4vw, 184px)", "clamp(154px, 11vw, 196px)", "clamp(210px, 15.8vw, 290px)", 136, 36, 36, 192, undefined, 160, 36];
 /** What an empty sheet says, and what its link back to the finder is called. */
 const EMPTY: Record<ChannelId, [string, string]> = {
   linkedin: ["No leads yet.", "Generate some"],
@@ -49,8 +49,8 @@ const EMPTY: Record<ChannelId, [string, string]> = {
   broker: ["No companies yet.", "Find some"],
 };
 /** Row number, the three lead columns, Generated, Stage, Last touch, What
- *  happened (takes what is left), Next step. */
-const widthsOf = (channel: ChannelId): (number | string | undefined)[] => (channel === "broker" ? BROKER_WIDTHS : [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168]);
+ *  happened (takes what is left), Next step, and the X. */
+const widthsOf = (channel: ChannelId): (number | string | undefined)[] => (channel === "broker" ? BROKER_WIDTHS : [44, ...LEAD_WIDTHS[channel], 96, 142, 104, undefined, 168, 36]);
 
 const SHEET_FACE = 'var(--font-sheet), "Helvetica Neue", Arial, sans-serif';
 
@@ -94,7 +94,12 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const [saving, setSaving] = useState<readonly string[]>([]);
   const queue = useRef(new Map<string, Promise<unknown>>());
   const sends = useRef(0);
-  const [dates, setDates] = useState(false);
+  /** Rows taken off with the X. They go at once, and a page that was read
+   *  before that can't bring them back. */
+  const [gone, setGone] = useState<readonly string[]>([]);
+  /** The day and stage showing right now, for an Undo clicked later. */
+  const looking = useRef({ day: initial.day, tab: initial.tab });
+  const [menuOpen, setMenuOpen] = useState<"dates" | "stages" | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const picking = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(picking.current), []);
@@ -150,13 +155,13 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   }, [initial.today, router, channel.boxes]);
 
   useEffect(() => {
-    if (!dates) return;
-    const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setDates(false);
+    if (!menuOpen) return;
+    const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setMenuOpen(null);
     // Only the menu closes, not the note being written as well.
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      setDates(false);
+      setMenuOpen(null);
     };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc, true);
@@ -164,7 +169,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       document.removeEventListener("mousedown", away);
       document.removeEventListener("keydown", esc, true);
     };
-  }, [dates]);
+  }, [menuOpen]);
 
   // A row being written closes on Escape from anywhere on the page, not only
   // while the cursor is in the box. The X at the end of the row does the same.
@@ -191,6 +196,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   useEffect(() => {
     writing.current = written ? { row: written, text: draft.trim() } : null;
     leave.current = keep;
+    looking.current = { day: view.day, tab: view.tab };
   });
 
   const api = `/api/pipeline/${view.channel}`;
@@ -269,6 +275,50 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     return ok;
   };
 
+  /** The X. The row goes at once; Undo puts it back where it was. */
+  const remove = async (row: HeldRow) => {
+    const place = view.rows.findIndex((r) => r.id === row.id);
+    if (editing === row.id) drop();
+    setGone((ids) => [...ids, row.id]);
+    await queue.current.get(row.id);
+    const removedAt = await swap(row, { remove: true });
+    if (!removedAt) return setGone((ids) => ids.filter((id) => id !== row.id));
+    toast(`${row.cells[0]} removed`, {
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          setGone((ids) => ids.filter((id) => id !== row.id));
+          await swap(row, { restore: removedAt }, place);
+        },
+      },
+    });
+  };
+  /** Takes a row off, or puts it back at its old place. Gives the moment it was
+   *  removed, or null when it couldn't be saved. */
+  const swap = async (row: HeldRow, change: { remove: true } | { restore: string }, place = 0): Promise<string | null> => {
+    const at = looking.current;
+    const res = await fetch(api, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId: row.id, ...change, ...at, limit: loaded }),
+    }).catch(() => null);
+    const body: { view?: PipelineView; removedAt?: string | null; error?: string } | null = await res?.json().catch(() => null);
+    const next = body?.view;
+    if (!res?.ok || !next) {
+      toast.error(`${row.cells[0]}: ${body?.error ?? "Couldn't save. Try again."}`);
+      return null;
+    }
+    setView((v) => {
+      // Two at once: only the latest reading counts, and only for what is showing.
+      if (next.at < v.at || next.day !== v.day || next.tab !== v.tab) return v;
+      if (!channel.boxes) return next;
+      const rest = v.rows.filter((r) => r.id !== row.id);
+      const back = "restore" in change && next.rows.some((r) => r.id === row.id);
+      return inPlace({ ...v, rows: back ? [...rest.slice(0, place), row, ...rest.slice(place)] : rest }, next);
+    });
+    return body.removedAt ?? null;
+  };
+
   const write = async (row: PipelineRow, text: string) => {
     const note = text.trim();
     if (channel.boxes) {
@@ -319,7 +369,10 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const sentTo = (via: Via, tick: boolean, row: PipelineRow): { to?: string } => (via === "email" && tick && row.kept?.mail.email ? { to: row.kept.mail.email } : {});
 
   const columns = [...channel.columns, ...(channel.boxes ? ["Stage", "LinkedIn", "Email sent"] : ["Generated", "Stage"]), "Last touch", noteColumn(channel), "Next step"];
-  const span = columns.length;
+  const span = columns.length + 1;
+  const listed = view.rows.filter((r) => !gone.includes(r.id));
+  const total = view.total - (view.rows.length - listed.length);
+  const stage = view.counts.find((c) => c.id === view.tab) ?? view.counts[0];
   const groupIn = (g: Group): Group => (g === "bottom" ? "rest" : g);
   /** The latest day before today that has any. */
   const last = view.days.find((d) => d.day < view.today);
@@ -341,13 +394,38 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
         <span style={{ flex: 1 }} />
 
         {tools}
-        <div ref={menu} style={{ position: "relative" }}>
-          <button type="button" className="lg-btn lg-btn-secondary" aria-haspopup="menu" aria-expanded={dates} onClick={() => setDates((v) => !v)} style={{ height: 34, padding: "0 12px", gap: 8 }}>
+        <div ref={menu} className="flex" style={{ position: "relative", gap: 10 }}>
+          <button type="button" className="lg-btn lg-btn-secondary" aria-haspopup="menu" aria-expanded={menuOpen === "stages"} onClick={() => setMenuOpen((v) => (v === "stages" ? null : "stages"))} style={{ height: 34, padding: "0 12px", gap: 8 }}>
+            <ListFilter size={15} strokeWidth={1.8} />
+            {stage.id === "all" ? "Filter" : stage.label}
+            <ChevronDown size={14} strokeWidth={1.8} />
+          </button>
+          {menuOpen === "stages" && (
+            <div role="menu" className="lg-menu" style={{ position: "absolute", left: 0, top: 40, zIndex: 20, width: 220, padding: 8 }}>
+              <div style={{ padding: "6px 8px", fontSize: 13, color: "var(--text-3)" }}>Stage</div>
+              {view.counts.map((c) => (
+                <Link
+                  key={c.id}
+                  role="menuitem"
+                  href={href(view.day, c.id)}
+                  onClick={() => setMenuOpen(null)}
+                  className="lg-menu-item"
+                  style={{ textDecoration: "none", ...(c.id === stage.id ? { background: "var(--surface-2)", color: "var(--text)" } : {}) }}
+                >
+                  <span style={{ flex: 1 }}>{c.id === "all" ? "All stages" : c.label}</span>
+                  <span className="tnum" style={{ color: "var(--text-3)" }}>
+                    {c.count}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+          <button type="button" className="lg-btn lg-btn-secondary" aria-haspopup="menu" aria-expanded={menuOpen === "dates"} onClick={() => setMenuOpen((v) => (v === "dates" ? null : "dates"))} style={{ height: 34, padding: "0 12px", gap: 8 }}>
             <CalendarDays size={15} strokeWidth={1.8} />
             {view.day ? filterLabel(view.day, view.today) : "All dates"}
             <ChevronDown size={14} strokeWidth={1.8} />
           </button>
-          {dates && (
+          {menuOpen === "dates" && (
             <div role="menu" className="lg-menu" style={{ position: "absolute", right: 0, top: 40, zIndex: 20, width: 220, padding: 8 }}>
               <div style={{ padding: "6px 8px", fontSize: 13, color: "var(--text-3)" }}>Generated on</div>
               {[{ day: null as string | null, label: "All dates" }, ...view.days].map((d) => (
@@ -355,7 +433,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                   key={d.day ?? "all"}
                   role="menuitem"
                   href={href(d.day, view.tab)}
-                  onClick={() => setDates(false)}
+                  onClick={() => setMenuOpen(null)}
                   className="lg-menu-item"
                   style={{ textDecoration: "none", ...(d.day === view.day ? { background: "var(--surface-2)", color: "var(--text)" } : {}) }}
                 >
@@ -377,7 +455,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                     clearTimeout(picking.current);
                     if (!isDay(picked) || picked < FIRST_DAY || picked > view.today) return;
                     picking.current = setTimeout(() => {
-                      setDates(false);
+                      setMenuOpen(null);
                       router.push(href(picked, view.tab));
                     }, 700);
                   }}
@@ -424,10 +502,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                   )}
                 </th>
               ))}
+              <th style={cell} aria-label="Remove" />
             </tr>
           </thead>
           <tbody>
-            {view.rows.length === 0 && (
+            {listed.length === 0 && (
               <tr>
                 <td style={cell} />
                 <td colSpan={span} style={{ ...cell, height: ROW * 3, color: "var(--text-3)" }}>
@@ -455,7 +534,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
               </tr>
             )}
             {GROUPS.map((g) => {
-              const rows = view.rows.filter((r) => groupIn(r.home ?? r.group) === g.id);
+              const rows = listed.filter((r) => groupIn(r.home ?? r.group) === g.id);
               if (!rows.length) return null;
               return [
                 <tr key={g.id}>
@@ -616,6 +695,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                           )}
                         </td>
                       )}
+                      <td style={{ ...cell, padding: 0 }}>
+                        <button type="button" className="row-remove" aria-label={`Remove ${r.cells[0]}`} title="Remove from the pipeline" onClick={() => void remove(r)}>
+                          <X size={15} strokeWidth={1.8} />
+                        </button>
+                      </td>
                     </tr>
                   );
                   if (!on) return [line];
@@ -671,10 +755,10 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
         </table>
       </div>
 
-      {view.rows.length < view.total && (
+      {listed.length < total && (
         <div style={{ padding: "12px 20px", background: "var(--surface)", borderBottom: "1px solid var(--line)" }}>
           <button type="button" className="lg-btn lg-btn-secondary" disabled={busy} onClick={more}>
-            Show {Math.min(PAGE_SIZE, view.total - view.rows.length)} more
+            Show {Math.min(PAGE_SIZE, total - listed.length)} more
           </button>
         </div>
       )}
@@ -712,7 +796,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
         <span style={{ alignSelf: "stretch", borderLeft: "1px solid var(--line)" }} />
         <span style={{ flex: 1 }} />
         <span className="tnum" style={{ flex: "none", padding: "0 20px", fontSize: 13, color: "var(--text-3)" }}>
-          Showing {view.rows.length} of {view.total}
+          Showing {listed.length} of {total}
         </span>
       </nav>
     </div>

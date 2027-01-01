@@ -448,6 +448,13 @@ html:has(.lg-app) ::-webkit-scrollbar-thumb:hover {
 .row-hover { transition: background var(--t); }
 .row-hover:hover { background: var(--tint-2); }
 .row-hover:active { background: var(--tint-3); }
+/* The X at the end of a pipeline row. */
+.row-remove {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 35px; padding: 0;
+  color: var(--text-4); background: transparent; border: 0; cursor: pointer; transition: color var(--t);
+}
+.row-hover:hover .row-remove { color: var(--text-2); }
+.row-hover .row-remove:hover, .row-remove:focus-visible { color: var(--danger); }
 
 /* A LinkedIn lead: the name turns green once its profile has been opened. */
 .lg-lead { color: var(--text); text-decoration: none; }

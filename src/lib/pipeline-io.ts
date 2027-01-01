@@ -273,7 +273,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     rows,
     total: shown.length,
     counts: stageCounts(channel, onDay),
-    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: b.box ? firstsOn(b.box, all.flatMap((r) => r.worked ?? []), today) : firstsToday(channel, b, events, today) })),
+    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: b.box ? firstsOn(b.box, Array.from(history.values()).map((past) => replay(past)), today) : firstsToday(channel, b, events, today) })),
     days: days.slice(0, 7).map((d) => ({ day: d, label: filterLabel(d, today) })),
     day,
     tab,
@@ -344,6 +344,31 @@ export async function setStage(userId: string, channelId: ChannelId, leadId: str
   await save(userId, channelId, leadId, at.state, r, `Stage set to ${channel.stages.find((s) => s.id === stage)?.label ?? stage}`, at.note, now);
   return true;
 }
+
+// ---------------------------------------------------------------------------
+// The X on a row
+// ---------------------------------------------------------------------------
+
+/** Moves one lead and its entry from one `deletedAt` to another, together. */
+async function setAside(userId: string, channel: ChannelId, leadId: string, from: Date | null, to: Date | null): Promise<boolean> {
+  const change = { where: { id: leadId, userId, deletedAt: from }, data: { deletedAt: to } };
+  const lead = channel === "linkedin" ? prisma.linkedinLead.updateMany(change) : channel === "instagram" ? prisma.partnerLead.updateMany(change) : prisma.brokerCompany.updateMany(change);
+  const entry = prisma.pipelineEntry.updateMany({ where: { userId, channel, leadId, deletedAt: from }, data: { deletedAt: to } });
+  const [a, b] = await prisma.$transaction([lead, entry]);
+  return a.count + b.count > 0;
+}
+
+/** Take a lead off the pipeline. The row and everything written about it stay
+ *  in the database, so it never comes back from a later search either. Gives
+ *  the moment it was done, which is what puts it back. Null when the lead
+ *  isn't in this pipeline. */
+export async function removeLead(userId: string, channelId: ChannelId, leadId: string, now = new Date()): Promise<Date | null> {
+  if (!(await standing(userId, channelId, leadId))) return null;
+  return (await setAside(userId, channelId, leadId, null, now)) ? now : null;
+}
+
+/** Undo: only what that one removal set aside comes back. */
+export const restoreLead = (userId: string, channelId: ChannelId, leadId: string, removedAt: Date): Promise<boolean> => setAside(userId, channelId, leadId, removedAt, null);
 
 // ---------------------------------------------------------------------------
 // Boxes: Broker
