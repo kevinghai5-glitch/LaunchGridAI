@@ -1,8 +1,8 @@
 "use client";
 
 // What the Broker pipeline writes for him, one click per step: the emails and
-// the LinkedIn messages, the bottom of every email and the two inboxes they go
-// from in turns. Saved and laid out like the Instagram DM templates. Nothing
+// the LinkedIn messages, the bottom of every email and the two inboxes he
+// sends from. Saved and laid out like the Instagram DM templates. Nothing
 // is ever sent from here.
 
 import { useState, type ReactNode } from "react";

@@ -16,7 +16,7 @@ import { scanSiteWith } from "@/lib/lead-gen";
 import { extractOwnersRegex } from "@/lib/owner-name";
 import { CHANNELS, NO_EMAIL, actionFor, offLimits, type Mail, type Reach, type Via } from "@/lib/pipeline";
 import { boxesOf, nextDoes, nextOf, replay, stageNow, type PastAction } from "@/lib/pipeline-boxes";
-import { STARTING_MESSAGES, checkMessages, clickFor, emailTo, fillMessage, firstNameOf, gmailUrl, hintFor, nextInbox, otherInbox, type Messages, type Recipient } from "@/lib/broker-messages";
+import { PER_INBOX, STARTING_MESSAGES, checkMessages, clickFor, emailTo, fillMessage, firstNameOf, gmailUrl, hintFor, inboxesOf, type Messages, type Recipient } from "@/lib/broker-messages";
 import { FINDER_READS, REGISTRY, datagmaRead, finderSubject, getprospectRead, hunterRead, mcIn, nameParts, officerLeader, prospeoRead, qevRead, registryAsk, registryPick, usdotIn } from "@/lib/broker-email";
 import {
   BAND,
@@ -892,11 +892,16 @@ check("F10c the find page hands its companies to the pipeline under it, and open
 
   {
     const day = "2027-01-02";
-    const sent: { from: string; day: string }[] = [];
-    for (let i = 0; i < 40; i++) sent.push({ from: nextInbox(mine, sent, day), day });
-    eq("J7 the two inboxes take turns: 40 emails are 20 from each", [sent.slice(0, 4).map((s) => s.from), sent.filter((s) => s.from === mine.inboxA).length], [[mine.inboxA, mine.inboxB, mine.inboxA, mine.inboxB], 20]);
-    eq("J7b one undone goes to the same inbox again", nextInbox(mine, sent.slice(0, 3).filter((_, i) => i !== 1), day), mine.inboxB);
-    eq("J7c the next day goes on with the other one, and a changed inbox starts clean", [nextInbox(mine, [{ from: mine.inboxA, day }], "2027-01-03"), nextInbox({ inboxA: "new@one.example", inboxB: mine.inboxB }, [{ from: mine.inboxA, day }], day), otherInbox(mine, mine.inboxA)], [mine.inboxB, "new@one.example", mine.inboxB]);
+    const sent = Array.from({ length: 23 }, (_, i) => ({ from: i < 20 ? mine.inboxA : mine.inboxB, day }));
+    const counts = (...a: Parameters<typeof inboxesOf>) => inboxesOf(...a).map((x) => [x.address, x.sent]);
+    eq("J7 he picks the inbox, and sees how many each has sent today", [counts(mine, sent, day), counts(mine, sent.slice(1), day), PER_INBOX], [[[mine.inboxA, 20], [mine.inboxB, 3]], [[mine.inboxA, 19], [mine.inboxB, 3]], 20]);
+    eq("J7b both start at 0 the next day, a changed inbox starts at 0, and there is none before they are filled in", [counts(mine, sent, "2027-01-03"), counts({ ...mine, inboxB: "new@two.example" }, sent, day), counts(STARTING_MESSAGES, sent, day)], [[[mine.inboxA, 0], [mine.inboxB, 0]], [[mine.inboxA, 20], ["new@two.example", 0]], []]);
+    const cells = read("src/components/pipeline/BoxCells.tsx");
+    const sheet = read("src/components/pipeline/PipelineSheet.tsx");
+    check("J7c an email always asks first, and nothing opens until an inbox is picked", /if \(does === "email" && !clickFor\([^;]*\.stop\) return setAsking\(/.test(sheet) && /onPick=\{sendFrom\}/.test(sheet));
+    check("J7d an inbox that has sent its emails for the day can't be picked", /const full = sent >= PER_INBOX;/.test(cells) && /disabled=\{full \|\| picked\}/.test(cells));
+    check("J7f the company is read again when he picks: an address that changed meanwhile is never written to", /const row = asking && view\.rows\.find\(\(r\) => r\.id === asking\.row\.id\);/.test(sheet) && /row\.kept\?\.to\.email !== asking\.row\.kept\?\.to\.email\) return void toast\.error/.test(sheet));
+    check("J7e an email undone isn't counted", /where: \{ userId, channel: channelId, deletedAt: null \}, orderBy[^]*inboxes: inboxesOf\(messages, events\./.test(read("src/lib/pipeline-io.ts")));
   }
 
   const click = (...a: Parameters<typeof clickFor>) => {
@@ -905,6 +910,7 @@ check("F10c the find page hands its companies to the pipeline under it, and open
   };
   const link = it.href;
   eq("J8 what one click does, with an owner", (["email", "request", "message", "day7"] as const).map((d) => click(d, it, mine, mine.inboxA)), [["https://mail.google.com/mail/", null, true], [link, null, true], [link, "Appreciate the add, ", true], [link, "Dana, last one from ", true]]);
+  eq("J8j the short message names the inbox the email opened from", [mine.inboxA, mine.inboxB].map((inbox) => { const c = clickFor("email", it, mine, inbox); return [c.said, new URL(c.open ?? "").searchParams.get("authuser")]; }), ["jo@one.example", "jo@two.example"].map((x) => [`email opened from ${x}, press Send in Gmail`, x]));
   eq("J8b with none found LinkedIn only opens the search, and ticks nothing", (["request", "message", "day7"] as const).map((d) => click(d, nobody, mine, mine.inboxA)[2]), [false, false, false]);
   eq("J8c …but the email still goes", click("email", nobody, mine, mine.inboxA)[2], true);
   eq("J8d a guess, no address, or no inbox yet: nothing opens and nothing is ticked", [clickFor("guess", it, mine, mine.inboxA), clickFor("email", { ...it, email: null }, mine, mine.inboxA), clickFor("email", it, STARTING_MESSAGES, "")].map((c) => [c.open, c.copy, c.tick, Boolean(c.stop)]), Array.from({ length: 3 }, () => [null, null, false, true]));

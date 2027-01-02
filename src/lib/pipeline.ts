@@ -8,7 +8,7 @@
 // scripts/verify-pipeline.ts proves all of it offline. pipeline-io.ts is the
 // part that touches the database.
 
-import type { Does, Messages, Recipient } from "@/lib/broker-messages";
+import type { Inbox, Does, Messages, Recipient } from "@/lib/broker-messages";
 import type { Box } from "@/lib/pipeline-boxes";
 
 export const CHANNEL_IDS = ["linkedin", "instagram", "broker"] as const;
@@ -208,7 +208,7 @@ const BROKER: Channel = {
   quickPicks: [],
   bars: [
     { label: "Connects today", goal: 20, box: "linkedin" },
-    { label: "Emails today", goal: 15, box: "email" },
+    { label: "Emails today", goal: 40, box: "email" },
   ],
   weekendToMonday: false,
   boxes: true,
@@ -697,8 +697,8 @@ export interface PipelineView {
   summary: string;
   /** False when the channel has no leads at all. */
   any: boolean;
-  /** Broker: his saved texts, and the inbox the next email goes from. */
-  writing?: { messages: Messages; inbox: string };
+  /** Broker: his saved texts, and the inboxes an email can go from. */
+  writing?: { messages: Messages; inboxes: Inbox[] };
   /** The lead that was just changed, whatever day or tab is showing. */
   changed?: PipelineRow;
 }

@@ -202,19 +202,19 @@ export function emailTo(to: Recipient, m: Messages): { subject: string; body: st
   return { subject: fillMessage(subject, to), body: [text, m.footer].map((t) => fillMessage(t, to)).filter(Boolean).join("\n\n") };
 }
 
-export const otherInbox = (m: Pick<Messages, "inboxA" | "inboxB">, from: string): string => (from === m.inboxA ? m.inboxB : m.inboxA);
+/** The most emails one inbox sends in a day (owner ruling, 2027-01-01). */
+export const PER_INBOX = 20;
 
-/** The inbox the next email goes from. They take turns: the one with fewer
- *  today, or the one that wasn't used last. `sent` is oldest first, without
- *  the ones that were undone. */
-export function nextInbox(m: Pick<Messages, "inboxA" | "inboxB">, sent: readonly { from: string; day: string }[], today: string): string {
-  const mine = sent.filter((s) => s.from === m.inboxA || s.from === m.inboxB);
-  const count = (from: string): number => mine.filter((s) => s.from === from && s.day === today).length;
-  const [a, b] = [count(m.inboxA), count(m.inboxB)];
-  if (a !== b) return a < b ? m.inboxA : m.inboxB;
-  const last = mine[mine.length - 1];
-  return last ? otherInbox(m, last.from) : m.inboxA;
+/** An inbox he can send from, and how many emails were opened from it today. */
+export interface Inbox {
+  address: string;
+  sent: number;
 }
+
+/** His two inboxes, always in the same order. `sent` is without the emails that
+ *  were undone. */
+export const inboxesOf = (m: Pick<Messages, "inboxA" | "inboxB">, sent: readonly { from: string; day: string }[], today: string): Inbox[] =>
+  Array.from(new Set([m.inboxA, m.inboxB].filter(Boolean))).map((address) => ({ address, sent: sent.filter((s) => s.from === address && s.day === today).length }));
 
 /** What a click on a step does. "guess" is an address nobody confirmed: it is
  *  never written to for him. */
@@ -247,7 +247,7 @@ export function clickFor(does: Does, to: Recipient, m: Messages, inbox: string):
     if (!m.footer.trim()) return { ...NOTHING, stop: "Add the bottom of your email first" };
     if (!inbox) return { ...NOTHING, stop: "fill in Messages at the bottom of the Broker page first" };
     const { subject, body } = emailTo(to, m);
-    return { ...NOTHING, open: gmailUrl(inbox, to.email, subject, body), tick: true, from: inbox, said: "email opened, press Send in Gmail" };
+    return { ...NOTHING, open: gmailUrl(inbox, to.email, subject, body), tick: true, from: inbox, said: `email opened from ${inbox}, press Send in Gmail` };
   }
   if (does === "guess") return { ...NOTHING, stop: "only a guessed address. If you email it, tick Email sent in the stage menu" };
   const tick = to.owner !== null;
@@ -258,7 +258,7 @@ export function clickFor(does: Does, to: Recipient, m: Messages, inbox: string):
 
 /** What pointing at a step says a click will do. */
 export function hintFor(does: Does, to: Pick<Recipient, "owner">): string {
-  if (does === "email") return "Opens the email in Gmail, ready to send";
+  if (does === "email") return "Pick the inbox, and the email opens in Gmail, ready to send";
   if (does === "guess") return "Only a guessed address. If you email it, tick Email sent in the stage menu";
   if (does !== "request") return to.owner ? "Copies the message and opens LinkedIn" : "Copies the message and opens LinkedIn. Once it's sent, tick it in the stage menu";
   return to.owner ? "Opens LinkedIn and ticks Request sent" : "No owner was found. Opens LinkedIn so you can look for them. Once it's sent, tick Request sent in the stage menu";

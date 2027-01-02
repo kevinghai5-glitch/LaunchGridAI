@@ -21,8 +21,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, ChevronLeft, ListFilter, Linkedin, Mail as MailIcon, X } from "lucide-react";
 import { toast } from "sonner";
-import { BoxCell, CompanyCell, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
-import { clickFor, otherInbox, type Does } from "@/lib/broker-messages";
+import { BoxCell, CompanyCell, InboxMenu, MailCell, StageCell, StepCell } from "@/components/pipeline/BoxCells";
+import { clickFor, type Does } from "@/lib/broker-messages";
 import { BOXES, stepsOf } from "@/lib/pipeline-boxes";
 import { CHANNELS, GROUPS, MAX_NOTE, PAGE_SIZE, dayLabel, dayOf, filterLabel, groupLabel, isDay, noteColumn, readNote, readingLine, stageOf, type ChannelId, type Group, type PipelineRow, type PipelineView, type Via } from "@/lib/pipeline";
 
@@ -66,7 +66,11 @@ const SHOWN = new WeakSet<PipelineView>();
 /** A row, the group it was in when the page was opened, and when it was read, if
  *  that was after a change made here. */
 type HeldRow = PipelineRow & { home?: Group; at?: number };
-type HeldView = Omit<PipelineView, "rows"> & { rows: HeldRow[] };
+type HeldView = Omit<PipelineView, "rows"> & {
+  rows: HeldRow[];
+  /** When `writing` was read, if that was after the page itself. */
+  heard?: number;
+};
 /** The same page read again: every row stays where it is, with what is now
  *  known about it, and any new ones go after them. */
 function inPlace(v: HeldView, next: PipelineView): HeldView {
@@ -78,7 +82,9 @@ function inPlace(v: HeldView, next: PipelineView): HeldView {
     return now && (r.at ?? 0) <= next.at ? { ...now, home: r.home ?? r.group } : r;
   });
   const all = [...rows, ...next.rows.filter((r) => !here.has(r.id))];
-  return { ...next, rows: all, total: Math.max(next.total, all.length) };
+  // So are the texts and the counts of an email saved here since.
+  const texts = (v.heard ?? 0) > next.at ? { writing: v.writing, heard: v.heard } : {};
+  return { ...next, ...texts, rows: all, total: Math.max(next.total, all.length) };
 }
 
 /** The first day a list could have been made. */
@@ -140,9 +146,14 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   const sends = useRef(0);
   /** The step just clicked. */
   const inHand = useRef({ id: "", at: 0 });
-  /** Broker: the inbox the next email goes from. It changes with the click, so
-   *  two quick ones still take turns. */
-  const inbox = useRef(initial.writing?.inbox ?? "");
+  /** Broker: the email that was clicked, until he has picked its inbox. */
+  /** The inboxes of emails that are still being ticked, so the count is right at
+   *  once. */
+  const [going, setGoing] = useState<readonly string[]>([]);
+  /** The inbox picked for each company. An email ticked by hand after all, when
+   *  saving it had failed, still counts for that one. */
+  const picked = useRef(new Map<string, string>());
+  const [asking, setAsking] = useState<{ row: PipelineRow; anchor: HTMLElement } | null>(null);
   /** Rows taken off with the X. They go at once, and a page that was read
    *  before that can't bring them back. */
   const [gone, setGone] = useState<readonly string[]>([]);
@@ -176,7 +187,6 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     // One the Back button brought back gives way to the page read after it.
     shown.current = old ? null : initial;
     sends.current++;
-    inbox.current = initial.writing?.inbox ?? "";
     if (same) {
       setView((v) => inPlace(v, initial));
       return;
@@ -307,13 +317,12 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       return false;
     }
     const { counts, bars, today, day, tab, at, writing: texts } = body.view;
-    if (turn === sends.current && texts) inbox.current = texts.inbox;
     setView((v) => ({
       ...v,
       // Two rows saved at once: the last one sent has the totals. They are for
       // the day and stage it was sent from.
       ...(turn === sends.current && day === v.day && tab === v.tab ? { counts, bars, today } : {}),
-      ...(texts ? { writing: texts } : {}),
+      ...(texts && at >= (v.heard ?? 0) ? { writing: texts, heard: at } : {}),
       rows: v.rows.map((r) => (r.id === now.id ? { ...now, home: r.home ?? r.group, at } : r)),
     }));
     const undo = body.undo;
@@ -334,21 +343,43 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
     return ok;
   };
 
-  /** One click on a step with a text written for it: copy it, open the tab, tick
-   *  the step. Nothing is sent, and nothing is ticked if the tab was blocked. */
-  const doStep = (row: PipelineRow, via: Via, does: Does, step: number): void => {
+  /** A click on a step with a text written for it. An email first asks which
+   *  inbox it goes from, unless there is a reason it can't be opened. */
+  const doStep = (row: PipelineRow, via: Via, does: Does, step: number, anchor: HTMLElement): void => {
+    if (!row.kept || !view.writing) return;
+    const { messages } = view.writing;
+    if (does === "email" && !clickFor(does, row.kept.to, messages, messages.inboxA).stop) return setAsking({ row, anchor });
+    openStep(row, via, does, step, messages.inboxA);
+  };
+
+  /** Copy the text, open the tab, tick the step. Nothing is sent, and nothing is
+   *  ticked if the tab was blocked. */
+  const openStep = (row: PipelineRow, via: Via, does: Does, step: number, inbox: string): void => {
     // A double click is one click: it never opens a second tab.
     if (!row.kept || !view.writing || (inHand.current.id === row.id && Date.now() - inHand.current.at < 600)) return;
-    const { messages } = view.writing;
     const name = row.cells[0];
-    const click = clickFor(does, row.kept.to, messages, inbox.current);
+    const click = clickFor(does, row.kept.to, view.writing.messages, inbox);
     if (click.stop) return void toast.error(`${name}: ${click.stop}`);
     if (click.copy) copyNow(click.copy);
     if (click.open && !openTab(click.open)) return void toast.error(`${name}: your browser blocked the new tab. Allow pop-ups for this page and click again.`);
-    if (click.from) inbox.current = otherInbox(messages, click.from);
     inHand.current = { id: row.id, at: Date.now() };
-    if (click.tick) void act(row, { box: via, step, on: true, ...sentTo(via, true, row), ...(click.from ? { from: click.from } : {}) }, `${name}: ${click.said}`, true);
-    else toastTillSeen(`${name}: ${click.said}`);
+    if (!click.tick) return toastTillSeen(`${name}: ${click.said}`);
+    const { from } = click;
+    if (from) {
+      picked.current.set(row.id, from);
+      setGoing((all) => [...all, from]);
+    }
+    void act(row, { box: via, step, on: true, ...sentTo(via, true, row) }, `${name}: ${click.said}`, true).finally(() => from && setGoing((all) => all.filter((_, i) => i !== all.indexOf(from))));
+  };
+
+  /** He picked an inbox. The company is read again: Find emails may have changed
+   *  its address while the question was open. */
+  const sendFrom = (inbox: string): void => {
+    const row = asking && view.rows.find((r) => r.id === asking.row.id);
+    const email = row?.kept?.boxes.email;
+    if (!asking || !row) return;
+    if (email?.does !== "email" || typeof email.next !== "number" || row.kept?.to.email !== asking.row.kept?.to.email) return void toast.error(`${row.cells[0]}: this company just changed, so nothing was opened. Look at it and click again.`);
+    openStep(row, "email", "email", email.next, inbox);
   };
 
   /** The X. The row goes at once; Undo puts it back where it was. */
@@ -442,7 +473,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
   };
   const copy = (row: PipelineRow) => copyText(row.action.copy, row.action.copied);
   /** The address on screen is the one the email went to. */
-  const sentTo = (via: Via, tick: boolean, row: PipelineRow): { to?: string } => (via === "email" && tick && row.kept?.mail.email ? { to: row.kept.mail.email } : {});
+  const sentTo = (via: Via, tick: boolean, row: PipelineRow): { to?: string; from?: string } => {
+    if (via !== "email" || !tick || !row.kept?.mail.email) return {};
+    const from = picked.current.get(row.id);
+    return { to: row.kept.mail.email, ...(from ? { from } : {}) };
+  };
 
   const columns = [...channel.columns, ...(channel.boxes ? ["Stage", "LinkedIn", "Email sent"] : ["Generated", "Stage"]), "Last touch", noteColumn(channel), "Next step"];
   const span = columns.length + 1;
@@ -669,9 +704,9 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                               row={r}
                               kept={kept}
                               busy={wait}
-                              onDo={() => {
+                              onDo={(anchor) => {
                                 const box = kept.boxes[via];
-                                if (box?.does && typeof box.next === "number") doStep(r, via, box.does, box.next);
+                                if (box?.does && typeof box.next === "number") doStep(r, via, box.does, box.next, anchor);
                               }}
                               onClick={(tick) => act(r, { box: via, on: tick, ...sentTo(via, tick, r) }, tick ? `${r.cells[0]}: ${kept.owes ? `marked as answered ${via === "email" ? "by email" : "on LinkedIn"}` : "ticked as sent"}` : `${r.cells[0]}: ${kept.boxes[via]?.offs} unticked`)}
                               style={cell}
@@ -759,7 +794,7 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
                         </td>
                       )}
                       {kept ? (
-                        <StepCell row={r} kept={kept} today={view.today} busy={wait} onDo={() => kept.does && kept.via && doStep(r, kept.via, kept.does, kept.boxes[kept.via]?.ticked ?? 0)} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
+                        <StepCell row={r} kept={kept} today={view.today} busy={wait} onDo={(anchor) => kept.does && kept.via && doStep(r, kept.via, kept.does, kept.boxes[kept.via]?.ticked ?? 0, anchor)} onCopy={() => copy(r)} onDate={(date) => act(r, { date }, `${r.cells[0]}: ${dayLabel(date)}`)} style={{ ...cell, color: quiet }} />
                       ) : (
                         <td style={{ ...cell, color: quiet }}>
                           {r.action.href ? (
@@ -879,6 +914,9 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
           Showing {listed.length} of {total}
         </span>
       </nav>
+      {asking && view.writing && (
+        <InboxMenu key={asking.row.id} company={asking.row.cells[0]} anchor={asking.anchor} inboxes={view.writing.inboxes.map((x) => ({ ...x, sent: x.sent + going.filter((from) => from === x.address).length }))} onPick={sendFrom} onClose={() => setAsking(null)} />
+      )}
     </div>
   );
 }

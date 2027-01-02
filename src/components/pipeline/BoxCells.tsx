@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, Info, Linkedin, Mail as MailIcon } from "lucide-react";
 import { CHANNELS, NO_EMAIL, dayLabel, stageOf, type Kept, type PipelineRow, type Via } from "@/lib/pipeline";
-import { hintFor } from "@/lib/broker-messages";
+import { PER_INBOX, hintFor, type Inbox } from "@/lib/broker-messages";
 import { BOXES, BOX_NAME, OUTCOMES, stepsOf, type Box } from "@/lib/pipeline-boxes";
 
 const BARE: CSSProperties = { font: "inherit", background: "transparent", border: 0 };
@@ -282,9 +282,79 @@ export function StageCell({
   );
 }
 
+const ASK = { width: 320, height: 114 };
+
+/** Which inbox an email goes from, under the step that was clicked. One that
+ *  has sent its emails for the day can't be picked. */
+export function InboxMenu({ company, anchor, inboxes, onPick, onClose }: { company: string; anchor: HTMLElement; inboxes: readonly Inbox[]; onPick: (address: string) => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState(false);
+  const [at] = useState(() => {
+    const r = anchor.getBoundingClientRect();
+    // Above the row near the bottom: the message about the last email is there.
+    const under = r.bottom + 6 + ASK.height < window.innerHeight - 150;
+    return { left: Math.max(12, Math.min(r.left, window.innerWidth - ASK.width - 12)), top: under ? r.bottom + 6 : Math.max(8, r.top - 6 - ASK.height) };
+  });
+  const close = useRef(onClose);
+  close.current = onClose;
+  useClose(true, onClose);
+  useEffect(() => {
+    box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && close.current();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      close.current();
+      anchor.focus({ preventScroll: true });
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [anchor]);
+  // It stays a moment longer, so a double click never lands on the row under it.
+  useEffect(() => {
+    if (!picked) return;
+    const t = setTimeout(() => close.current(), 300);
+    return () => clearTimeout(t);
+  }, [picked]);
+  return (
+    <div ref={box} role="menu" aria-label={`Send from, ${company}`} className="lg-menu" style={{ position: "fixed", left: at.left, top: at.top, zIndex: 40, width: ASK.width, padding: "6px 0", fontSize: 14, background: "var(--surface-2)", borderColor: "var(--line-bright)" }}>
+      <div className="flex items-center" style={{ height: 30, padding: "0 12px", fontSize: 12, color: "var(--text-3)" }}>
+        Send from
+      </div>
+      {inboxes.map(({ address, sent }) => {
+        const full = sent >= PER_INBOX;
+        return (
+          <button
+            key={address}
+            type="button"
+            role="menuitem"
+            disabled={full || picked}
+            title={full ? "Done for today" : undefined}
+            className={full ? undefined : "row-hover"}
+            onClick={() => {
+              setPicked(true);
+              onPick(address);
+            }}
+            style={{ ...ITEM, height: 36, color: full ? "var(--text-4)" : "var(--text)", cursor: full ? "default" : "pointer" }}
+          >
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{address}</span>
+            <span className="tnum" style={{ flex: "none", fontSize: 12, color: full ? "var(--text-4)" : "var(--text-3)" }}>
+              {sent} of {PER_INBOX}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** One click for the next step on LinkedIn or by email. `onDo` is for a step
  *  with a text written for it: it opens and ticks at once. */
-export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: Via; row: PipelineRow; kept: Kept; busy: boolean; onDo: () => void; onClick: (on: boolean) => void; style: CSSProperties }) {
+export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: Via; row: PipelineRow; kept: Kept; busy: boolean; onDo: (at: HTMLElement) => void; onClick: (on: boolean) => void; style: CSSProperties }) {
   const box: Box | null = kept.boxes[via];
   if (!box) return <td style={style} title={via === "linkedin" ? "Freight is email only" : kept.mail.as === "canada" ? NO_EMAIL : "No email for this company"} />;
   const { done, due, next, does, offs } = box;
@@ -308,7 +378,7 @@ export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: V
         aria-label={`${BOX_NAME[via]}, ${row.cells[0]}: ${says}`}
         title={next === null && !due ? says : `${BOX_NAME[via]}: ${says}`}
         disabled={busy}
-        onClick={() => (does ? onDo() : onClick(next !== null))}
+        onClick={(e) => (does ? onDo(e.currentTarget) : onClick(next !== null))}
         className="flex items-center justify-center"
         style={{ ...BARE, width: "100%", height: 35, cursor: busy ? "default" : "pointer", opacity: busy ? 0.4 : 1 }}
       >
@@ -320,7 +390,7 @@ export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: V
 
 /** The next step, and the day it waits for. The day opens a calendar. A step
  *  with a text written for it is done with that one click. */
-export function StepCell({ row, kept, today, busy, onDo, onCopy, onDate, style }: { row: PipelineRow; kept: Kept; today: string; busy: boolean; onDo: () => void; onCopy: () => void; onDate: (day: string) => void; style: CSSProperties }) {
+export function StepCell({ row, kept, today, busy, onDo, onCopy, onDate, style }: { row: PipelineRow; kept: Kept; today: string; busy: boolean; onDo: (at: HTMLElement) => void; onCopy: () => void; onDate: (day: string) => void; style: CSSProperties }) {
   const field = useRef<HTMLInputElement>(null);
   const wait = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(wait.current), []);
@@ -332,7 +402,7 @@ export function StepCell({ row, kept, today, busy, onDo, onCopy, onDate, style }
     <td style={{ ...style, position: "relative" }}>
       <span className="flex items-center" style={{ gap: 6 }}>
         {does ? (
-          <button type="button" disabled={busy} onClick={onDo} title={hintFor(does, kept.to)} className="lg-dashed-link" style={plain}>
+          <button type="button" disabled={busy} onClick={(e) => onDo(e.currentTarget)} title={hintFor(does, kept.to)} className="lg-dashed-link" style={plain}>
             {step}
           </button>
         ) : row.action.href ? (

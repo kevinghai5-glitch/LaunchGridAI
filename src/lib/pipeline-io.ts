@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { emailStanding, emailWords, findOwnerUrl, inCanada, linkedinSearchUrl } from "@/lib/broker";
-import { nextInbox, type Recipient } from "@/lib/broker-messages";
+import { inboxesOf, type Recipient } from "@/lib/broker-messages";
 import { brokerMessages } from "@/lib/broker-messages-io";
 import { partnerTemplates } from "@/lib/partner-io";
 import { fillTemplate, typeName } from "@/lib/partner-leads";
@@ -315,7 +315,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     tab,
     summary: summaryLine(arrange(channel, all, today)),
     any: all.length > 0,
-    ...(messages ? { writing: { messages, inbox: nextInbox(messages, events.flatMap((e) => (e.sentFrom ? [{ from: e.sentFrom, day: dayOf(e.createdAt) }] : [])), today) } } : {}),
+    ...(messages ? { writing: { messages, inboxes: inboxesOf(messages, events.flatMap((e) => (e.sentFrom ? [{ from: e.sentFrom, day: dayOf(e.createdAt) }] : [])), today) } } : {}),
     ...(changed ? { changed: rowOf(changed) } : {}),
   };
 }

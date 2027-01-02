@@ -246,7 +246,7 @@ eq("E0c a note there is never read: no quick picks and no rules", [broker.quickP
   eq("E9b Follow up and Reply use whichever was used last", [FOLLOW_UP, REPLY].map((s) => [actionFor(broker, s, reach, "email").copy, actionFor(broker, s, reach, "linkedin").href]), Array(2).fill(["jo@example.com", reach.href]));
   eq("E9c everything else opens the LinkedIn link", ["connect", "check", "message", "prep", "deal"].map((s) => actionFor(broker, s, reach, "email")), Array(5).fill({ href: reach.href, copy: null, copied: null }));
   eq("E9d with no found address nothing is copied, whatever was used last", actionFor(broker, FOLLOW_UP, guessOnly, "email"), { href: reach.href, copy: null, copied: null });
-  eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 20", "Emails today, 15"]);
+  eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 20", "Emails today, 40"]);
 }
 // ── F: groups, order and counts ─────────────────────────────────────────────
 {
@@ -622,7 +622,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   const day = [work(request).s, work([["box", "linkedin", "2026-12-25"], ["box", "email", SAT]]).s, work([["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["email", "follow1", SAT]]).s, work([...request, ["box", "linkedin", SAT]]).s];
   eq("K11 today's goals count companies first reached today, not follow-ups and not a tick taken back", [firstsOn("linkedin", day, SAT), firstsOn("email", day, SAT)], [1, 1]);
-  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 20, "linkedin"], ["Emails today", 15, "email"]]);
+  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 20, "linkedin"], ["Emails today", 40, "email"]]);
 
   {
     const now = (d: string, h = 20) => new Date(`${d}T${h}:00:00Z`);
@@ -727,7 +727,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   check("K17h the page only moves to a note when it opens, never while other rows are ticked", /useEffect\(\(\) => \{[^}]*box\.current\?\.scrollIntoView\(\{ block: "nearest" \}\);\s+\}, \[editing\]\);/.test(SHEET) && (SHEET.match(/scrollIntoView\(/g) ?? []).length === 1);
   check("K17i rows keep their place when Find emails reads the page again", /if \(same\) \{\s+setView\(\(v\) => inPlace\(v, initial\)\);/.test(SHEET) && /if \(step\.changed && step\.next !== null\) router\.refresh\(\);/.test(FIND));
   check("K17j a sheet left open overnight is read again when it is gone back to", /visibilityState === "visible" && dayOf\(new Date\(\)\) !== initial\.today\) router\.refresh\(\);/.test(SHEET));
-  check("K17k the address on screen is saved with the email, and stays on the row", /\{ to: row\.kept\.mail\.email \}/.test(SHEET) && /worked\.to !== s\.mail\.email/.test(IO));
+  check("K17k the address on screen is saved with the email, and stays on the row", /return \{ to: row\.kept\.mail\.email, \.\.\.\(from \? \{ from \} : \{\}\) \};/.test(SHEET) && /worked\.to !== s\.mail\.email/.test(IO));
   check("K17l an unused box says what a click means while an answer is owed", /kept\.owes\s+\? `not used yet\. Click once you have answered/.test(BOXCELLS));
   check("K17h today's sheet has everyone waiting today, whatever day they were generated", /dayOf\(r\.generatedAt\) === day \|\| \(day === today && forToday\(r\)\)/.test(IO) && /r\.worked !== null && \(\["answer", "today"\]\.includes\(groupOf/.test(IO));
   eq("K18 only Broker is kept with boxes", CHANNEL_IDS.filter((id) => CHANNELS[id].boxes), ["broker"]);
@@ -789,7 +789,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   }
   check("L10 a follow-up that goes out by itself is refused on the server, and so is LinkedIn for freight", /if \(means >= mineOf\(before, box\)\) return \{ undo: null \};/.test(IO) && /if \(freight && box === "linkedin"\) return \{ undo: null \};/.test(IO));
   check("L10b where a company stands is always worked out for today", (IO.match(/\breplay\(/g) ?? []).length === 4 && !/\breplay\((past|live|events)\)/.test(IO) && /\.\.\.made\], today\);/.test(IO));
-  check("L11 the tab opens inside the click, and a blocked one ticks nothing", /const doStep = \(row: PipelineRow[^]*?\): void => \{/.test(SHEET) && /if \(click\.open && !openTab\(click\.open\)\) return void toast\.error/.test(SHEET) && SHEET.indexOf("!openTab(click.open)") < SHEET.indexOf("if (click.tick) void act(row"));
+  check("L11 the tab opens inside the click, and a blocked one ticks nothing", /const doStep = \(row: PipelineRow[^]*?\): void => \{/.test(SHEET) && /if \(click\.open && !openTab\(click\.open\)\) return void toast\.error/.test(SHEET) && SHEET.indexOf("!openTab(click.open)") < SHEET.indexOf("void act(row, { box: via, step, on: true, ...sentTo(via, true, row) }"));
   check("L11b a tick that didn't save says so, and every other one has an Undo", /if \(opened\) toastTillSeen\(`\$\{row\.cells\[0\]\}: the tick didn't save\.[^`]*`, \{ wrong: true \}\);/.test(SHEET) && /if \(said && undo && opened\) toastTillSeen\(said, \{ undo: \(\) => void act\(now, undo\) \}\);/.test(SHEET));
   check("L12 the stage menu only ticks: it opens and copies nothing", !/window\.open|openTab|clipboard|\bonDo\b/.test(BOXCELLS.slice(BOXCELLS.indexOf("export function StageCell"), BOXCELLS.indexOf("/** One click for the next step"))) && /onStep=\{\(via, step, tick\) => act\(r,/.test(SHEET));
   {
