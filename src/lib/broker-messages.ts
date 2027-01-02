@@ -26,7 +26,7 @@ export interface Messages {
 /** The starting texts. The bottom of the emails and the two inboxes are
  *  private, and this code is public, so they are only ever in the database. */
 export const STARTING_MESSAGES: Messages = {
-  itSubject: "Adding you on LinkedIn",
+  itSubject: "LinkedIn + your old tickets",
   itEmail: [
     "{First name}, I'm adding you on LinkedIn too so you know I'm not a bot. I'm the dude in the suit.",
     "Do you want to get paid for your old emails, tickets, docs, etc.? AI companies are buying that stuff to train their models on.",
@@ -242,7 +242,10 @@ const NOTHING: Click = { open: null, copy: null, tick: false, from: null, said: 
 export function clickFor(does: Does, to: Recipient, m: Messages, inbox: string): Click {
   if (does === "email") {
     if (!to.email) return { ...NOTHING, stop: "no email address" };
-    if (!inbox || !m.footer.trim()) return { ...NOTHING, stop: "fill in Messages at the bottom of the Broker page first" };
+    // Who it is from, where he is, and how to say no: the law wants them in
+    // every email, so none opens without them.
+    if (!m.footer.trim()) return { ...NOTHING, stop: "Add the bottom of your email first" };
+    if (!inbox) return { ...NOTHING, stop: "fill in Messages at the bottom of the Broker page first" };
     const { subject, body } = emailTo(to, m);
     return { ...NOTHING, open: gmailUrl(inbox, to.email, subject, body), tick: true, from: inbox, said: "email opened, press Send in Gmail" };
   }

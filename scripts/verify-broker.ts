@@ -855,7 +855,9 @@ check("F10c the find page hands its companies to the pipeline under it, and open
 
 // ── J: the messages ─────────────────────────────────────────────────────────
 {
-  const mine: Messages = { ...STARTING_MESSAGES, footer: "Jo Example\n12½ Example St Unit 5, Toronto ON\nNot your thing? Just say no and I won't email you again.", inboxA: "jo@one.example", inboxB: "jo@two.example" };
+  /** Made up, and laid out like the real one, which is only in the database. */
+  const BOTTOM = ["Jo Example", "12½ Example St Unit 5, Toronto ON", "555-555-0100", 'Yes, this is a cold sales email. Reply "no" and I won\'t email you again.'];
+  const mine: Messages = { ...STARTING_MESSAGES, footer: BOTTOM.join("\n"), inboxA: "jo@one.example", inboxB: "jo@two.example" };
   const it: Recipient = { owner: "Dana Smith", founded: null, freight: false, email: "dana+hi@acme.example", href: "https://www.linkedin.com/in/example", emailed: true };
   const nobody: Recipient = { ...it, owner: null };
   const hauler: Recipient = { ...it, freight: true, founded: 1998 };
@@ -864,7 +866,7 @@ check("F10c the find page hands its companies to the pipeline under it, and open
 
   eq("J1 the first word of the name, without a title", ["Dana Smith", "Dr. Dana Smith", "Mr Dana Smith", "Dr.Dana Smith", "Prof. Dr. Dana Smith", "\"Dana\" Smith", "Jean-Luc Roy", "Élodie Roy", "Drew Park", "Dr.", "  ", "", null].map(firstNameOf), ["Dana", "Dana", "Dana", "Dana", "Dana", "Dana", "Jean-Luc", "Élodie", "Drew", null, null, null, null]);
   eq("J1b an initial or a rank is never how a message opens", ["J. Robert Smith", "A.J. Green", "A.j. Green", "J. Smith", "J. R. Smith", "Capt. John Smith", "Dr. Lopez", "Bo Lee", "AJ Green", "St.John Roy", "Hon Lee", "Hon. Jane Roe", "E. Smith Jr.", "R. Van Dyke", "T. De Leon", "L. St. John", "Van Morris", "Sam Smith III", "Sam Jr."].map(firstNameOf), ["Robert", "AJ", "AJ", null, null, "John", null, "Bo", "AJ", "St.John", "Hon", "Jane", null, null, null, null, "Van", "Sam", "Sam"]);
-  eq("J2 with an owner", [emailTo(it, mine).subject, emailTo(it, mine).body.split("\n")[0], fillMessage(mine.itAccepted, it).split("\n")[0], fillMessage(mine.itDay7, it).slice(0, 25)], ["Adding you on LinkedIn", "Dana, I'm adding you on LinkedIn too so you know I'm not a bot. I'm the dude in the suit.", "Appreciate the add, Dana. I emailed you too, it's probably in spam lol.", "Dana, last one from me lo"]);
+  eq("J2 with an owner", [emailTo(it, mine).subject, emailTo(it, mine).body.split("\n")[0], fillMessage(mine.itAccepted, it).split("\n")[0], fillMessage(mine.itDay7, it).slice(0, 25)], ["LinkedIn + your old tickets", "Dana, I'm adding you on LinkedIn too so you know I'm not a bot. I'm the dude in the suit.", "Appreciate the add, Dana. I emailed you too, it's probably in spam lol.", "Dana, last one from me lo"]);
   eq("J3 with none: Hey at the start, and anywhere else it goes with the comma before it", [emailTo(nobody, mine).body.slice(0, 21), fillMessage(mine.itAccepted, nobody).split("\n")[0], fillMessage(mine.itDay7, nobody).slice(0, 24)], ["Hey, I'm adding you o", "Appreciate the add. I emailed you too, it's probably in spam lol.", "Hey, last one from me lo"]);
   eq("J3b …in any place it can be typed", ["Hi {First name}, quick one", "Hi, {first name}!", "One.\n\n{First name}, two?", "{ First Name } yo"].map((x) => fillMessage(x, nobody)), ["Hi, quick one", "Hi!", "One.\n\nTwo?", "Hey yo"]);
   eq("J4 freight with the year", emailTo(hauler, mine).body.split("\n\n").slice(0, 3), ["Dana, do you want to get paid for your old emails and load notes? AI companies are buying that stuff to train on.", about, "Freight is perfect for it. Every load is a pile of emails and something always goes wrong."]);
@@ -879,8 +881,11 @@ check("F10c the find page hands its companies to the pipeline under it, and open
     const { subject, body } = emailTo({ ...hauler, freight: false }, mine);
     const url = new URL(gmailUrl(mine.inboxB, it.email ?? "", subject, body));
     const got = (k: string) => url.searchParams.get(k);
-    eq("J6 the Gmail link opens a new message from that inbox, to that address", [url.origin + url.pathname, got("authuser"), got("view"), got("fs"), got("to"), got("su")], ["https://mail.google.com/mail/", "jo@two.example", "cm", "1", "dana+hi@acme.example", "Adding you on LinkedIn"]);
-    check("J6b every line break and the ½ come through", got("body") === body && body.includes("\n\n") && body.endsWith("\n12½ Example St Unit 5, Toronto ON\nNot your thing? Just say no and I won't email you again.") && url.href.includes("%C2%BD") && url.href.includes("%0A%0A"));
+    eq("J6 the Gmail link opens a new message from that inbox, to that address", [url.origin + url.pathname, got("authuser"), got("view"), got("fs"), got("to"), got("su")], ["https://mail.google.com/mail/", "jo@two.example", "cm", "1", "dana+hi@acme.example", "LinkedIn + your old tickets"]);
+    check("J6b every line break and the ½ come through", got("body") === body && body.includes("\n\n") && body.endsWith(BOTTOM.join("\n")) && url.href.includes("%C2%BD") && url.href.includes("%0A%0A"));
+    const links = [it, nobody, hauler, { ...hauler, founded: null }].map((to) => clickFor("email", to, mine, mine.inboxA).open ?? "");
+    check("J6e the + in the subject is sent as a +, never read as a space", links.slice(0, 2).every((l) => l.includes("&su=LinkedIn%20%2B%20your%20old%20tickets&") && new URL(l).searchParams.get("su") === "LinkedIn + your old tickets"));
+    eq("J6f the email itself ends in all four lines, IT and freight, with an owner or without", links.map((l) => new URL(l).searchParams.get("body")?.split("\n").slice(-5)), links.map(() => ["", ...BOTTOM]));
     check("J6c nothing in the link is left unencoded", !/[\s"<>½]/.test(gmailUrl(mine.inboxA, "a&b@x.example", "50% & more? #1", body)) && new URL(gmailUrl(mine.inboxA, "a&b@x.example", "50% & more? #1", body)).searchParams.get("su") === "50% & more? #1");
     check("J6d the longest email still fits in a link", gmailUrl(mine.inboxA, it.email ?? "", "s".repeat(150), "It's a word. ".repeat(190)).length < 8000);
   }
@@ -905,6 +910,7 @@ check("F10c the find page hands its companies to the pipeline under it, and open
   eq("J8d a guess, no address, or no inbox yet: nothing opens and nothing is ticked", [clickFor("guess", it, mine, mine.inboxA), clickFor("email", { ...it, email: null }, mine, mine.inboxA), clickFor("email", it, STARTING_MESSAGES, "")].map((c) => [c.open, c.copy, c.tick, Boolean(c.stop)]), Array.from({ length: 3 }, () => [null, null, false, true]));
   eq("J8f someone never emailed is never told they were, with a name or without", [{ ...it, emailed: false }, { ...nobody, emailed: false }, it].map((to) => clickFor("message", to, mine, mine.inboxA).copy?.split("\n").slice(0, 3)), ["Appreciate the add, Dana.", "Appreciate the add.", "Appreciate the add, Dana. I emailed you too, it's probably in spam lol."].map((x) => [x, "", "Short version: do you have a client with 30+ employees that would want to get paid for their old company data? AI companies are buying it."]));
   eq("J8h …however he words it", ["Hi. I emailed you too. It's probably in spam lol. Yo?", "Hi. I emailed you too... it's in spam lol. Yo?", "Hi.\n\nI've emailed you too.\n\nYo?", "Hi. Sent you an email too! Yo?", "Hi! I emailed you too \uD83D\uDE02 Yo?", "Hi. Check your spam. Yo?"].map((itAccepted) => clickFor("message", { ...it, emailed: false }, { ...mine, itAccepted }, mine.inboxA).copy), ["Hi. Yo?", "Hi. Yo?", "Hi.\n\nYo?", "Hi. Yo?", "Hi! Yo?", "Hi. Check your spam. Yo?"]);
+  eq("J8i with nothing at the bottom no email opens, IT or freight, and it says what to do", ["", " \n "].flatMap((footer) => [it, hauler].map((to) => clickFor("email", to, { ...mine, footer }, mine.inboxA))), Array.from({ length: 4 }, () => ({ open: null, copy: null, tick: false, from: null, said: "", stop: "Add the bottom of your email first" })));
   check("J8g with no owner each click says it wasn't ticked, and how to", (["request", "message", "day7"] as const).every((d) => /tick (Request sent|it) in the stage menu$/.test(clickFor(d, nobody, mine, mine.inboxA).said) && /in the stage menu$/.test(hintFor(d, nobody))));
   check("J8e a request copies no note", clickFor("request", it, mine, mine.inboxA).copy === null && hintFor("request", nobody).startsWith("No owner was found"));
 
@@ -917,7 +923,7 @@ check("F10c the find page hands its companies to the pipeline under it, and open
   const migration = read("prisma/migrations/20270101220000_broker_messages/migration.sql");
   check("J9f a pipeline open in another tab takes the new texts", /localStorage\.setItem\("broker-messages"/.test(card) && /e\.key === "broker-messages" && router\.refresh\(\)/.test(read("src/components/pipeline/PipelineSheet.tsx")));
   check("J9d the migration only adds", !/\b(DROP|DELETE FROM|TRUNCATE|UPDATE "|ALTER COLUMN|RENAME)\b/.test(migration) && /CREATE TABLE "BrokerMessages"/.test(migration));
-  check("J9e no real inbox or street address is in this public code", STARTING_MESSAGES.footer === "" && STARTING_MESSAGES.inboxA === "" && STARTING_MESSAGES.inboxB === "");
+  check("J9e no real inbox, street address or phone number is in this public code", !/\d{3}[-. ]\d{3}[-. ]\d{4}/.test(pureText) && STARTING_MESSAGES.footer === "" && STARTING_MESSAGES.inboxA === "" && STARTING_MESSAGES.inboxB === "");
 }
 
 // ── K: Canada ───────────────────────────────────────────────────────────────
