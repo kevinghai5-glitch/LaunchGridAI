@@ -369,7 +369,11 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
       picked.current.set(row.id, from);
       setGoing((all) => [...all, from]);
     }
-    void act(row, { box: via, step, on: true, ...sentTo(via, true, row) }, `${name}: ${click.said}`, true).finally(() => from && setGoing((all) => all.filter((_, i) => i !== all.indexOf(from))));
+    void act(row, { box: via, step, on: true, ...sentTo(via, true, row) }, `${name}: ${click.said}`, true).then((ok) => {
+      if (!from) return;
+      setGoing((all) => all.filter((_, i) => i !== all.indexOf(from)));
+      if (ok) picked.current.set(row.id, "");
+    });
   };
 
   /** He picked an inbox. The company is read again: Find emails may have changed
@@ -582,12 +586,14 @@ export function PipelineSheet({ initial, path, back, mark, tools }: { initial: P
             <div className="flex items-center justify-between" style={{ fontSize: 13, lineHeight: "18px" }}>
               <span style={{ color: "var(--text-3)" }}>{b.label}</span>
               <span className="tnum" style={{ color: "var(--text)" }}>
-                {b.count} of {b.goal}
+                {b.goal === null ? b.count : `${b.count} of ${b.goal}`}
               </span>
             </div>
-            <div role="progressbar" aria-label={b.label} aria-valuemin={0} aria-valuemax={b.goal} aria-valuenow={Math.min(b.count, b.goal)} style={{ height: 3, marginTop: 7, background: "var(--tint-3)" }}>
-              <div style={{ height: "100%", width: `${Math.min(100, (b.count / b.goal) * 100)}%`, background: "var(--accent)" }} />
-            </div>
+            {b.goal !== null && (
+              <div role="progressbar" aria-label={b.label} aria-valuemin={0} aria-valuemax={b.goal} aria-valuenow={Math.min(b.count, b.goal)} style={{ height: 3, marginTop: 7, background: "var(--tint-3)" }}>
+                <div style={{ height: "100%", width: `${Math.min(100, (b.count / b.goal) * 100)}%`, background: "var(--accent)" }} />
+              </div>
+            )}
           </div>
         ))}
       </div>

@@ -32,6 +32,7 @@ import {
   entriesOf,
   filterLabel,
   firstsToday,
+  goalOn,
   networkRank,
   followUp,
   groupOf,
@@ -246,7 +247,8 @@ eq("E0c a note there is never read: no quick picks and no rules", [broker.quickP
   eq("E9b Follow up and Reply use whichever was used last", [FOLLOW_UP, REPLY].map((s) => [actionFor(broker, s, reach, "email").copy, actionFor(broker, s, reach, "linkedin").href]), Array(2).fill(["jo@example.com", reach.href]));
   eq("E9c everything else opens the LinkedIn link", ["connect", "check", "message", "prep", "deal"].map((s) => actionFor(broker, s, reach, "email")), Array(5).fill({ href: reach.href, copy: null, copied: null }));
   eq("E9d with no found address nothing is copied, whatever was used last", actionFor(broker, FOLLOW_UP, guessOnly, "email"), { href: reach.href, copy: null, copied: null });
-  eq("E10 the goals", broker.bars.map((b) => `${b.label}, ${b.goal}`), ["Connects today, 20", "Emails today, 40"]);
+  eq("E10 the goals: 30 connects on Saturday and 10 on Sunday, 40 emails on both, none on a weekday", ["2027-01-02", "2027-01-03", "2027-01-04", "2027-01-08"].map((d) => broker.bars.map((b) => goalOn(b, d))), [[30, 40], [10, 40], [null, null], [null, null]]);
+  eq("E10b the other pipelines keep theirs every day", ["2027-01-02", "2027-01-04"].map((d) => [goalOn(linkedin.bars[0], d), goalOn(instagram.bars[0], d)]), [[12, 10], [12, 10]]);
 }
 // ── F: groups, order and counts ─────────────────────────────────────────────
 {
@@ -537,7 +539,8 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   eq("K2 when the day comes that box stays as it is: the email goes out by itself", ["2026-12-28", "2026-12-29", "2027-01-02"].map((d) => boxes(both, d)), ["✓✓", "✓✓", "✓✓"]);
   const once: Did[] = [...both, ["email", "follow1", "2026-12-29"]];
-  eq("K2b once it has passed it is ticked, and the second is 4 days on, a week after the first", ["2026-12-29", "2026-12-30", "2027-01-02", "2027-01-03"].map((d) => at(both, d)), [["messaged", "Follow-up 1", "2026-12-29"], ["messaged", "Follow-up 2", "2027-01-02"], ["messaged", "Follow-up 2", "2027-01-02"], ["messaged", "None", null]]);
+  eq("K2b once it has passed it is ticked. The second goes out on day 7 or 8, and is ticked once day 8 has passed", ["2026-12-29", "2026-12-30", "2027-01-02", "2027-01-03", "2027-01-04"].map((d) => at(both, d)), [["messaged", "Follow-up 1", "2026-12-29"], ["messaged", "Follow-up 2", "2027-01-03"], ["messaged", "Follow-up 2", "2027-01-03"], ["messaged", "Follow-up 2", "2027-01-03"], ["messaged", "None", null]]);
+  eq("K2c …after a reply the follow-ups are mine, and stay 4 days apart", work([...both, ["stage", "replied", "2026-12-26"], ["box", "email", "2026-12-26"], ["email", "follow1", "2026-12-29"]], [], true, "2026-12-29").s.due.email, "2027-01-02");
   const twice: Did[] = [...once, ["email", "follow2", "2027-01-02"]];
   eq("K2c after the second there is nothing left to do", [at(twice, "2027-01-02"), groupOf(NONE, null, "2027-01-02")], [["messaged", "None", null], "bottom"]);
 
@@ -556,9 +559,9 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   // From before 2027-01-01: a LinkedIn and an email follow-up, both by hand.
   const two: Did[] = [["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["linkedin", "follow1", "2026-12-23"], ["email", "follow1", "2026-12-24"]];
-  eq("K4 old follow-ups by hand are kept on both, and each goes on to its day 7", [ticks(two), work(two).s.due, work(two).s.auto], [[4, 2], { linkedin: "2026-12-27", email: null }, "2026-12-28"]);
+  eq("K4 old follow-ups by hand are kept on both, and each goes on to its last one", [ticks(two), work(two).s.due, work(two).s.auto], [[4, 2], { linkedin: "2026-12-27", email: null }, "2026-12-29"]);
   eq("K4b the next step is mine, and only LinkedIn turns yellow on its day", [at(two, "2026-12-24"), ["2026-12-26", "2026-12-27", "2026-12-28", "2027-01-02"].map((d) => boxes(two, d))], [["messaged", "Follow-up 2", "2026-12-27"], ["✓✓", "!✓", "✓✓", "!✓"]]);
-  eq("K4c finishing mine leaves the email that goes out by itself", at([...two, ["linkedin", "follow2", "2026-12-27"]], "2026-12-27"), ["messaged", "Follow-up 2", "2026-12-28"]);
+  eq("K4c finishing mine leaves the email that goes out by itself", at([...two, ["linkedin", "follow2", "2026-12-27"]], "2026-12-27"), ["messaged", "Follow-up 2", "2026-12-29"]);
   eq("K4d a step ticks the ones before it, and only the last one can be unticked", [ticks([["linkedin", "follow2", SAT]]), ticks([["linkedin", "follow2", SAT], ["linkedin", "message", SAT]]), ticks([["linkedin", "follow2", SAT], ["linkedin", "follow2", SAT]])], [[4, 0], [4, 0], [3, 0]]);
   eq("K4d2 Request sent to Connected: clicking Request sent after it leaves them connected", at([...request, ["linkedin", "connected", SAT], ["linkedin", "request", SAT]], SAT), ["connected", "Message", SAT]);
   eq("K4d3 …and clicking Connected goes back to Request sent", at([...request, ["linkedin", "connected", SAT], ["linkedin", "connected", SAT]], SAT)[0], "request");
@@ -622,7 +625,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   const day = [work(request).s, work([["box", "linkedin", "2026-12-25"], ["box", "email", SAT]]).s, work([["linkedin", "message", "2026-12-20"], ["email", "message", "2026-12-20"], ["email", "follow1", SAT]]).s, work([...request, ["box", "linkedin", SAT]]).s];
   eq("K11 today's goals count companies first reached today, not follow-ups and not a tick taken back", [firstsOn("linkedin", day, SAT), firstsOn("email", day, SAT)], [1, 1]);
-  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.goal, b.box]), [["Connects today", 20, "linkedin"], ["Emails today", 40, "email"]]);
+  eq("K11b and they are the two goals", broker.bars.map((b) => [b.label, b.box]), [["Connects today", "linkedin"], ["Emails today", "email"]]);
 
   {
     const now = (d: string, h = 20) => new Date(`${d}T${h}:00:00Z`);
@@ -761,7 +764,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   const mailed: Did[] = [["box", "email", SAT]];
   eq("L6 freight starts with the email, and never has a LinkedIn step or box", [[], mailed].map((d) => freight(d as Did[], SAT)), [["email", null, null, true], [BY_ITSELF, "2026-12-29", null, true]]);
   eq("L6b …with no address there is no next step", freight([], SAT, false), [NONE, null, null, false]);
-  eq("L6c …and after both follow-ups nothing is left, no connect either", ["2026-12-30", "2027-01-02", "2027-01-03"].map((d) => freight(mailed, d).slice(0, 2)), [[BY_ITSELF, "2027-01-02"], [BY_ITSELF, "2027-01-02"], [NONE, null]]);
+  eq("L6c …and after both follow-ups nothing is left, no connect either", ["2026-12-30", "2027-01-03", "2027-01-04"].map((d) => freight(mailed, d).slice(0, 2)), [[BY_ITSELF, "2027-01-03"], [BY_ITSELF, "2027-01-03"], [NONE, null]]);
   {
     const { s } = work([...mailed, ["stage", "replied", SAT]], [], true, SAT);
     eq("L6d …a reply is answered by email", [nextOf(s, SAT, true, true).via, owedOn(s, SAT, true), owedOn(work([["stage", "replied", SAT]]).s, SAT, true)], ["email", ["email"], ["email"]]);
@@ -769,7 +772,7 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
 
   {
     const box = (today: string) => boxesOf(work(both, [], true, today).s, today, true).email;
-    eq("L7 the menu shows the day of each email that goes out by itself, before it and after", ["2026-12-26", "2026-12-30", "2027-01-05"].map((d) => [box(d)?.ticked, box(d)?.days]), [[1, [null, "2026-12-29", "2027-01-02"]], [2, [null, "2026-12-29", "2027-01-02"]], [3, [null, "2026-12-29", "2027-01-02"]]]);
+    eq("L7 the menu shows the day of each email that goes out by itself, before it and after", ["2026-12-26", "2026-12-30", "2027-01-05"].map((d) => [box(d)?.ticked, box(d)?.days]), [[1, [null, "2026-12-29", "2027-01-03"]], [2, [null, "2026-12-29", "2027-01-03"]], [3, [null, "2026-12-29", "2027-01-03"]]]);
     eq("L7b only the email itself can be ticked or taken off", ["2026-12-26", "2027-01-05"].map((d) => [box(d)?.mine, box(d)?.last]), [[1, 0], [1, 0]]);
     eq("L7c the last touch says so once it went", touchLine(work(both, [], true, "2026-12-31").s, new Date("2026-12-31T20:00:00Z")), "Email follow-up 1, 2d ago");
     const s = (all: readonly Did[]) => work(all, [], true, "2027-01-10").s;
@@ -791,6 +794,8 @@ check("J15 100 rows at a time", /export const PAGE_SIZE = 100;/.test(PURE) && /l
   check("L10b where a company stands is always worked out for today", (IO.match(/\breplay\(/g) ?? []).length === 4 && !/\breplay\((past|live|events)\)/.test(IO) && /\.\.\.made\], today\);/.test(IO));
   check("L11 the tab opens inside the click, and a blocked one ticks nothing", /const doStep = \(row: PipelineRow[^]*?\): void => \{/.test(SHEET) && /if \(click\.open && !openTab\(click\.open\)\) return void toast\.error/.test(SHEET) && SHEET.indexOf("!openTab(click.open)") < SHEET.indexOf("void act(row, { box: via, step, on: true, ...sentTo(via, true, row) }"));
   check("L11b a tick that didn't save says so, and every other one has an Undo", /if \(opened\) toastTillSeen\(`\$\{row\.cells\[0\]\}: the tick didn't save\.[^`]*`, \{ wrong: true \}\);/.test(SHEET) && /if \(said && undo && opened\) toastTillSeen\(said, \{ undo: \(\) => void act\(now, undo\) \}\);/.test(SHEET));
+  check("L12b pointing at the box of an email that was sent says which inbox it went from", /const from = via === "email" && box\?\.done \? kept\.from : null;/.test(BOXCELLS) && /useTip\(from \? \[`Sent from \$\{from\}`/.test(BOXCELLS) && /from: \(history\.get\(r\.id\) \?\? \[\]\)\.reduce<string \| null>\(\(last, e\) => e\.sentFrom \?\? last, null\)/.test(IO));
+  check("E10c without a goal only the count is shown", /\{b\.goal === null \? b\.count : `\$\{b\.count\} of \$\{b\.goal\}`\}/.test(SHEET) && /\{b\.goal !== null && \(\s*<div role="progressbar"/.test(SHEET));
   check("L12 the stage menu only ticks: it opens and copies nothing", !/window\.open|openTab|clipboard|\bonDo\b/.test(BOXCELLS.slice(BOXCELLS.indexOf("export function StageCell"), BOXCELLS.indexOf("/** One click for the next step"))) && /onStep=\{\(via, step, tick\) => act\(r,/.test(SHEET));
   {
     const day = "2027-01-02";

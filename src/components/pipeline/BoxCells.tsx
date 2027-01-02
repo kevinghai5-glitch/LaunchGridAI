@@ -352,13 +352,9 @@ export function InboxMenu({ company, anchor, inboxes, onPick, onClose }: { compa
   );
 }
 
-/** One click for the next step on LinkedIn or by email. `onDo` is for a step
- *  with a text written for it: it opens and ticks at once. */
-export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: Via; row: PipelineRow; kept: Kept; busy: boolean; onDo: (at: HTMLElement) => void; onClick: (on: boolean) => void; style: CSSProperties }) {
-  const box: Box | null = kept.boxes[via];
-  if (!box) return <td style={style} title={via === "linkedin" ? "Freight is email only" : kept.mail.as === "canada" ? NO_EMAIL : "No email for this company"} />;
-  const { done, due, next, does, offs } = box;
-  const says = does
+/** What a click on a box would do, in words. */
+function saysOf(via: Via, { done, due, next, does, offs }: Box, kept: Kept): string {
+  return does
     ? `${due || !done ? "" : "they accepted. "}${hintFor(does, kept.to)}`
     : due
       ? "waiting on you. Click once it's sent"
@@ -369,14 +365,26 @@ export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: V
           : kept.owes
             ? `not used yet. Click once you have answered ${via === "email" ? "by email" : "on LinkedIn"}`
             : `not used yet. Click once the ${via === "email" ? "email" : "request"} is sent`;
+}
+
+/** One click for the next step on LinkedIn or by email. `onDo` is for a step
+ *  with a text written for it: it opens and ticks at once. Pointing at the box
+ *  of an email that was sent says which inbox it went from. */
+export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: Via; row: PipelineRow; kept: Kept; busy: boolean; onDo: (at: HTMLElement) => void; onClick: (on: boolean) => void; style: CSSProperties }) {
+  const box: Box | null = kept.boxes[via];
+  const says = box ? saysOf(via, box, kept) : "";
+  const from = via === "email" && box?.done ? kept.from : null;
+  const { show, hide, tip } = useTip(from ? [`Sent from ${from}`, says[0].toUpperCase() + says.slice(1)] : []);
+  if (!box) return <td style={style} title={via === "linkedin" ? "Freight is email only" : kept.mail.as === "canada" ? NO_EMAIL : "No email for this company"} />;
+  const { done, due, next, does } = box;
   return (
-    <td style={{ ...style, padding: 0 }}>
+    <td onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={hide} style={{ ...style, padding: 0 }}>
       <button
         type="button"
         role="checkbox"
         aria-checked={due ? "mixed" : done}
-        aria-label={`${BOX_NAME[via]}, ${row.cells[0]}: ${says}`}
-        title={next === null && !due ? says : `${BOX_NAME[via]}: ${says}`}
+        aria-label={`${BOX_NAME[via]}, ${row.cells[0]}: ${from ? `sent from ${from}. ` : ""}${says}`}
+        title={from ? undefined : next === null && !due ? says : `${BOX_NAME[via]}: ${says}`}
         disabled={busy}
         onClick={(e) => (does ? onDo(e.currentTarget) : onClick(next !== null))}
         className="flex items-center justify-center"
@@ -384,6 +392,7 @@ export function BoxCell({ via, row, kept, busy, onDo, onClick, style }: { via: V
       >
         <Square done={done} due={due} faint={!row.open} />
       </button>
+      {tip}
     </td>
   );
 }

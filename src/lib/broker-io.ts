@@ -26,7 +26,7 @@ import { searchReady, searchWeb, type SerperSearch } from "@/lib/serper";
 import type { SearchResult } from "@/lib/linkedin-leads";
 import { fetchSitemap, fetchWebsitePage } from "@/lib/website-analyzer";
 import { CHECK_MS, FINDER_MS, askFinder, askRegistry, checkMailbox, serviceOn, servicesOn, type Answer } from "@/lib/broker-email-io";
-import { FINDER_READS, REGISTRY, finderSubject, mcIn, nameParts, officerLeader, qevRead, registryAsk, registryPick, usdotIn, type Refusal } from "@/lib/broker-email";
+import { FINDER_READS, REGISTRY, finderSubject, mcIn, nameParts, officerLeader, officerNames, qevRead, registryAsk, registryPick, usdotIn, type Refusal } from "@/lib/broker-email";
 import {
   CHECKER,
   CSV_HEADERS,
@@ -66,6 +66,10 @@ import {
   sitemapLinks,
   skippedIndustry,
   websiteFromResults,
+  namesOn,
+  siteIsTheirs,
+  sitesFromResults,
+  someoneElses,
   type Check,
   type Lane,
   type PublishedEmail,
@@ -180,6 +184,10 @@ async function searchOnce(
   return r;
 }
 
+/** What a search found the first time, for free. */
+const savedResults = async (userId: string, query: string): Promise<SearchResult[]> =>
+  resultsOf((await prisma.brokerSearch.findUnique({ where: { userId_query: { userId, query } }, select: { found: true } }))?.found ?? null);
+
 // ---------------------------------------------------------------------------
 // Reading a company's own site
 // ---------------------------------------------------------------------------
@@ -196,15 +204,15 @@ export async function readSite(
   website: string,
   name: string,
   lane: Lane
-): Promise<{ pages: SitePage[]; extra: SitePage[]; emails: PublishedEmail[] }> {
-  if (!mayFetch(website)) return { pages: [], extra: [], emails: [] };
+): Promise<{ pages: SitePage[]; extra: SitePage[]; emails: PublishedEmail[]; people: string[] }> {
+  if (!mayFetch(website)) return { pages: [], extra: [], emails: [], people: [] };
   const started = Date.now();
   let { scan, pages } = await scanSitePages(website, name, mayFetch, PAGE_CHARS);
   if (!pages.length) {
     await new Promise((r) => setTimeout(r, 1500));
     ({ scan, pages } = await scanSitePages(website, name, mayFetch, PAGE_CHARS));
   }
-  if (!pages.length) return { pages: [], extra: [], emails: [] };
+  if (!pages.length) return { pages: [], extra: [], emails: [], people: [] };
 
   const all: SitePage[] = [...pages];
   const asked = new Set(all.map((p) => p.url));
@@ -250,13 +258,13 @@ export async function readSite(
   for (const p of all) {
     for (const email of addressesIn(`${p.html}\n${p.text}`)) if (!emails.some((e) => e.email === email)) emails.push({ email, url: p.url });
   }
-  return { pages: all.slice(0, told), extra: all.slice(told), emails };
+  return { pages: all.slice(0, told), extra: all.slice(told), emails, people: namesOn(all) };
 }
 
 /** For a company whose site was read before addresses were looked for this
  *  widely: only the address pages that weren't read then. */
-async function readAddresses(website: string, already: readonly string[]): Promise<{ pages: string[]; emails: PublishedEmail[] }> {
-  if (!mayFetch(website)) return { pages: [], emails: [] };
+async function readAddresses(website: string, already: readonly string[]): Promise<{ pages: string[]; emails: PublishedEmail[]; people: string[] }> {
+  if (!mayFetch(website)) return { pages: [], emails: [], people: [] };
   const host = domainOf(website);
   const empty: { html: string; text: string; finalUrl?: string } = { html: "", text: "" };
   const got = await Promise.all(
@@ -268,7 +276,7 @@ async function readAddresses(website: string, already: readonly string[]): Promi
   for (const p of theirs) {
     for (const email of addressesIn(`${p.html}\n${p.text}`)) if (!emails.some((e) => e.email === email)) emails.push({ email, url: p.url });
   }
-  return { pages: theirs.map((p) => p.url), emails };
+  return { pages: theirs.map((p) => p.url), emails, people: namesOn(theirs, -1) };
 }
 
 // ---------------------------------------------------------------------------
@@ -386,15 +394,37 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
   if (!c.scannedAt) {
     const site = await readSite(c.website, c.name, lane);
     const facts = siteFacts(site.pages, c, lane);
-    // The page has to name the company. If it didn't load, an address that
-    // carries the name (or one already checked when it was guessed) still
-    // stands; initials alone don't.
-    const theirs = facts.pages.length ? facts.named : c.websiteHow === "address" || c.websiteHow === "guessed";
+    const results = c.websiteHow === "guessed" ? [] : await savedResults(userId, siteQuery(c));
+    const on = (r: SearchResult, host: string): boolean => `.${domainOf(r.url) ?? ""}`.endsWith(`.${host}`);
+    const shown = results.filter((r) => on(r, domain)).map((r) => `${r.title}\n${r.description}`);
+    const theirs = siteIsTheirs(site.pages, c, lane, c.websiteHow, shown.join("\n"));
+    if (!theirs) {
+      // The next likeliest site among the same results, in the next step. They
+      // are paid for, so no search is spent. Whoever the wrong site named as
+      // the boss goes with it.
+      const sites = sitesFromResults(results, c).map((s) => ({ ...s, host: domainOf(s.website) ?? "" }));
+      const tried = sites.findIndex((s) => s.host === domain);
+      for (let i = tried + 1; tried >= 0 && i < sites.length; i++) {
+        const { website, how, host } = sites[i];
+        if (inCanada({ country: c.country, domain: host })) continue;
+        const who = leaderFromResults(results.filter((r) => !sites.slice(0, i).some((s) => on(r, s.host))), c);
+        try {
+          await save({ website, websiteHow: how, domain: host, leaderName: who?.name ?? null, leaderTitle: who?.title ?? null, leaderSource: who?.url ?? null });
+          return { id: c.id, ready: false };
+        } catch (e) {
+          // Another company has that one.
+          if (!isRepeat(e)) throw e;
+        }
+      }
+      // Given back, for the company it does belong to.
+      await save({ scannedAt: new Date(), domain: null });
+      return leaveOut("noSite");
+    }
     // Their own site first; then what Google's results said in step 1.
     const fromSearch = c.leaderName && c.leaderSource ? { name: c.leaderName, title: c.leaderTitle ?? "", url: c.leaderSource } : null;
     const leader = facts.leader ?? fromSearch;
-    const email = leader ? emailFor(leader.name, c.domain, site.emails) : null;
-    const guess = leader && !email ? guessEmail(leader.name, c.domain, site.emails, facts.staff) : null;
+    const email = leader ? emailFor(leader.name, domain, site.emails, site.people) : null;
+    const guess = leader && !email ? guessEmail(leader.name, domain, site.emails, facts.staff, site.people) : null;
     const words = [...site.pages, ...site.extra].map((p) => p.text).join("\n");
     await save({
       scannedAt: new Date(),
@@ -404,6 +434,7 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
       mc: lane.id === "freight" ? mcIn(words) : null,
       pages: [...facts.pages, ...site.extra.map((p) => p.url)],
       emails: site.emails as unknown as Prisma.InputJsonValue,
+      people: site.people,
       stack: facts.stack as unknown as Prisma.InputJsonValue,
       leaderName: leader?.name ?? null,
       leaderTitle: leader?.title ?? null,
@@ -414,7 +445,6 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
       emailGuess: guess?.email ?? null,
       emailGuessWhy: guess?.why ?? null,
     });
-    if (!theirs) return leaveOut("noSite");
     if (!laneShown(lane, c) && !facts.laneShown) return leaveOut("lane");
   }
 
@@ -436,8 +466,8 @@ async function fill(userId: string, lane: Lane, row: BrokerCompany, budget: Budg
     if ("repeat" in r) budget.refund();
     const who = leaderFromResults(r.results, c);
     const published = publishedOf(c.emails);
-    const email = who ? emailFor(who.name, domain, published) : null;
-    const guess = who && !email ? guessEmail(who.name, domain, published, []) : null;
+    const email = who ? emailFor(who.name, domain, published, c.people) : null;
+    const guess = who && !email ? guessEmail(who.name, domain, published, [], c.people) : null;
     await save({
       leaderSearchedAt: new Date(),
       ...(who
@@ -543,11 +573,14 @@ async function registry(userId: string, c: BrokerCompany): Promise<BrokerCompany
   // and the filing gives them a title that says so.
   const officer = record && !c.leaderName ? officerLeader(record.officers, record.url) : null;
   const who = c.leaderName ?? officer?.name ?? null;
-  const own = record?.email && who && c.domain && !c.email ? emailFor(who, c.domain, [{ email: record.email, url: record.url }]) : null;
-  const guess = officer && !own && c.domain ? guessEmail(officer.name, c.domain, publishedOf(c.emails), []) : null;
+  // The address on the filing can be the other officer's, or a colleague's.
+  const people = record ? Array.from(new Set([...c.people, ...officerNames(record.officers)])) : c.people;
+  const own = record?.email && who && c.domain && !c.email ? emailFor(who, c.domain, [{ email: record.email, url: record.url }], people) : null;
+  const guess = officer && !own && c.domain ? guessEmail(officer.name, c.domain, publishedOf(c.emails), [], people) : null;
   return update(c.id, {
     registryAt: new Date(),
     registry: record ? (record as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
+    people,
     ...(officer ? { leaderName: officer.name, leaderTitle: officer.title, leaderSource: officer.url } : {}),
     ...(own ? { email: own.email, emailSource: own.url, emailKind: "fmcsa", emailGuess: null, emailGuessWhy: null } : guess ? { emailGuess: guess.email, emailGuessWhy: guess.why } : {}),
   });
@@ -568,13 +601,16 @@ export async function address(userId: string, row: BrokerCompany, until: number,
     const more = await readAddresses(c.website, c.pages);
     const published = publishedOf(c.emails);
     for (const e of more.emails) if (!published.some((x) => x.email === e.email)) published.push(e);
-    const own = c.leaderName && !c.email ? emailFor(c.leaderName, domain, published) : null;
+    const people = Array.from(new Set([...c.people, ...more.people]));
+    const own = c.leaderName && !c.email ? emailFor(c.leaderName, domain, published, people) : null;
     const learned = c.leaderName && !c.email && !own && !c.emailGuessWhy?.startsWith("same format as") ? learnedFormat(c.leaderName, domain, published, []) : null;
-    const local = learned && c.leaderName ? localParts(c.leaderName)[learned.format] : undefined;
+    const format = learned && c.leaderName ? localParts(c.leaderName)[learned.format] : undefined;
+    const local = format && c.leaderName && !someoneElses(`${format}@${domain}`, c.leaderName, people) ? format : undefined;
     c = await update(c.id, {
       addressScanAt: new Date(),
       pages: [...c.pages, ...more.pages],
       emails: published as unknown as Prisma.InputJsonValue,
+      people,
       ...(own
         ? { email: own.email, emailSource: own.url, emailKind: "site", emailGuess: null, emailGuessWhy: null, emailCheck: null, emailCheckBy: null }
         : local && learned
@@ -609,6 +645,11 @@ export async function address(userId: string, row: BrokerCompany, until: number,
       c = await update(c.id, tried);
       continue;
     }
+    // It could be somebody else's who works there. On to the next.
+    if (someoneElses(read.hit.email, leader, c.people)) {
+      c = await update(c.id, tried);
+      continue;
+    }
     // Whatever the finder says of it, the mailbox is checked when it can be.
     const verdict = await checkOnce(userId, c.id, read.hit.email, until, out);
     if (verdict === "invalid") {
@@ -640,7 +681,7 @@ export async function address(userId: string, row: BrokerCompany, until: number,
   // guess either way; the check only says whether that mailbox exists.
   if (!c.email && serviceOn(CHECKER.env) && !c.emailAsked.includes(CHECKER.id)) {
     const learned = c.emailGuess && c.emailGuessWhy?.startsWith("same format as") ? formatOf(c.emailGuess, leader) : null;
-    const order = guessOrder(leader, domain, learned);
+    const order = guessOrder(leader, domain, learned, c.people);
     let settled: Prisma.BrokerCompanyUncheckedUpdateInput | null = null;
     let rejected = 0;
     for (const email of order) {

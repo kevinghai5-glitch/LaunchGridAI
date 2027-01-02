@@ -859,6 +859,7 @@ model BrokerCompany {
   scannedAt       DateTime?
   pages           String[] // the pages of their site that were read
   emails          Json? // every address those pages publish: [{ email, url }]
+  people          String[] @default([]) // everyone their site and their filing name: an address that fits two of them is nobody's
   leaderName      String?
   leaderTitle     String?
   leaderSource    String? // the page that names them
@@ -976,7 +977,7 @@ model PipelineEvent {
   oldStage  String
   newStage  String
   via       String?
-  sentFrom  String? // Broker: the inbox an email was opened in, so the two take turns
+  sentFrom  String? // Broker: the inbox an email was opened in
   createdAt DateTime  @default(now())
   deletedAt DateTime? // set aside; the row stays
 

@@ -10,7 +10,7 @@
 // An answer is only ever read. Nothing here builds an address.
 
 import { isLikelyPersonName, plausibleEmail } from "@/lib/lead-gen";
-import { nameKey, plainName, type Check, type FinderId, type Person } from "@/lib/broker";
+import { nameKey, nameWords, plainName, type Check, type FinderId, type Person } from "@/lib/broker";
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
@@ -113,10 +113,7 @@ export const finderSubject = (name: string, domain: string): string => `${name.t
 
 /** First and last name, the way the finders want them. */
 export function nameParts(name: string): { first: string; last: string; full: string } | null {
-  const words = name
-    .replace(/[,"]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w && !/^(dr|mr|mrs|ms|miss|mx|jr|sr|ii|iii|iv)\.?$/i.test(w));
+  const words = nameWords(name);
   if (words.length < 2) return null;
   return { first: words[0], last: words[words.length - 1], full: `${words[0]} ${words[words.length - 1]}` };
 }
@@ -242,6 +239,10 @@ const LEADS = "chief executive officer|c\\.?e\\.?o\\.?|president|owner|co-?found
 const OFFICER = new RegExp(`^(.{4,50}?)[\\s,;:/-]+((?:${LEADS})(?:\\s*(?:/|&|and|,)\\s*(?:${LEADS}))*)\\.?$`, "i");
 const TITLES: Record<string, string> = { "chief executive officer": "CEO", ceo: "CEO", president: "President", owner: "Owner", founder: "Founder", cofounder: "Co-founder", "managing member": "Managing Member", "managing partner": "Managing Partner", principal: "Principal" };
 const proper = (s: string): string => s.toLowerCase().replace(/(^|[\s'’-])([a-z])/g, (_m, a: string, b: string) => `${a}${b.toUpperCase()}`);
+
+const ITS_TITLE = /[\s,;:/-]+(chief|c\.?[efo]\.?o|president|owner|co-?founder|founder|managing|general|principal|vice|v\.?p|member|manager|director|secretary|treasurer|partner|assistant|asst|operations|officer)\b.*$/i;
+/** Everyone the filing names, without their titles. */
+export const officerNames = (officers: readonly string[]): string[] => officers.map((line) => proper(line.replace(/\s+/g, " ").trim().replace(ITS_TITLE, ""))).filter((name) => isLikelyPersonName(name));
 
 /** The officer on the filing who runs the company, when the filing gives a
  *  title that says so. A name with no title, or with any other title, is not

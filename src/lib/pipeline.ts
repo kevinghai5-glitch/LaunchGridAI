@@ -98,12 +98,16 @@ export interface Stage {
 /** A daily goal shown at the top: how many leads first got there today. */
 export interface Bar {
   label: string;
-  goal: number;
+  /** The same every day, or one for each weekday that has one (Sunday is 0). */
+  goal: number | Readonly<Partial<Record<number, number>>>;
   /** Count leads that first reached this stage today… */
   stage?: string;
   /** …or whose box was first ticked today (pipeline-boxes.ts). */
   box?: Via;
 }
+
+/** The goal on a day. Null on a day without one: only the count is shown. */
+export const goalOn = ({ goal }: Bar, day: string): number | null => (typeof goal === "number" ? goal : (goal[weekdayOf(day)] ?? null));
 
 export type Via = "linkedin" | "email";
 
@@ -207,8 +211,8 @@ const BROKER: Channel = {
   columns: ["Company", "Contact", "Email"],
   quickPicks: [],
   bars: [
-    { label: "Connects today", goal: 20, box: "linkedin" },
-    { label: "Emails today", goal: 40, box: "email" },
+    { label: "Connects today", goal: { 6: 30, 0: 10 }, box: "linkedin" },
+    { label: "Emails today", goal: { 6: 40, 0: 40 }, box: "email" },
   ],
   weekendToMonday: false,
   boxes: true,
@@ -666,6 +670,8 @@ export interface Kept {
   owes: boolean;
   /** They still have the LinkedIn follow-up of day 3 ticked. */
   day3: boolean;
+  /** The inbox my email to them went from, when it is known. */
+  from: string | null;
   /** Who a message is for. */
   to: Recipient;
   /** What a click on the next step does. Null: it is only a link. */
@@ -689,7 +695,7 @@ export interface PipelineView {
   /** Rows on this day and tab, loaded or not. */
   total: number;
   counts: { id: string; label: string; count: number }[];
-  bars: { label: string; goal: number; count: number }[];
+  bars: { label: string; goal: number | null; count: number }[];
   /** Recent days that have leads, newest first. */
   days: { day: string; label: string }[];
   day: string | null;

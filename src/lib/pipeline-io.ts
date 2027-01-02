@@ -32,6 +32,7 @@ import {
   entriesOf,
   filterLabel,
   firstsToday,
+  goalOn,
   groupOf,
   isDay,
   isStage,
@@ -214,7 +215,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
   const entries = entriesOf(channel, stored);
   const sources = await find(userId, Array.from(entries.keys()));
 
-  const history = new Map<string, (PastEvent & PastAction)[]>();
+  const history = new Map<string, (PastEvent & PastAction & { sentFrom: string | null })[]>();
   for (const e of events) {
     const past = history.get(e.leadId);
     if (past) past.push(e);
@@ -286,6 +287,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
               wrote: w.wrote,
               owes: w.owes,
               day3: w.day3,
+              from: (history.get(r.id) ?? []).reduce<string | null>((last, e) => e.sentFrom ?? last, null),
               to: { owner: r.who?.owner ?? null, founded: r.who?.founded ?? null, freight: r.who?.freight ?? false, email: r.reach.email, href: r.reach.href, emailed: w.used.email },
               does: r.does,
               step,
@@ -309,7 +311,7 @@ export async function pipelineView(userId: string, channelId: ChannelId, options
     rows,
     total: shown.length,
     counts: stageCounts(channel, onDay),
-    bars: channel.bars.map((b) => ({ label: b.label, goal: b.goal, count: b.box ? firstsOn(b.box, Array.from(history.values()).map((past) => replay(past, today)), today) : firstsToday(channel, b, events, today) })),
+    bars: channel.bars.map((b) => ({ label: b.label, goal: goalOn(b, today), count: b.box ? firstsOn(b.box, Array.from(history.values()).map((past) => replay(past, today)), today) : firstsToday(channel, b, events, today) })),
     days: days.slice(0, 7).map((d) => ({ day: d, label: filterLabel(d, today) })),
     day,
     tab,

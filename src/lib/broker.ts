@@ -344,11 +344,11 @@ export interface SiteHit {
   industry: string | null;
 }
 
-/** The company's own website among the results of siteQuery. Only a site whose
- *  address carries the company's name counts, and broker-io still checks that
- *  the page names the company before anything is read from it. A wrong site
- *  would put the wrong people on the row. */
-export function websiteFromResults(results: readonly SearchResult[], c: Pick<CompanyHit, "name" | "nameKey"> & { linkedinUrl?: string | null }): SiteHit | null {
+/** The company's own website among the results of siteQuery, likeliest first.
+ *  Only a site whose address carries the company's name counts, and broker-io
+ *  still reads each one (siteIsTheirs) before anything on it is believed. A
+ *  wrong site would put the wrong people on the row. */
+export function sitesFromResults(results: readonly SearchResult[], c: Pick<CompanyHit, "name" | "nameKey"> & { linkedinUrl?: string | null }): SiteHit[] {
   let linkedinUrl: string | null = null;
   let industry: string | null = null;
   for (const r of results) {
@@ -394,11 +394,11 @@ export function websiteFromResults(results: readonly SearchResult[], c: Pick<Com
     hosts.set(root, seen);
   }
   // The name in the address first; initials last, and only in two results.
-  const all = Array.from(hosts.values());
-  const picked =
-    all.find((h) => h.how === "address") ?? all.find((h) => h.how === "linkedin") ?? all.find((h) => h.how === "named") ?? all.find((h) => h.how === "initials" && h.count >= 2);
-  return picked ? { website: picked.website, how: picked.how, linkedinUrl, industry } : null;
+  const order: readonly SiteHow[] = ["address", "linkedin", "named", "initials"];
+  const all = Array.from(hosts.values()).filter((h) => h.how !== "initials" || h.count >= 2);
+  return order.flatMap((how) => all.filter((h) => h.how === how)).map((h) => ({ website: h.website, how: h.how, linkedinUrl, industry }));
 }
+export const websiteFromResults = (...of: Parameters<typeof sitesFromResults>): SiteHit | null => sitesFromResults(...of)[0] ?? null;
 
 /** LinkedIn is never fetched. broker-io asks this before every page. */
 export function mayFetch(url: string): boolean {
@@ -926,7 +926,7 @@ export function leaderFromResults(results: readonly SearchResult[], c: KnownAs):
   const domain = (c.domain ?? "").toLowerCase();
   const words = nameTokens(c.name);
   const known = new Set(words.concat(alias ? nameTokens(alias) : []));
-  const oneWord = words.filter((w) => !SHARED_WORDS.has(w)).length < 2;
+  const oneWord = sharedName(c.name);
   const places = placesNear(c);
   const people: Person[] = [];
   for (const r of results) {
@@ -975,6 +975,36 @@ export function siteGuesses(c: Pick<CompanyHit, "name" | "country"> & { linkedin
   const endings = c.country === "CA" ? ["com", "ca"] : ["com"];
   // Never LinkedIn's own address, whatever the company is called.
   return labels.flatMap((label) => endings.map((ending) => `https://${label}.${ending}/`)).filter((url) => mayFetch(url));
+}
+
+/** True when a name has only one word that tells it apart ("Example", "Example
+ *  IT"): other businesses answer to it too. */
+const sharedName = (name: string): boolean => nameTokens(name).filter((w) => !SHARED_WORDS.has(w)).length < 2;
+
+/** True when a site that was read is this company's. It has to name them. When
+ *  the name is one other businesses share, that isn't enough: it also has to be
+ *  in the lane, and show the company's own city or state. `shown` is what
+ *  Google's results say about that site, which counts as well. A site that
+ *  didn't load stands when its address carries the name. "summit.com" is only
+ *  the shared word of "Summit Logistics", so that isn't enough. */
+export function siteIsTheirs(pages: readonly SitePage[], c: Pick<CompanyHit, "name" | "city" | "state"> & { domain?: string | null }, lane: Lane, how: string | null, shown = ""): boolean {
+  const read = pages.map((p) => `${p.text}\n${linesOf(p.html).join("\n")}`).join("\n");
+  if (pages.length && !pageNames(read, c.name)) return false;
+  // Checked in full when it was guessed (isTheirSite).
+  if (how === "guessed") return true;
+  const tokens = nameTokens(c.name);
+  const label = (c.domain ?? "").split(".").slice(-2)[0].replace(/-/g, "");
+  const whole = how === "address" && (!sharedName(c.name) || (tokens.length > 1 && label !== "" && !tokens.includes(label)));
+  if (!pages.length && whole) return true;
+  if (!sharedName(c.name)) return pages.length > 0;
+  const words = `${read}\n${shown}`;
+  if (!pageNames(words, c.name) || !lane.match.test(words)) return false;
+  const lower = ` ${words.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const says = (place: string): boolean => lower.includes(` ${place.replace(/[^a-z0-9]+/g, " ").trim()} `);
+  const places = placesNear(c);
+  if (!places.length || places.some(says) || (c.state && new RegExp(`,\\s*${c.state}\\b|\\b${c.state}\\.?,? \\d{5}\\b`).test(words))) return true;
+  // A longer name ("Example Network Consulting") passes when no state is shown at all.
+  return tokens.length >= 3 && !STATES.some(says);
 }
 
 const PARKED = /\b(domain (name )?(is )?for sale|buy this domain|this domain (is|may be) (for sale|available)|domain parking|parked (free|domain)|hugedomains|sedo|afternic|godaddy auctions)\b/i;
@@ -1057,9 +1087,19 @@ export function stackOn(pages: readonly SitePage[]): StackSignal[] {
 
 const lettersOf = (s: string): string => s.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
 
+const NOT_THE_NAME = /^(dr|mr|mrs|ms|miss|mx|jr|sr|ii|iii|iv)\.?$/i;
+const AFTER_A_NAME = /^(v|mba|msc|cpa|cfa|cfp|cissp|cism|cisa|ceh|pmp|pe|phd|jd|md|esq|sphr|ctp|ctb|ccim|ccie|ccna|ccnp|cscp|cltd|mcse|itil)$/i;
+/** The words of a person's own name: no "Dr.", no "Jr." or "III", no "MBA".
+ *  "Jo Example Jr., MBA" → Jo, Example. */
+export function nameWords(name: string): string[] {
+  const words = name.split(/[\s,"]+/).filter((w) => w && !NOT_THE_NAME.test(w));
+  while (words.length > 2 && AFTER_A_NAME.test(words[words.length - 1].replace(/\./g, ""))) words.pop();
+  return words;
+}
+
 /** Every usual way a name becomes the first half of a work address. */
 export function localParts(name: string): Record<string, string> {
-  const words = name.split(/\s+/).filter((w) => !/^(dr|mr|mrs|ms|miss|mx)\.?$/i.test(w));
+  const words = nameWords(name);
   const first = lettersOf(words[0] ?? "");
   const last = lettersOf(words[words.length - 1] ?? "");
   if (!first || !last || words.length < 2) return {};
@@ -1130,17 +1170,61 @@ export interface PublishedEmail {
   url: string;
 }
 
+const GREETING = /^(hi|hey|ask|email|call|contact|meet|talk|reach|text|message|about)\b/i;
+/** Everyone who works there, as far as these pages say: a name with a job
+ *  title, or right above an address. Customers are quoted on the home page, so
+ *  it only counts when it is all there is (`home` is its place in the list). */
+export function namesOn(pages: readonly SitePage[], home = 0): string[] {
+  const inner = pages.filter((_, i) => i !== home);
+  const names = (inner.length ? inner : pages).flatMap((p) => {
+    const lines = linesOf(p.html);
+    const above = lines.flatMap((line, i) => (/\S@\S+\.\S/.test(line) ? lines.slice(Math.max(0, i - 2), i) : []));
+    return peopleOn(p).map((x) => x.name).concat(above.flatMap((line) => (GREETING.test(line) ? [] : (personLine(line) ?? []))));
+  });
+  return Array.from(new Set(names));
+}
+
+/** First names that are the same one, when neither starts with the other. */
+const NICKNAMES =
+  "alex alexander alexandra xander|al alan albert alfred|andy drew andrew|ben benny benjamin|bill billy will willy william|bob bobby rob robby robert|chris christopher kris kristopher|chuck charlie charles|cindy cynthia|dan danny daniel|dave david|debbie deborah debra|ed eddie ned ted edward|frank francis franklin|gabe gabriel|gene eugene|geoff jeff geoffrey jeffrey|greg gregg gregory|hank harry henry|jackie jacqueline|jake jacob|jen jenny jennifer|jerry gerald gerard|jim jimmy jamie james|joe joey joseph|john jack johnny jon jonathan|kate kathy cathy katherine catherine kathryn|ken kenny kenneth|larry lawrence|lenny leo leonard|lou louis lewis|liz beth betty lisa elizabeth|maggie peggy meg margaret|manny manuel emanuel emmanuel|marty martin|matt matthew mathew|mike mick mickey michael|nate nathan nathaniel|nick nicky nicholas nicolas|pat patty trish patrick patricia|pete peter|phil philip phillip|randy randall|rick ricky rich dick richard|ron ronny ronnie ronald|sal salvatore|sam sammy samuel samantha|sandy sandra|steve steven stephen|sue susan|ted teddy theodore|terry terrence terence|tom tommy thomas|tony anthony|vicky victoria|vince vinny vincent|zach zack zachary"
+    .split("|")
+    .map((set) => set.split(" "));
+const sameFirst = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a) || NICKNAMES.some((set) => set.includes(a) && set.includes(b));
+/** "Mike Reed" and "Michael J. Reed" are one person. "Mark Reed" and "Mary
+ *  Reed" are two. */
+function samePerson(a: string, b: string): boolean {
+  const [[x = "", ...xs], [y = "", ...ys]] = [a, b].map((name) => nameWords(name).map(lettersOf));
+  return Boolean(x && y) && sameFirst(x, y) && (ys.includes(xs[xs.length - 1]) || xs.includes(ys[ys.length - 1]));
+}
+
+/** The formats, the surest first. Only the whole name can't be a colleague's. */
+const WHOLE_NAME: readonly string[] = ["first.last", "firstlast", "first_last", "first-last", "last.first"];
+const sureness = (format: string): number => (WHOLE_NAME.includes(format) ? 0 : format === "first" || format === "last" ? 2 : 1);
+
+/** True when an address that fits this person fits somebody else who works
+ *  there as well: mike@ for Mike Reed, when there is a Mike Jones. */
+export function someoneElses(email: string, name: string, people: readonly string[]): boolean {
+  const format = formatOf(email, name);
+  if (format && WHOLE_NAME.includes(format)) return false;
+  return people.some((who) => formatOf(email, who) !== null && !samePerson(who, name));
+}
+
 /** The decision maker's own address among those a site publishes: at the
- *  company's domain, and built from their name. Somebody else's address, or
+ *  company's domain, and built from their name, the whole name first. Somebody
+ *  else's address, one that could be (`people` are the others there), or
  *  info@, is not theirs. */
-export function emailFor(name: string, domain: string, published: readonly PublishedEmail[]): PublishedEmail | null {
-  return published.find((e) => sameDomain(e.email, domain) && formatOf(e.email, name) !== null) ?? null;
+export function emailFor(name: string, domain: string, published: readonly PublishedEmail[], people: readonly string[] = []): PublishedEmail | null {
+  const theirs = published.flatMap((found) => {
+    const format = sameDomain(found.email, domain) && !someoneElses(found.email, name, people) ? formatOf(found.email, name) : null;
+    return format ? [{ found, sure: sureness(format) }] : [];
+  });
+  return theirs.sort((a, b) => a.sure - b.sure)[0]?.found ?? null;
 }
 
 /** "Jane Doe" "@acme.com" */
 export function emailQuery(name: string, domain: string): string {
   // First and last name only: a middle initial in quotes hides most results.
-  const words = name.replace(/"/g, "").split(/\s+/).filter(Boolean);
+  const words = nameWords(name);
   const who = words.length > 2 ? `${words[0]} ${words[words.length - 1]}` : words.join(" ");
   return `"${who}" "@${domain}"`;
 }
@@ -1186,11 +1270,11 @@ export function learnedFormat(name: string, domain: string, published: readonly 
 /** The likely address, for when none is published. A GUESS: it is shown as one
  *  and it is never exported. The format is copied from a colleague's published
  *  address when the site shows one; otherwise it is the most usual format. */
-export function guessEmail(name: string, domain: string, published: readonly PublishedEmail[], staff: readonly Pick<Person, "name">[]): EmailGuess | null {
+export function guessEmail(name: string, domain: string, published: readonly PublishedEmail[], staff: readonly Pick<Person, "name">[], people: readonly string[] = []): EmailGuess | null {
   const mine = localParts(name);
   if (!mine["first.last"]) return null;
   const learned = learnedFormat(name, domain, published, staff);
-  if (learned) return { email: `${mine[learned.format]}@${domain}`, why: `same format as ${learned.from}` };
+  if (learned && !someoneElses(`${mine[learned.format]}@${domain}`, name, people)) return { email: `${mine[learned.format]}@${domain}`, why: `same format as ${learned.from}` };
   return { email: `${mine["first.last"]}@${domain}`, why: "the most common format, not checked" };
 }
 
@@ -1301,12 +1385,13 @@ export function emailWords(r: EmailFacts): [string, string] | null {
 /** The addresses worth a mailbox check, likeliest first, three at most: the
  *  format a colleague's address shows, then the three that cover most owners
  *  at this size (first@, flast@, first.last@). */
-export function guessOrder(name: string, domain: string, learned: string | null): string[] {
+export function guessOrder(name: string, domain: string, learned: string | null, people: readonly string[] = []): string[] {
   const mine = localParts(name);
   const out: string[] = [];
   for (const format of [learned, "first", "flast", "first.last"]) {
     const local = format ? mine[format] : undefined;
-    if (local && !out.includes(`${local}@${domain}`)) out.push(`${local}@${domain}`);
+    const email = `${local}@${domain}`;
+    if (local && !out.includes(email) && !someoneElses(email, name, people)) out.push(email);
   }
   return out.slice(0, 3);
 }

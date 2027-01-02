@@ -6,8 +6,9 @@
 // - LinkedIn has one follow-up, 7 days after the message. Broker is weekend
 //   work, so that day, and the first message once they accept, is a weekend.
 //   The follow-up on day 3 is gone. A company that had it ticked keeps it.
-// - The two email follow-ups, on day 3 and day 7, go out by themselves, from
-//   something outside this app. They are shown with their day and are never his
+// - The two email follow-ups go out by themselves, from something outside this
+//   app: on day 3, and on day 7 or 8. So the second one's day here is day 8.
+//   They are shown with their day and are never his
 //   to do. Once the day has passed they are ticked here, unless they replied or
 //   are past that. After a reply nothing goes out by itself: following up on an
 //   answer of his is his, as it was.
@@ -51,13 +52,15 @@ export const STEPS: Readonly<Record<Via, readonly Step[]>> = {
   email: [
     { id: "message", label: "Email sent", says: "Email sent" },
     { id: "follow1", label: "Follow-up 1", says: "Email follow-up 1", when: "day 3" },
-    { id: "follow2", label: "Follow-up 2", says: "Email follow-up 2", when: "day 7" },
+    { id: "follow2", label: "Follow-up 2", says: "Email follow-up 2", when: "day 7 or 8" },
   ],
 };
 /** Where the first message is among a channel's steps. */
 const MESSAGE: Readonly<Record<Via, number>> = { linkedin: 2, email: 0 };
 /** Days from a message to the next one. */
 const GAP: Readonly<Record<Via, Readonly<Record<string, number>>>> = { linkedin: { message: 7, follow1: 4 }, email: { message: 3, follow1: 4 } };
+/** From the first email that goes out by itself to the last day of the second. */
+const LAST_BY_ITSELF = 5;
 
 /** The stages picked by hand. The ones before them come from the steps. */
 export const OUTCOMES: readonly string[] = ["replied", "booked", "applied", "closed", "dead"];
@@ -69,6 +72,7 @@ export const stepsOf = (via: Via, s: Pick<Worked, "wrote" | "day3">): readonly S
     .filter((x) => !x.old || s.day3)
     .map((x, i) => {
       if (s.wrote && i === MESSAGE[via]) return { ...x, label: "Answer sent", says: `${BOX_NAME[via]} answer` };
+      if (s.wrote && via === "email" && x.id === "follow2") return { ...x, when: "day 7" };
       return s.day3 && via === "linkedin" && x.id === "follow2" ? { ...x, label: "Follow-up 2", says: "LinkedIn follow-up 2" } : x;
     });
 
@@ -170,7 +174,7 @@ function ticked(before: Worked, via: Via, e: PastAction): Worked {
   if (step < 0 || had.length > step) return before;
   const at = e.createdAt;
   const { says, theirs } = steps[step];
-  const gap = GAP[via][e.kind];
+  const gap = e.kind === "follow1" && goesByItself(s, via) ? LAST_BY_ITSELF : GAP[via][e.kind];
   const on = gap && !isOver(s) ? addDays(dayOf(at), gap) : null;
   // A step can't have happened without the ones before it.
   const ticks = { ...s.ticks, [via]: [...had, ...Array.from({ length: step + 1 - had.length }, () => ({ at, id: e.id }))] };
@@ -404,7 +408,7 @@ export interface Box {
 function emailDays(s: Worked): (string | null)[] {
   const sent = s.ticks.email;
   if (!goesByItself(s, "email") || !sent.length) return [];
-  const ahead = s.auto ? [s.auto, addDays(s.auto, GAP.email.follow1)] : [];
+  const ahead = s.auto ? [s.auto, addDays(s.auto, LAST_BY_ITSELF)] : [];
   return [null, ...sent.slice(1).map((t) => dayOf(t.at)), ...ahead].slice(0, STEPS.email.length);
 }
 

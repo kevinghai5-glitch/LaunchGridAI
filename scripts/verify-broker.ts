@@ -17,7 +17,7 @@ import { extractOwnersRegex } from "@/lib/owner-name";
 import { CHANNELS, NO_EMAIL, actionFor, offLimits, type Mail, type Reach, type Via } from "@/lib/pipeline";
 import { boxesOf, nextDoes, nextOf, replay, stageNow, type PastAction } from "@/lib/pipeline-boxes";
 import { PER_INBOX, STARTING_MESSAGES, checkMessages, clickFor, emailTo, fillMessage, firstNameOf, gmailUrl, hintFor, inboxesOf, type Messages, type Recipient } from "@/lib/broker-messages";
-import { FINDER_READS, REGISTRY, datagmaRead, finderSubject, getprospectRead, hunterRead, mcIn, nameParts, officerLeader, prospeoRead, qevRead, registryAsk, registryPick, usdotIn } from "@/lib/broker-email";
+import { FINDER_READS, REGISTRY, datagmaRead, finderSubject, getprospectRead, hunterRead, mcIn, nameParts, officerLeader, officerNames, prospeoRead, qevRead, registryAsk, registryPick, usdotIn } from "@/lib/broker-email";
 import {
   BAND,
   CHECKER,
@@ -67,12 +67,17 @@ import {
   findOwnerUrl,
   linkedinSearchUrl,
   mayFetch,
+  localParts,
   nameKey,
+  namesOn,
   nextFind,
   pageNames,
   peopleOn,
   placeIn,
   plainName,
+  siteIsTheirs,
+  sitesFromResults,
+  type SitePage,
   saidLeaders,
   searchCap,
   shapeFormat,
@@ -331,6 +336,27 @@ eq("E3 info@, a colleague's, or another company's address is not theirs", [
   emailFor("Jo Example", D, [pub("jo.example@othercompany.com")]),
   emailFor("Jo Example", D, [pub(`jo.example@mail.${D}.evil.com`)]),
 ], [null, null, null, null]);
+{
+  // The site names a coworker with the same first name.
+  const MIKE = `mike@${D}`;
+  const THERE = ["Mike Reed", "Mike Jones", "Mary Reed"];
+  const site = (...locals: string[]) => locals.map((l) => pub(`${l}@${D}`));
+  const owns = (who: string, people: string[], ...locals: string[]) => emailFor(who, D, site(...locals), people)?.email ?? null;
+  eq("E8 an address that fits a coworker as well is not the owner's", ["mike", "reed", "mreed", "miker"].map((l) => owns("Mike Reed", THERE, l)), [null, null, null, `miker@${D}`]);
+  eq("E8b …their whole name is, and comes before a short one", [owns("Mike Reed", THERE, "mike", "mike.reed"), owns("Jo Example", [], "jo", "jexample", "jo.example"), owns("Jo Example", [], "jo", "jexample")], [`mike.reed@${D}`, `jo.example@${D}`, `jexample@${D}`]);
+  eq("E8c the owner written another way is still the owner", ["Mike J. Reed", "Michael Reed Jr.", "Dr. Mike Reed", "Mike Reed CCNP", "M. Reed"].map((who) => owns("Mike Reed", [who], "mreed")).concat(owns("James Reed", ["Jim Reed"], "reed"), owns("Dan Reed", ["Daniel Reed"], "dreed"), owns("Teddy Reed", ["Theodore Reed"], "treed")), [...Array.from({ length: 5 }, () => `mreed@${D}`), `reed@${D}`, `dreed@${D}`, `treed@${D}`]);
+  eq("E8d …a relative is not, and with nobody else there it is theirs, as before", [owns("Mark Reed", ["Mark Reed", "Mary Reed"], "mreed"), owns("Dan Reed", ["Dave Reed"], "dreed"), owns("Mike Reed", ["Mike Reed", "Sam Sample"], "mike")], [null, null, MIKE]);
+  eq("E8e a guess is never an address that could be the coworker's, printed on the site or not", [guessEmail("Mike Reed", D, site("mike"), [{ name: "Mike Jones" }], ["Mike Jones"])?.email, guessOrder("Mike Reed", D, "first", ["Mike Jones"]), guessOrder("Mike Reed", D, null, THERE), guessOrder("Mike Reed", D, null)], [`mike.reed@${D}`, [`mreed@${D}`, `mike.reed@${D}`], [`mike.reed@${D}`], [MIKE, `mreed@${D}`, `mike.reed@${D}`]]);
+  {
+    const home = { url: "h", html: "<p>They fixed our network in a day.</p><p>Pat Customer</p><p>Office Manager</p>", text: "" };
+    const team = { url: "t", html: `<h3>Mike Jones</h3><p>Service Manager</p><p>Kim Sample</p><p>${MIKE}</p><p>Ask Mike</p><p>x@${D}</p><p>Lee Nobody</p><p>Words.</p><p>More words.</p>`, text: "" };
+    eq("E8f who works there: a name with a title, or right above an address. Never the customers on the home page", [namesOn([home, team]), namesOn([home])], [["Mike Jones", "Kim Sample"], ["Pat Customer"]]);
+  }
+  const row = (name: string) => [localParts(name)["first.last"], nameParts(name)?.full ?? null, emailQuery(name, D)];
+  eq("E9 Jr., III and MBA are never part of an address", ["Jo Example Jr.", "Jo Example, Jr", "Jo Q. Example III", "Jo Example MBA", "Jo Example, CPA, CISSP", "Dr. Jo Example Sr., MBA", "Jo Example V", "Jo Example M.B.A.", "Jo Example C.P.A., CSCP"].map(row), Array.from({ length: 9 }, () => ["jo.example", "Jo Example", `"Jo Example" "@${D}"`]));
+  eq("E9b a short last name stays, and a first name alone is no address", [localParts("Jo Pe")["first.last"], localParts("Jo Jr.")["first.last"], nameParts("Jo Jr.")], ["jo.pe", undefined, null]);
+  eq("E9c who a filing names, without the titles", officerNames(["MIKE REED PRESIDENT", "MIKE JONES, VP", "ACME"]), ["Mike Reed", "Mike Jones"]);
+}
 eq("E4 the email search", [emailQuery("Jo Example", D), emailQuery("Jo Q. Example", D)], [`"Jo Example" "@${D}"`, `"Jo Example" "@${D}"`]);
 const hit = (description: string, url = "https://example-news.com/story") => ({ url, title: "Example IT Group names new lead", description });
 eq("E5 an address Google actually prints, with the page that shows it", emailInResults([hit("No address here."), hit(`Contact Jo Example at jexample@${D} for details.`)], "Jo Example", D), {
@@ -489,6 +515,35 @@ eq("G11 leadership pages listed in the site's own sitemap", sitemapLinks(MAP, "h
   pages: ["https://exampleitgroup.com/about/leadership-team/", "https://exampleitgroup.com/our-team"],
   maps: [],
 });
+{
+  // One telling word, so other businesses answer to it too.
+  const one = { name: "Harlowe, Inc.", nameKey: nameKey("Harlowe, Inc."), city: "Tulsa", state: "OK" };
+  const page = (words: string): SitePage[] => [{ url: "https://harlowe.com/", html: `<h1>Harlowe</h1><p>${words}</p>`, text: "" }];
+  const theirs = (words: string, c: { name: string; city: string | null; state: string | null } = one, how = "address", shown = "") => siteIsTheirs(words ? page(words) : [], c, msp, how, shown);
+  eq("G14 a one-word name: another trade, or the same trade somewhere else, is another business", [theirs("Fine garden furniture. Tulsa, Oklahoma."), theirs("Managed IT services in Leeds and Austin, Texas."), theirs("Managed IT services.")], [false, false, false]);
+  eq("G14b …theirs is in the lane and shows their city, their state or a big city there", [theirs("Managed IT services in Tulsa."), theirs("Managed IT services across Oklahoma."), theirs("Managed IT services. 1 Example St, Broken Arrow, OK 74012"), theirs("Managed IT services. Broken Arrow, OK")], [true, true, true, true]);
+  eq("G14c …on a page, or in what Google shows of that site", [theirs("Managed IT services.", one, "address", "Harlowe | IT support in Tulsa"), theirs("", one, "address", "Harlowe | IT support in Tulsa"), theirs("", one), theirs("", one, "address", "Harlowe | Sofas")], [true, true, false, false]);
+  eq("G14d with no city or state on file there is nothing to compare", theirs("Managed IT services.", { ...one, city: null, state: null }), true);
+  const two = { name: "Harlowe Pinebrook Group", city: "Tulsa", state: "OK" };
+  eq("G14e a longer name is judged as before: the page names them, or the address does when nothing loads", [
+    siteIsTheirs([{ url: "u", html: "<h1>Harlowe Pinebrook Group</h1>", text: "" }], two, msp, "named"),
+    siteIsTheirs([{ url: "u", html: "<h1>Somebody Else</h1>", text: "" }], two, msp, "address"),
+    siteIsTheirs([], two, msp, "address"),
+    siteIsTheirs([], two, msp, "initials"),
+  ], [true, false, true, false]);
+  const three = { name: "Harlowe Network Consulting", city: "Tulsa", state: "OK" };
+  const named = (words: string) => siteIsTheirs([{ url: "u", html: `<p>Harlowe Network Consulting. IT support. ${words}</p>`, text: "" }], three, msp, "address");
+  eq("G14f three words with one telling: only another state rules it out", [named(""), named("Serving Texas."), named("Serving Texas and Oklahoma.")], [true, false, true]);
+  const unread = (domain: string, name = "Harlowe Logistics") => siteIsTheirs([], { name, city: "Tulsa", state: "OK", domain }, freight, "address");
+  eq("G14h a site that won't load stands when its address has more than the one shared word", [unread("harlowelogistics.com"), unread("harlowe.com"), unread("harlowe.com", "Harlowe, Inc.")], [true, false, false]);
+  const serp = [
+    { url: "https://harloweit.com/", title: "Harlowe IT", description: "" },
+    { url: "https://harlowe.com/", title: "Harlowe", description: "" },
+    { url: "https://harlowe.com/shop", title: "Sofas", description: "" },
+    { url: "https://www.zoominfo.com/c/harlowe", title: "Harlowe", description: "" },
+  ];
+  eq("G14g every site it could be, in order, each one once", [sitesFromResults(serp, one).map((s) => s.website), websiteFromResults(serp, one)?.website], [["https://harloweit.com/", "https://harlowe.com/"], "https://harloweit.com/"]);
+}
 eq("G11b a sitemap of sitemaps: the page lists, not the posts", sitemapLinks(`<sitemapindex><sitemap><loc>https://exampleitgroup.com/post-sitemap.xml</loc></sitemap><sitemap><loc>https://exampleitgroup.com/page-sitemap.xml</loc></sitemap><sitemap><loc>https://other-site.com/page-sitemap.xml</loc></sitemap></sitemapindex>`, "https://exampleitgroup.com/", []), {
   pages: [],
   maps: ["https://exampleitgroup.com/page-sitemap.xml"],
@@ -822,6 +877,9 @@ check("F6e clearing stamps the row", /deletedAt: cleared \? new Date\(\) : null/
 check("F6f every step is stamped so it is done once", ["siteSearchedAt: new Date()", "scannedAt: new Date()", "leaderSearchedAt: new Date()", "addressScanAt: new Date()", "registryAt: new Date()"].every((s) => io.includes(s)));
 check("F6h their own site is read before a search is spent on who runs it", io.indexOf("await readSite(") > 0 && io.indexOf("await readSite(") < io.indexOf("leaderQuery(c)") && /if \(!c\.leaderName && !c\.leaderSearchedAt\)/.test(io));
 check("F6i a name from their own site outranks one from a search", /const leader = facts\.leader \?\? fromSearch;/.test(io));
+check("F6o a site that isn't theirs gives way to the next one among the same results, and no search is spent", /if \(!theirs\) \{[\s\S]{0,1700}return \{ id: c\.id, ready: false \};[\s\S]{0,300}await save\(\{ scannedAt: new Date\(\), domain: null \}\);\s+return leaveOut\("noSite"\);/.test(io) && !/searchOnce|budget/.test(io.slice(io.indexOf("if (!theirs) {"), io.indexOf('return leaveOut("noSite");', io.indexOf("if (!theirs) {")))));
+check("F6q …the boss the wrong site named goes with it, and a Canadian site is passed over", /if \(inCanada\(\{ country: c\.country, domain: host \}\)\) continue;\s+const who = leaderFromResults\(results\.filter\(/.test(io) && /websiteHow: how, domain: host, leaderName: who\?\.name \?\? null/.test(io));
+check("F6p a finder's answer that could be a coworker's address is a miss", /if \(someoneElses\(read\.hit\.email, leader, c\.people\)\) \{\s+c = await update\(c\.id, tried\);\s+continue;/.test(io));
 check("F6n a company with no owner and no email is left out, and the list goes on", /if \(!c\.leaderName && !c\.email\) return leaveOut\("noOwner"\);\s+await save\(\{ hook:/.test(io));
 check("F6j a run is only carried on when it is the same list, asked for today; any other is ended and what it found is kept", /going\.find\(\(r\) => r\.lane === lane && r\.target === target && isToday\(r\)\)/.test(io) && /data: \{ status: "done" \} \}\);\s+return view\(await prisma\.brokerRun\.create/.test(io) && /return isToday\(run\) \? last : \{ \.\.\.last, running: false \};/.test(io));
 check("F6k one slow mail server can't hold up a whole list", /if \(found\.later && !row\.scannedAt\) return \{ id: c\.id, ready: false \};/.test(io));
